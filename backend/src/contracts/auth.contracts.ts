@@ -9,6 +9,7 @@ export const AuthPatterns = {
   register: 'auth.register',
   login: 'auth.login',
   verify: 'auth.verify',
+  health: 'auth.health',
 } as const;
 
 /** Usuario sin datos sensibles: lo único que sale de auth-service. */

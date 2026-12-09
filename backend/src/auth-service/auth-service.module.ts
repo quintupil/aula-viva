@@ -5,7 +5,9 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { HealthController } from './health.controller.js';
 import { CreateUsers1764072000000 } from './migrations/1764072000000-create-users.js';
+import { ReindexUsersAfterPgvectorImage1796852160296 } from './migrations/1796852160296-reindex-users-after-pgvector-image.js';
 import { User } from './users/user.entity.js';
 import { UsersRepository } from './users/users.repository.js';
 
@@ -25,7 +27,7 @@ import { UsersRepository } from './users/users.repository.js';
         autoLoadEntities: true,
         synchronize: false,
         // Las migraciones se importan como clases: no dependen de rutas de archivos en dist/.
-        migrations: [CreateUsers1764072000000],
+        migrations: [CreateUsers1764072000000, ReindexUsersAfterPgvectorImage1796852160296],
         migrationsRun: true,
       }),
     }),
@@ -44,7 +46,7 @@ import { UsersRepository } from './users/users.repository.js';
       },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, HealthController],
   providers: [
     AuthService,
     UsersRepository,

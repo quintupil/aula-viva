@@ -1,0 +1,40 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { CONTENT_SCHEMA } from '../contracts/content.contracts.js';
+import { initContentDataSource } from './database/content-data-source.js';
+import { HealthController } from './health.controller.js';
+import { InitContent1796852160295 } from './migrations/1796852160295-init-content.js';
+
+@Module({
+  imports: [
+    // En local se lee ../.env; en Docker las variables llegan desde docker-compose.
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../.env'] }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.get('POSTGRES_HOST', 'localhost'),
+        port: Number(config.get('POSTGRES_PORT', 5432)),
+        username: config.getOrThrow<string>('POSTGRES_USER'),
+        password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
+        database: config.getOrThrow<string>('POSTGRES_DB'),
+        // Dueño del esquema `content`: sus tablas y su propia tabla de migraciones
+        // (content.migrations) no chocan con las de auth-service.
+        schema: CONTENT_SCHEMA,
+        autoLoadEntities: true,
+        synchronize: false,
+        // Las migraciones se importan como clases y se registran a mano aquí.
+        migrations: [InitContent1796852160295],
+        // Las corre initContentDataSource, después de crear el esquema.
+        migrationsRun: false,
+      }),
+      dataSourceFactory: async (options) => {
+        if (!options) throw new Error('Faltan las opciones de TypeORM de content-service');
+        return initContentDataSource(options);
+      },
+    }),
+  ],
+  controllers: [HealthController],
+})
+export class ContentServiceModule {}

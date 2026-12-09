@@ -4,13 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Qué es
 
-Aplicación web para navegar por los cursos de Udemy cuyas notas están en el directorio padre (`../`, raíz `01-udemy-v1`). La app **no guarda contenido propio**: lee los `.md` de las carpetas de categoría (`../NN-nombre/`) y de `../_roadmap.md`. El backend solo se ocupa del login.
+Aplicación web para navegar por los cursos de Udemy cuyas notas están en el directorio padre (`../`, raíz `01-udemy-v1`). La app **no guarda contenido propio**: lee los `.md` de las carpetas de categoría (`../NN-nombre/`) y de `../_roadmap.md`. El backend se ocupa del login; `content-service` es el esqueleto de la evolución a cuadernos de estudio (fase 0 de `doc/as-to-be/08-plan-de-migracion.md`).
 
 ```
 Navegador ── React + Vite (:5173) ──/api (proxy)──▶ api-gateway (Nest HTTP, :3000)
                                                         │ TCP (ClientProxy)
+                                         ┌──────────────┴──────────────┐
+                                         ▼                             ▼
+                          auth-service (Nest TCP, :3001)   content-service (Nest TCP, :3002)
+                                         └──────────────┬──────────────┘
                                                         ▼
-                                                  auth-service (Nest TCP, :3001) ──▶ PostgreSQL (:5432)
+                                     PostgreSQL + pgvector (:5432), esquemas public y content
 .md de los cursos ──(import.meta.glob al compilar)──▶ bundle del frontend
 ```
 
@@ -20,8 +24,9 @@ El directorio padre tiene su propio `CLAUDE.md`, con las skills (`publicar-curso
 
 ```bash
 # Todo con Docker (requiere ../.env: copia .env.example y completa JWT_SECRET y POSTGRES_PASSWORD)
-docker compose up -d --build                     # postgres + auth-service + api-gateway
-docker compose logs -f api-gateway auth-service
+docker compose up -d --build                     # postgres + auth-service + content-service + api-gateway
+docker compose logs -f api-gateway auth-service content-service
+curl localhost:3000/api/ready                    # 200 si cada microservicio y su BD responden; 503 si no
 docker compose down                              # -v también borra la base de datos
 
 # Frontend (frontend/)
@@ -36,8 +41,9 @@ npx vitest run src/auth-service/auth.service.spec.ts   # una sola prueba
 # Backend sin Docker (solo Postgres en Docker: docker compose up -d postgres)
 npm run dev:build    # terminal 1: nest build --watch
 npm run dev:auth     # terminal 2
-npm run dev:gateway  # terminal 3
-# Si los contenedores también corren, los puertos 3000 y 3001 quedan ocupados.
+npm run dev:content  # terminal 3
+npm run dev:gateway  # terminal 4
+# Si los contenedores también corren, los puertos 3000, 3001 y 3002 quedan ocupados.
 
 # Validar el formato de las notas (desde la raíz 01-udemy-v1; no necesita npm install)
 node app-doc-curso/frontend/scripts/validar-contenido.ts [--resumen | --curso <ID> | --json]
@@ -68,18 +74,24 @@ El frontend no tiene pruebas. Para comprobarlo, usa `npm run build` (incluye el 
 
 **Antes de tocar el backend, lee `backend/AGENTS.md`** (lo importa `backend/CLAUDE.md`). Sus skills de Nest están en `backend/.claude/skills/`. Esa versión de Nest probablemente es más nueva de lo que conoces; consulta https://docs.nestjs.com/llms.txt.
 
-- Es un solo build con dos puntos de entrada y no hay `src/main.ts`:
+- Es un solo build con varios puntos de entrada y no hay `src/main.ts`:
   - `src/api-gateway/main.ts`: HTTP, `GATEWAY_PORT`;
-  - `src/auth-service/main.ts`: microservicio TCP, `AUTH_SERVICE_PORT`.
+  - `src/auth-service/main.ts`: microservicio TCP, `AUTH_SERVICE_PORT`;
+  - `src/content-service/main.ts`: microservicio TCP, `CONTENT_SERVICE_PORT` (3002).
 
   El `Dockerfile` construye una imagen por servicio con `ARG APP`.
-- `src/contracts/auth.contracts.ts` lo comparten los dos servicios:
-  - los patrones de mensaje `auth.register`, `auth.login` y `auth.verify`;
+- `src/contracts/auth.contracts.ts` lo comparten el gateway y auth-service:
+  - los patrones de mensaje `auth.register`, `auth.login`, `auth.verify` y `auth.health`;
   - el token `AUTH_SERVICE`;
   - `PublicUser`;
   - los DTOs, con class-validator;
   - `RpcErrorPayload`. auth-service lanza `RpcException` con `{ statusCode, message }` y el gateway lo traduce al mismo código HTTP.
+- `src/contracts/content.contracts.ts`: patrones `content.*`, el token `CONTENT_SERVICE`, el esquema `content` y los enums del dominio. Sus valores van en inglés (decisión D7) y las etiquetas en español están en los mapas `*_LABELS`.
+- El gateway llama a los microservicios con `sendRpc` (`src/api-gateway/rpc/send-rpc.ts`): aplica un timeout de 5 s y traduce `RpcErrorPayload` al mismo código HTTP. Un timeout o un error de conexión responde 503.
+- Salud: `GET /api/health` indica que el gateway está vivo. `GET /api/ready` (`@nestjs/terminus`) consulta `auth.health` y `content.health`, que a su vez hacen `SELECT 1` en su base de datos.
 - Autenticación en el gateway: un guard global de `@nestjs/authentication` exige sesión en todas las rutas, salvo las marcadas con `@Public()`. `CookieAuth` lee el JWT de la cookie httpOnly `access_token` y le pide a auth-service que lo valide (`auth.verify`). Si auth-service no responde, la petición falla con 503, no con 401.
 - auth-service usa TypeORM y Postgres con `synchronize: false`. Las migraciones se registran a mano en `auth-service.module.ts` y se aplican al arrancar (`migrationsRun: true`). Las contraseñas se hashean con scrypt.
+- content-service es dueño del esquema `content` (`schema: 'content'` en TypeORM, con su propia tabla `content.migrations`). TypeORM no crea el esquema, así que `initContentDataSource` (`dataSourceFactory`) lo crea antes de correr las migraciones; por eso usa `migrationsRun: false`. Las migraciones también se registran a mano, en `content-service.module.ts`.
+- PostgreSQL usa la imagen `pgvector/pgvector:pg17`: la primera migración de content-service ejecuta `CREATE EXTENSION vector`, así que una imagen sin pgvector falla al arrancar.
 - Convenciones ESM: los imports relativos terminan en `.js`, se usa `import.meta.dirname` en lugar de `__dirname`, y los mocks se crean con `vi.fn()`. Las pruebas son `*.spec.ts` junto al código. `@nestjs/observe` se quitó a propósito.
-- Los servicios leen `../.env` cuando corren fuera de Docker. En Docker, las variables vienen de `docker-compose.yml`; auth-service no publica puertos y solo se alcanza dentro de la red de Docker.
+- Los servicios leen `../.env` cuando corren fuera de Docker. En Docker, las variables vienen de `docker-compose.yml`; auth-service y content-service no publican puertos y solo se alcanzan dentro de la red de Docker.

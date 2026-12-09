@@ -1,0 +1,73 @@
+# Documentación de arquitectura — aula-viva
+
+Documentación técnica de aula-viva. Casi todos los diagramas están escritos en **Mermaid** dentro de los `.md`, así que se ven directamente en GitHub y en VS Code.
+
+## Estructura
+
+```text
+doc/
+├── README.md        ← este índice: herramientas y convenciones
+├── as-is/           ← la aplicación como está hoy
+│   ├── README.md
+│   ├── 01-contexto-y-contenedores.md
+│   ├── 02-infraestructura.md
+│   ├── 03-modelo-de-datos.md
+│   ├── 04-componentes.md
+│   ├── 05-flujos.md
+│   └── img/          imágenes exportadas (draw.io)
+└── as-to-be/        ← la arquitectura objetivo (propuesta)
+    ├── README.md
+    ├── 01-vision-y-conceptos.md
+    ├── 02-contexto-y-contenedores.md
+    ├── 03-modelo-de-datos.md
+    ├── 04-componentes.md
+    ├── 05-flujos.md
+    ├── 06-tipos-de-cuaderno.md
+    ├── 07-infraestructura.md
+    └── 08-plan-de-migracion.md
+```
+
+| Carpeta | Qué contiene | Empieza por |
+|---|---|---|
+| [as-is/](as-is/README.md) | Visor de notas de cursos de Udemy: frontend con el contenido en el bundle, backend solo para el login. | [as-is/README.md](as-is/README.md) |
+| [as-to-be/](as-to-be/README.md) | Cuadernos de estudio con el contenido en PostgreSQL: cursos de Udemy, libros en PDF, documentación oficial, estados de procesamiento, MCP para Claude Code y material de estudio. | [as-to-be/README.md](as-to-be/README.md) y luego [08-plan-de-migracion.md](as-to-be/08-plan-de-migracion.md) |
+
+Ambas carpetas usan la misma numeración para los mismos temas siempre que se puede (contexto y contenedores, modelo de datos, componentes, flujos), así se comparan lado a lado. A medida que se implementen las fases, lo construido pasa de `as-to-be/` a `as-is/`.
+
+## Herramientas recomendadas para diagramar
+
+### Recomendación: Mermaid + modelo C4
+
+| Criterio | Por qué Mermaid encaja aquí |
+|---|---|
+| Diagramas como código | Viven junto al código, se versionan con git y se revisan en los PR como cualquier cambio. |
+| Cero instalación | GitHub, GitLab, VS Code (extensión *Markdown Preview Mermaid Support*) y Obsidian los renderizan solos. |
+| Cubre todo lo que necesita este proyecto | `flowchart` (contexto, contenedores, componentes, infraestructura), `erDiagram` (base de datos), `sequenceDiagram` (flujos), `stateDiagram` (estados), `classDiagram` (modelo de contenido). |
+| Tamaño del sistema | Pocos contenedores: no justifica una herramienta pesada. |
+
+Para **organizar** los diagramas, usa el **modelo C4** (Context → Containers → Components → Code). Es la forma más práctica de documentar arquitectura por niveles de zoom: cada nivel responde a una pregunta y a un público distinto. En este proyecto basta con los niveles 1 a 3; el nivel 4 (código) ya lo da el propio código.
+
+> Mermaid tiene una sintaxis `C4Context` nativa, pero aún es experimental y su disposición automática es pobre. Aquí se usa `flowchart` con la notación de C4 (persona, sistema, contenedor, componente) y colores consistentes, que se ve mejor y es más fácil de mantener.
+
+### Alternativas, y cuándo convienen
+
+| Herramienta | Úsala si... | Contras |
+|---|---|---|
+| **Structurizr DSL** | El sistema crece (más microservicios) y quieres un único modelo C4 del que salgan todas las vistas, sin repetir elementos. Con la arquitectura objetivo empieza a tener sentido. | Requiere Structurizr Lite (Docker) o su servicio para verlo. |
+| **PlantUML** (+ C4-PlantUML) | Necesitas UML formal o más control del diseño. | Requiere Java o un servidor para renderizar; GitHub no lo muestra solo. |
+| **draw.io / diagrams.net** | Quieres diagramas para presentaciones, con iconos y diseño a mano. Guarda como `.drawio.png` o `.drawio.svg`: se ven en GitHub y siguen siendo editables en draw.io. | Edición manual; los cambios no se revisan bien en un diff. |
+| **dbdiagram.io / DBML** | La base de datos crece a muchas tablas y relaciones. | Otra sintaxis más. |
+| **Excalidraw** | Bocetos rápidos e informales (pizarra). | No es apto como documentación duradera. |
+
+### Convenciones usadas en estos documentos
+
+| Color | Elemento C4 |
+|---|---|
+| Azul oscuro | Persona / usuario |
+| Azul | Contenedor o componente propio |
+| Azul claro con borde punteado | Contenedor nuevo (solo en `as-to-be/`) |
+| Gris | Sistema o recurso externo / archivos |
+| Verde | Almacén de datos (base de datos, volumen) |
+
+- Las imágenes van en una carpeta `img/` junto al documento que las usa.
+- Cuando cambies el código, actualiza el diagrama afectado en el mismo commit.
