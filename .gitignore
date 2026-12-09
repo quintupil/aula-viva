@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env
 *.log
+
+# Caché de compilación incremental de TypeScript (la regenera cada build)
+*.tsbuildinfo
