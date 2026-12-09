@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+
+html {
+  color-scheme: light dark;
+}
+
+/* Entrada del Tooltip (components/Tooltip.tsx): aparece y se desplaza unos px hacia su lugar. */
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tooltip-shift, 4px)) scale(0.96);
+  }
+}

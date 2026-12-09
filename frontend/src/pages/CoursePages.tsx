@@ -1,0 +1,351 @@
+import { Link, Navigate, useParams } from 'react-router'
+import { Markdown } from '../components/Markdown'
+import { BackLink, Breadcrumbs, Card, EmptyState, NotFound, StatusBadge } from '../components/ui'
+import {
+  type Course,
+  findCategory,
+  coursePath,
+  findCourse,
+  findCourseIn,
+  findPlatform,
+  platformPath,
+  type Platform,
+  platforms,
+  sectionOfModule,
+} from '../content'
+
+const categoryNameOf = (course: Course) => findCategory(course)?.name ?? course.categorySlug
+
+const platformNameOf = (course: Course) => findPlatform(course.platformSlug)?.name ?? course.platformSlug
+
+/** Migas comunes: Inicio › Plataforma › Curso (el curso enlaza a su ficha si se indica). */
+const courseCrumbs = (course: Course, linkCourse = true) => [
+  { label: 'Inicio', to: '/' },
+  { label: platformNameOf(course), to: platformPath(course.platformSlug) },
+  linkCourse ? { label: course.title, to: `${coursePath(course)}` } : { label: course.title },
+]
+
+function CourseCard({ course }: { course: Course }) {
+  return (
+    <Link to={`${coursePath(course)}`} className="group block">
+      <Card className="h-full p-5 transition group-hover:border-indigo-300 group-hover:shadow-md dark:group-hover:border-indigo-700">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="font-semibold group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+            {course.title}
+          </h3>
+          <StatusBadge status={course.status} />
+        </div>
+        <p className="mt-1 font-mono text-xs text-slate-500">{course.id}</p>
+        <dl className="mt-4 flex gap-6 text-sm text-slate-600 dark:text-slate-400">
+          <div>
+            <dt className="text-xs text-slate-400">Secciones</dt>
+            <dd className="font-medium">{course.sections.length}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-400">Capítulos</dt>
+            <dd className="font-medium">{course.modules.length}</dd>
+          </div>
+          {course.startDate && (
+            <div>
+              <dt className="text-xs text-slate-400">Inicio</dt>
+              <dd className="font-medium">{course.startDate}</dd>
+            </div>
+          )}
+        </dl>
+      </Card>
+    </Link>
+  )
+}
+
+function PlatformCategories({ platform, headingLevel }: { platform: Platform; headingLevel: 'h2' | 'h3' }) {
+  const Heading = headingLevel
+  return (
+    <div className="space-y-8">
+      {platform.categories.map((category) => (
+        <section key={category.slug} aria-labelledby={`cat-${platform.slug}-${category.slug}`}>
+          <Heading id={`cat-${platform.slug}-${category.slug}`} className="mb-4 text-lg font-semibold">
+            {category.name}
+          </Heading>
+          {category.courses.length === 0 ? (
+            <EmptyState>Aún no hay cursos en esta categoría.</EmptyState>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {category.courses.map((course) => (
+                <CourseCard key={course.id} course={course} />
+              ))}
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function HomePage() {
+  return (
+    <div className="space-y-12">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight">Mis cursos</h1>
+        <p className="mt-1 text-slate-500 dark:text-slate-400">Cursos organizados por plataforma y categoría.</p>
+      </header>
+      {platforms.map((platform) => (
+        <section key={platform.slug} aria-labelledby={`plat-${platform.slug}`}>
+          <h2 id={`plat-${platform.slug}`} className="mb-6 border-b border-slate-200 pb-2 text-xl font-bold dark:border-slate-800">
+            <Link to={platformPath(platform.slug)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+              {platform.name}
+            </Link>
+          </h2>
+          <PlatformCategories platform={platform} headingLevel="h3" />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function PlatformPage() {
+  const { plataformaId } = useParams()
+  const platform = findPlatform(plataformaId)
+  if (!platform) {
+    // URL antigua `/cursos/<ID>` (antes de agregar la plataforma a la ruta): redirige a la nueva.
+    const legacy = findCourse(plataformaId)
+    return legacy ? <Navigate to={coursePath(legacy)} replace /> : <NotFound what="Plataforma" />
+  }
+
+  return (
+    <div>
+      <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: platform.name }]} />
+      <h1 className="mb-8 text-2xl font-bold tracking-tight">{platform.name}</h1>
+      <PlatformCategories platform={platform} headingLevel="h2" />
+    </div>
+  )
+}
+
+export function CoursePage() {
+  const { plataformaId, cursoId } = useParams()
+  const course = findCourseIn(plataformaId, cursoId)
+  if (!course) return <NotFound what="Curso" />
+
+  return (
+    <div>
+      <Breadcrumbs items={courseCrumbs(course, false)} />
+      <header className="mb-8">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight">{course.title}</h1>
+          <StatusBadge status={course.status} />
+        </div>
+        <p className="mt-1 font-mono text-sm text-slate-500">{course.id}</p>
+      </header>
+
+      <Card className="mb-10 overflow-hidden">
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {[
+              ['Plataforma', platformNameOf(course)],
+              ['Categoría', categoryNameOf(course)],
+              ['Estado', course.status || '—'],
+              ['Inicio', course.startDate || '—'],
+              ['Secciones', String(course.sections.length)],
+              ['Capítulos', String(course.modules.length)],
+              ['Notas', String(course.notes.length)],
+            ].map(([label, value]) => (
+              <tr key={label}>
+                <th className="w-40 bg-slate-50 px-4 py-2.5 text-left font-medium text-slate-500 dark:bg-slate-800/50">
+                  {label}
+                </th>
+                <td className="px-4 py-2.5">{value}</td>
+              </tr>
+            ))}
+            {course.repoUrl && (
+              <tr>
+                <th className="bg-slate-50 px-4 py-2.5 text-left font-medium text-slate-500 dark:bg-slate-800/50">
+                  Código
+                </th>
+                <td className="px-4 py-2.5">
+                  <a href={course.repoUrl} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline dark:text-indigo-400">
+                    Ver repositorio ↗
+                  </a>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
+
+      {course.notes.length > 0 && (
+        <>
+          <h2 className="mb-4 text-lg font-semibold">Notas</h2>
+          <div className="mb-10 grid gap-3 sm:grid-cols-2">
+            {course.notes.map((note) => (
+              <Link key={note.slug} to={`${coursePath(course)}/notas/${note.slug}`} className="group block">
+                <Card className="p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
+                  <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                    📝 {note.title}
+                  </span>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h2 className="mb-4 text-lg font-semibold">Secciones</h2>
+      {course.sections.length === 0 ? (
+        <EmptyState>Este curso todavía no tiene secciones procesadas.</EmptyState>
+      ) : (
+        <div className="space-y-4">
+          {course.sections.map((section) => (
+            <Card key={section.slug} className="p-5">
+              <Link
+                to={`${coursePath(course)}/secciones/${section.slug}`}
+                className="font-semibold hover:text-indigo-600 dark:hover:text-indigo-400"
+              >
+                Sección {section.number}: {section.title}
+              </Link>
+              <ul className="mt-3 space-y-1 text-sm">
+                {section.chapters.map((chapter) => (
+                  <li key={chapter.moduleSlug}>
+                    <Link
+                      to={`${coursePath(course)}/modulos/${chapter.moduleSlug}`}
+                      className="text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
+                    >
+                      <span className="inline-block w-8 text-slate-400">{chapter.number}.</span>
+                      {chapter.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function SectionPage() {
+  const { plataformaId, cursoId, secId } = useParams()
+  const course = findCourseIn(plataformaId, cursoId)
+  const section = course?.sections.find((s) => s.slug === secId)
+  if (!course || !section) return <NotFound what="Sección" />
+
+  const available = new Set(course.modules.map((m) => m.slug))
+
+  return (
+    <div>
+      <Breadcrumbs
+        items={[...courseCrumbs(course), { label: `Sección ${section.number}` }]}
+      />
+      <BackLink to={coursePath(course)} label="Volver al curso" className="mb-4" />
+      <h1 className="mb-6 text-2xl font-bold tracking-tight">
+        Sección {section.number}: {section.title}
+      </h1>
+      {section.chapters.length === 0 ? (
+        <EmptyState>Esta sección todavía no tiene capítulos.</EmptyState>
+      ) : (
+        <ol className="space-y-2">
+          {section.chapters.map((chapter) => (
+            <li key={chapter.moduleSlug}>
+              {available.has(chapter.moduleSlug) ? (
+                <Link to={`${coursePath(course)}/modulos/${chapter.moduleSlug}`} className="group block">
+                  <Card className="flex items-center gap-4 p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      {chapter.number}
+                    </span>
+                    <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                      {chapter.title}
+                    </span>
+                  </Card>
+                </Link>
+              ) : (
+                <Card className="flex items-center gap-4 p-4 opacity-60">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm dark:bg-slate-800">
+                    {chapter.number}
+                  </span>
+                  <span>{chapter.title} (sin síntesis)</span>
+                </Card>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <BackLink to={coursePath(course)} label="Volver al curso" className="mt-8" />
+    </div>
+  )
+}
+
+export function ModulePage() {
+  const { plataformaId, cursoId, modId } = useParams()
+  const course = findCourseIn(plataformaId, cursoId)
+  const module = course?.modules.find((m) => m.slug === modId)
+  if (!course || !module) return <NotFound what="Capítulo" />
+
+  const section = sectionOfModule(course, module.slug)
+  // Orden de lectura: número de capítulo (el de Udemy es correlativo en todo el curso).
+  const order = course.modules
+  const index = order.findIndex((m) => m.slug === module.slug)
+  const prev = order[index - 1]
+  const next = order[index + 1]
+
+  return (
+    <div>
+      <Breadcrumbs
+        items={[
+          ...courseCrumbs(course),
+          ...(section ? [{ label: `Sección ${section.number}`, to: `${coursePath(course)}/secciones/${section.slug}` }] : []),
+          { label: `Capítulo ${module.number}` },
+        ]}
+      />
+      <Card className="p-6 sm:p-10">
+        <Markdown markdown={module.markdown} courseId={course.id} />
+      </Card>
+      <nav aria-label="Capítulos" className="mt-6 grid gap-4 sm:grid-cols-2">
+        {prev ? (
+          <Link to={`${coursePath(course)}/modulos/${prev.slug}`} className="group">
+            <Card className="p-4 group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
+              <span className="text-xs text-slate-400">← Anterior</span>
+              <span className="block font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                {prev.number}. {prev.title}
+              </span>
+            </Card>
+          </Link>
+        ) : (
+          <span />
+        )}
+        {next && (
+          <Link to={`${coursePath(course)}/modulos/${next.slug}`} className="group sm:text-right">
+            <Card className="p-4 group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
+              <span className="text-xs text-slate-400">Siguiente →</span>
+              <span className="block font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                {next.number}. {next.title}
+              </span>
+            </Card>
+          </Link>
+        )}
+      </nav>
+    </div>
+  )
+}
+
+export function NotePage() {
+  const { plataformaId, cursoId, notaId } = useParams()
+  const course = findCourseIn(plataformaId, cursoId)
+  const note = course?.notes.find((n) => n.slug === notaId)
+  if (!course || !note) return <NotFound what="Nota" />
+
+  return (
+    <div>
+      <Breadcrumbs items={[...courseCrumbs(course), { label: 'Notas' }, { label: note.title }]} />
+      <Card className="p-6 sm:p-10">
+        <Markdown markdown={note.markdown} courseId={course.id} />
+      </Card>
+    </div>
+  )
+}
+
+/** URLs antiguas `/cursos/<ID>/secciones|modulos|notas/...`: redirige a `/cursos/<plataforma>/<ID>/...`. */
+export function LegacyCourseRedirect() {
+  const { cursoId, '*': rest = '' } = useParams()
+  const course = findCourse(cursoId)
+  if (!course) return <NotFound what="Curso" />
+  return <Navigate to={`${coursePath(course)}/${rest}`} replace />
+}
