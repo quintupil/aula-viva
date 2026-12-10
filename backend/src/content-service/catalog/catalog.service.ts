@@ -3,16 +3,17 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
 import type {
   CatalogView,
-  CategoryView,
   CourseView,
+  NotebookView,
   RoadmapItemView,
   SectionView,
 } from '../../contracts/catalog.contracts.js';
-import type { NotebookStatus } from '../../contracts/content.contracts.js';
-import { Artifact, Category, Notebook, OutlineNode } from '../entities.js';
+import type { MaterialStatus } from '../../contracts/content.contracts.js';
+import { Artifact, Category, Material, type MaterialTemplate, Notebook, OutlineNode } from '../entities.js';
+import { templateViews, visibleTemplates } from '../studio/template.service.js';
 import { leadingNumber } from './catalog-rules.js';
 
-const STATUS_TEXT: Record<NotebookStatus, string> = {
+const STATUS_TEXT: Record<MaterialStatus, string> = {
   planned: 'pendiente',
   in_progress: 'en curso',
   paused: 'pausado',
@@ -20,13 +21,10 @@ const STATUS_TEXT: Record<NotebookStatus, string> = {
   archived: 'archivado',
 };
 
-/** Por ahora hay una sola plataforma: los cuadernos de cursos de Udemy. */
-const PLATFORM = { slug: 'udemy', name: 'Udemy' };
-
 /**
- * Vista de compatibilidad: arma, desde las tablas de cuadernos, el mismo catálogo
- * Plataforma → Categoría → Curso que antes armaba el frontend con los .md.
- * El orden final lo aplica el frontend, con las mismas reglas de siempre.
+ * Vista del catálogo: Categoría → Cuaderno → Material. Cada material conserva la forma del
+ * «curso» de la fase 1 (secciones = nodos del primer nivel; módulos = síntesis), así sus
+ * páginas no cambian. El orden final lo aplica el frontend.
  */
 @Injectable()
 export class CatalogService {
@@ -35,34 +33,50 @@ export class CatalogService {
   async getCatalog(ownerId: string): Promise<CatalogView> {
     const m = this.dataSource.manager;
     const categories = await m.find(Category, { where: { ownerId }, order: { slug: 'ASC' } });
-    const notebooks = await m.find(Notebook, { where: { ownerId }, order: { code: 'ASC' } });
-    const ids = notebooks.map((n) => n.id);
-    const nodes = ids.length ? await m.find(OutlineNode, { where: { notebookId: In(ids) } }) : [];
+    const notebooks = await m.find(Notebook, { where: { ownerId }, order: { position: 'ASC', title: 'ASC' } });
+    const materials = await m.find(Material, { where: { ownerId }, order: { position: 'ASC', code: 'ASC' } });
+    const templates = await visibleTemplates(m, ownerId);
+    const ids = materials.map((x) => x.id);
+    const nodes = ids.length ? await m.find(OutlineNode, { where: { materialId: In(ids) } }) : [];
     const artifacts = ids.length
-      ? await m.find(Artifact, { where: { notebookId: In(ids), isCurrent: true, kind: In(['summary', 'note']) } })
+      ? await m.find(Artifact, { where: { materialId: In(ids), isCurrent: true, kind: In(['summary', 'note']) } })
       : [];
 
-    const categoryById = new Map(categories.map((c) => [c.id, c]));
-    const views = new Map<string, CategoryView>(
-      categories.map((c) => [c.id, { slug: c.slug, platformSlug: PLATFORM.slug, name: c.name, courses: [] }]),
-    );
-
-    for (const notebook of notebooks) {
-      if (notebook.code === null || notebook.categoryId === null) continue; // solo roadmap
-      const category = categoryById.get(notebook.categoryId);
-      const view = views.get(notebook.categoryId);
-      if (!category || !view) continue;
-      view.courses.push(this.courseView(notebook, category.slug, nodes, artifacts));
+    const categorySlug = new Map(categories.map((c) => [c.id, c.slug]));
+    const templateById = new Map(templates.map((t) => [t.id, t]));
+    const views: NotebookView[] = notebooks.map((n) => ({
+      id: n.id,
+      slug: n.slug,
+      title: n.title,
+      description: n.description,
+      categorySlug: n.categoryId ? (categorySlug.get(n.categoryId) ?? null) : null,
+      materials: [],
+    }));
+    const viewById = new Map(views.map((v) => [v.id, v]));
+    for (const material of materials) {
+      const notebook = viewById.get(material.notebookId);
+      const template = templateById.get(material.templateId);
+      // Sin código, el material solo existe en el roadmap.
+      if (material.code === null || !notebook || !template) continue;
+      notebook.materials.push(courseView(material, notebook, template, nodes, artifacts));
     }
 
-    const codeById = new Map(notebooks.map((n) => [n.id, n.code]));
-    const roadmap: RoadmapItemView[] = notebooks
-      .filter((n) => n.roadmapPosition !== null && n.metadata.roadmap)
+    const roadmapOnly = new Set(
+      notebooks
+        .filter((n) => {
+          const own = materials.filter((x) => x.notebookId === n.id);
+          return own.length > 0 && own.every((x) => x.code === null);
+        })
+        .map((n) => n.id),
+    );
+    const codeById = new Map(materials.map((x) => [x.id, x.code]));
+    const roadmap: RoadmapItemView[] = materials
+      .filter((x) => x.roadmapPosition !== null && x.metadata.roadmap)
       .sort((a, b) => (a.roadmapPosition ?? 0) - (b.roadmapPosition ?? 0))
-      .map((n) => {
-        const row = n.metadata.roadmap!;
+      .map((x) => {
+        const row = x.metadata.roadmap!;
         return {
-          id: n.id,
+          id: x.id,
           title: row.title,
           shortTitle: row.shortTitle,
           author: row.author,
@@ -70,47 +84,62 @@ export class CatalogService {
           category: row.category,
           priority: row.priority,
           status: row.status,
-          courseId: codeById.get(n.id) ?? '',
+          courseId: codeById.get(x.id) ?? '',
           note: row.note,
         };
       });
 
-    return { platforms: [{ ...PLATFORM, categories: [...views.values()], roadmap }] };
-  }
-
-  private courseView(notebook: Notebook, categorySlug: string, nodes: OutlineNode[], artifacts: Artifact[]): CourseView {
-    const own = nodes.filter((n) => n.notebookId === notebook.id);
-    const sections: SectionView[] = own
-      .filter((n) => n.kind === 'section')
-      .map((section) => ({
-        slug: section.slug ?? '',
-        number: section.number,
-        title: section.title,
-        chapters: own
-          .filter((n) => n.kind === 'chapter' && n.parentId === section.id)
-          .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
-          .map((ch) => ({ number: ch.number ?? 0, title: ch.title, moduleSlug: ch.slug ?? '' })),
-      }));
-    const docs = (kind: 'summary' | 'note') =>
-      artifacts
-        .filter((a) => a.notebookId === notebook.id && a.kind === kind)
-        .map((a) => {
-          const slug = a.slug ?? '';
-          return { slug, number: leadingNumber(slug), title: a.title, markdown: a.contentMd ?? '' };
-        });
-
     return {
-      id: notebook.code ?? '',
-      notebookId: notebook.id,
-      platformSlug: PLATFORM.slug,
-      categorySlug,
-      title: notebook.title,
-      status: notebook.metadata.statusText ?? STATUS_TEXT[notebook.status],
-      startDate: notebook.startedAt ?? notebook.metadata.startDateText ?? '',
-      repoUrl: notebook.repoUrl,
-      sections,
-      modules: docs('summary'),
-      notes: docs('note'),
+      categories: categories.map((c) => ({ slug: c.slug, name: c.name })),
+      // Se ocultan los cuadernos que solo existen por filas del roadmap sin curso.
+      notebooks: views.filter((v) => v.materials.length > 0 || !roadmapOnly.has(v.id)),
+      templates: await templateViews(m, ownerId, templates),
+      roadmap,
     };
   }
+}
+
+function courseView(
+  material: Material,
+  notebook: NotebookView,
+  template: MaterialTemplate,
+  nodes: OutlineNode[],
+  artifacts: Artifact[],
+): CourseView {
+  const own = nodes.filter((n) => n.materialId === material.id);
+  const [top, child] = template.levels.map((l) => l.kind);
+  const sections: SectionView[] = own
+    .filter((n) => n.kind === top && n.parentId === null)
+    .map((section) => ({
+      slug: section.slug ?? '',
+      number: section.number,
+      title: section.title,
+      chapters: own
+        .filter((n) => n.kind === child && n.parentId === section.id)
+        .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
+        .map((ch) => ({ number: ch.number ?? 0, title: ch.title, moduleSlug: ch.slug ?? '' })),
+    }));
+  const docs = (kind: 'summary' | 'note') =>
+    artifacts
+      .filter((a) => a.materialId === material.id && a.kind === kind)
+      .map((a) => {
+        const slug = a.slug ?? '';
+        return { slug, number: leadingNumber(slug), title: a.title, markdown: a.contentMd ?? '' };
+      });
+
+  return {
+    id: material.code ?? '',
+    materialId: material.id,
+    notebookId: notebook.id,
+    notebookSlug: notebook.slug,
+    platformSlug: template.key,
+    categorySlug: notebook.categorySlug ?? '',
+    title: material.title,
+    status: material.metadata.statusText ?? STATUS_TEXT[material.status],
+    startDate: material.startedAt ?? material.metadata.startDateText ?? '',
+    repoUrl: material.repoUrl,
+    sections,
+    modules: docs('summary'),
+    notes: docs('note'),
+  };
 }

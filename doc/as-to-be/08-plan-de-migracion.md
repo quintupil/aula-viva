@@ -6,7 +6,8 @@ Cada fase termina con la app usable. No se avanza a la siguiente sin cumplir su 
 flowchart LR
     f0["<b>Fase 0</b><br/>Decisiones<br/>y esqueleto"] --> f1["<b>Fase 1</b><br/>Contenido a la BD<br/>(paridad)"]
     f1 --> f2["<b>Fase 2</b><br/>Estructura web +<br/>transcripciones Udemy<br/>+ estados"]
-    f2 --> f3["<b>Fase 3</b><br/>MCP + skill<br/>aula-procesar"]
+    f2 --> f25["<b>Fase 2.5</b><br/>Cuadernos, materiales<br/>y plantillas"]
+    f25 --> f3["<b>Fase 3</b><br/>MCP + skill<br/>aula-procesar"]
     f3 --> f4["<b>Fase 4</b><br/>Libros PDF"]
     f3 --> f5["<b>Fase 5</b><br/>Documentación<br/>por URL"]
     f4 --> f6["<b>Fase 6</b><br/>Estudio: flashcards,<br/>pruebas, RAG, agente"]
@@ -18,6 +19,7 @@ flowchart LR
 | **0. Decisiones y esqueleto** ✅ | Resolver las decisiones abiertas (abajo). `content-service` vacío con su módulo, contratos y la primera migración. Imagen de Postgres con pgvector. | `docker compose up` levanta los 4 servicios; las pruebas pasan. **Cumplido el 2026-12-09** (ver [resultado de la fase 0](#resultado-de-la-fase-0)). |
 | **1. Contenido a la base de datos** ✅ | Tablas `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts`. Comando `aula migrar` que reutiliza `parse.ts`. API de lectura. Frontend leyendo de la API (fuera `import.meta.glob`). Roadmap como cuadernos `planned` (Planificado). Mover `users` del esquema `public` al esquema `auth`. Redirección de las rutas viejas. | La app muestra **exactamente** lo mismo que hoy, pero desde la base de datos. Ejecutar la migración dos veces no duplica nada. **Cumplido el 2026-12-09** (ver [resultado de la fase 1](#resultado-de-la-fase-1)). |
 | **2. Estructura web + Udemy + estados** ✅ | Crear y editar cuadernos y su árbol. Importar el temario pegado. Pantalla de carga de transcripciones (pegar o subir `.txt`, `.md`, `.vtt`, `.srt`). `processing_jobs` y estados. Comando `aula importar`. Pantalla de cola. Revisión y aprobación de artefactos. | Puedes armar un curso nuevo de cero en la web, subir sus transcripciones y verlas en estado Pendiente (`pending`). También desde la CLI. **Cumplido el 2026-12-09** (ver [resultado de la fase 2](#resultado-de-la-fase-2)). |
+| **2.5. Cuadernos, materiales y plantillas** ✅ | Decisión [D8](09-cuadernos-materiales-y-plantillas.md): `notebooks` pasa a ser el tema; tablas `materials` y `material_templates` con 4 plantillas del sistema; migración de cada cuaderno a cuaderno + material. API y pantallas de cuadernos, materiales (crear, editar, mover) y plantillas propias. Estructura con las etiquetas de la plantilla. | Un cuaderno con dos materiales de plantillas distintas, uno de ellos de una plantilla propia; cargar transcripciones en ambos sin tocar código. Tus cursos actuales se ven igual que antes. **Cumplido el 2026-12-09** (ver [resultado de la fase 2.5](#resultado-de-la-fase-25)). |
 | **3. MCP + skill** | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. |
 | **4. Libros PDF** | Almacén de archivos. Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. |
 | **5. Documentación por URL** | Worker con `discover_docs` y `capture_doc_page`. Explorador de páginas. Plantilla de documentación. Detección de cambios. | Desde `https://docs.nestjs.com` armas una ruta, eliges 5 páginas y quedan sintetizadas con su laboratorio. |
@@ -84,6 +86,7 @@ Hasta terminar la fase 3, **conserva el flujo actual en paralelo**: sigue usando
 | D3 | ¿Dónde guardar los archivos? | ✅ **Volumen Docker detrás de la interfaz `FileStorage`**, con un `S3Storage` que se podrá enchufar en el futuro sin tocar los casos de uso. | 2026-12-09 |
 | D4 | ¿Se agrega un comando para **exportar** la base de datos a archivos `.md`? | ✅ **Sí, opcional y sin prisa** (fase 2 o posterior). La copia exportada es de solo lectura. Ver la explicación abajo. | 2026-12-09 |
 | D5 | ¿Multiusuario real? | ✅ **`owner_id` en cada cuaderno desde el inicio**; compartir cuadernos queda para después. | 2026-12-09 |
+| D8 | ¿Un cuaderno es un material o un tema con varios materiales? | ✅ **Tema con varios materiales**, y cada tipo de material es una **plantilla** (dato) con sus niveles, recursos, trabajos y campos. Ver [09](09-cuadernos-materiales-y-plantillas.md). | 2026-12-09 |
 | D7 | ¿Idioma de los enums? | ✅ **Inglés en código y base de datos**, etiquetas en español en la interfaz (mapas `*_LABELS` de `content.contracts.ts`). | 2026-12-09 |
 
 ### Abiertas
@@ -210,6 +213,40 @@ Decisiones de la fase 2:
 - **El slug de un nodo no cambia al renombrarlo**, para no romper los enlaces.
 - **Un módulo del catálogo sigue siendo un capítulo con síntesis**, igual que en la fase 1. Los capítulos sin síntesis se ven en «Estructura y transcripciones».
 - **`aula migrar` respeta la cola**: un recurso pendiente que llega por los `.md` queda en cola, y uno que llega ya procesado cancela su trabajo.
+
+## Resultado de la fase 2.5
+
+Terminada el 2026-12-09. Diseño en [09](09-cuadernos-materiales-y-plantillas.md).
+
+| Entregable | Dónde |
+|---|---|
+| Migración: tablas `material_templates` (4 plantillas del sistema) y `materials`; cada cuaderno anterior pasa a cuaderno (tema) + material con el mismo id; las tablas hijas usan `material_id`; los artefactos pueden colgar de un material o del cuaderno | `content-service/migrations/1796880000000-notebooks-materials-templates.ts` |
+| Reglas de plantillas: validación, cambios permitidos en uso, padre de un nodo, tipo de recurso, código del material | `content-service/studio/template-rules.ts` (+ 9 pruebas) |
+| Plantillas (listar, crear, editar, borrar), cuadernos y materiales (crear, editar, mover, borrar) | `studio/template.service.ts`, `studio/notebook.service.ts` |
+| Estructura genérica según los niveles de la plantilla; el temario pegado solo con `outlineImport` | `studio/outline.service.ts` |
+| La tarea que se encola sale del nivel (`tasks[0]`); el tipo de recurso, de `sources` | `studio/queue.service.ts` |
+| Catálogo Categoría → Cuaderno → Material (cada material conserva la forma del curso de la fase 1) | `catalog/catalog.service.ts`, `contracts/catalog.contracts.ts` |
+| Rutas REST `/notebooks`, `/materials`, `/material-templates`, `/materials/:id/outline`... | `api-gateway/content/studio.controller.ts`, `contracts/template.contracts.ts` |
+| Pantallas: inicio por cuadernos, ficha del cuaderno, formulario de material con los campos de la plantilla, estructura genérica, plantillas | `frontend/src/pages/studio/` (`NotebookPage`, `MaterialFormPage`, `StructurePage`, `TemplatesPage`) |
+| `aula importar` busca los nodos en el nivel de la plantilla que acepta texto | `frontend/scripts/importar-transcripciones.ts` |
+| Pruebas: 38 (antes 29) | `*.spec.ts` |
+
+Verificado con Docker en un proyecto aislado, actualizando desde la fase 2 con las notas reales migradas (solo lectura) y un curso creado en la fase 2 con una transcripción en cola:
+
+- **Actualización**: 12 cuadernos → 12 cuadernos + 12 materiales, con slugs generados; el trabajo en cola se conserva. Los cursos de `GET /api/catalog` son idénticos a los de antes (mismos campos, secciones, capítulos y notas) y el roadmap también. Volver a correr `aula migrar` no cambia nada.
+- **Cuaderno con varios materiales**: cuaderno «AWS» con un curso de Udemy (`UD-004`), un libro (`LB-001`) y un curso de una plantilla propia «Curso de Platzi» (Módulo › Clase, `PZ-001`), creado en otro cuaderno y después movido a AWS.
+- **Recursos**: una transcripción en la clase de Platzi encola «Formatear y sintetizar»; un texto en el capítulo del libro encola «Sintetizar capítulo de libro».
+- **Reglas**: editar una plantilla del sistema da 403; un campo con clave reservada, 400; quitar un nivel de una plantilla en uso, 400; borrarla, 409; agregar un nivel al final, 200. Pegar un temario en una plantilla sin `outlineImport`, un nivel desconocido o un padre de un nivel posterior dan 400.
+- **CLI**: `aula importar --curso PZ-001-k8s` carga la clase 1 y omite el archivo sin clase.
+- **Interfaz**: inicio, ficha del cuaderno, estructura de Platzi, duplicar y guardar una plantilla, formulario de un libro, roadmap, ficha del material y cola, en el navegador y sin errores en la consola.
+
+Decisiones de la fase 2.5:
+
+- **El material conserva el id del cuaderno anterior**, así las rutas `/cursos/<plantilla>/<código>` y el roadmap no cambian.
+- **En el frontend, las «plataformas» se derivan de las plantillas**: `/cursos/<clave>` agrupa los materiales de una plantilla por categoría, y la de Udemy lleva el roadmap.
+- **Solo se encola la primera tarea del nivel**, porque hay un solo trabajo activo por recurso.
+- **Un cuaderno vacío se muestra**; se ocultan los que solo existen por una fila del roadmap sin curso.
+- **Mover un material solo cambia su cuaderno**; el cuaderno de origen queda, aunque esté vacío.
 
 ## Riesgos
 

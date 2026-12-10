@@ -1,6 +1,8 @@
-# Tipos de cuaderno: cómo estudiar y documentar cada uno
+# Tipos de material: cómo estudiar y documentar cada uno
 
-Todos comparten el mismo modelo (cuaderno → estructura → recursos → artefactos). Lo que cambia por tipo es:
+Desde la decisión [D8](09-cuadernos-materiales-y-plantillas.md), un cuaderno agrupa materiales y cada tipo de material es una **plantilla**: un curso de Udemy, un libro y una documentación pueden convivir en el mismo cuaderno. Los cuatro tipos de este documento son las plantillas del sistema; puedes crear otras.
+
+Todos comparten el mismo modelo (material → estructura → recursos → artefactos). Lo que cambia por tipo es:
 
 1. cómo se **arma la estructura**;
 2. qué **recursos** entran;

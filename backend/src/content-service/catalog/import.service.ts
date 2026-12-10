@@ -9,7 +9,9 @@ import type {
   ImportReport,
 } from '../../contracts/catalog.contracts.js';
 import type { ArtifactKind } from '../../contracts/content.contracts.js';
-import { Artifact, Category, Notebook, type NotebookMetadata, OutlineNode, Source } from '../entities.js';
+import { Artifact, Category, Material, type MaterialMetadata, Notebook, OutlineNode, Source } from '../entities.js';
+import { createNotebookRow } from '../studio/notebook.service.js';
+import { templateByKey } from '../studio/template.service.js';
 import { isoDate, leadingNumber, sha256, stableJson, statusFromText, toRoadmapRow } from './catalog-rules.js';
 import { cancelQueuedJob, enqueueSummary } from '../studio/queue.service.js';
 import { roadmapEntries, writeRoadmapEntry } from './roadmap.service.js';
@@ -39,10 +41,11 @@ const assignChanged = <T extends object>(target: T, values: Partial<T>): boolean
 };
 
 /**
- * Importa el contenido de los .md (lo que lee `aula migrar`) al modelo de cuadernos.
+ * Importa el contenido de los .md (lo que lee `aula migrar`). Cada curso es un material de la
+ * plantilla `udemy`; si es nuevo, se crea con su propio cuaderno (fase 2.5, D8).
  *
  * Es idempotente: cada fila se busca por su clave natural (slug de categoría, código del
- * cuaderno, slug del nodo, ruta de origen del archivo) y solo se escribe si cambió. Un
+ * material, slug del nodo, ruta de origen del archivo) y solo se escribe si cambió. Un
  * artefacto que cambió no se pisa: se guarda una versión nueva y la anterior deja de ser
  * la vigente. Lo que está en la base y ya no viene en los .md se conserva.
  *
@@ -76,34 +79,54 @@ export class ImportService {
       return;
     }
 
-    // ── Cuaderno ──
-    const existing = await m.findOne(Notebook, { where: { ownerId, code: dto.code } });
-    const notebook =
-      existing ?? m.create(Notebook, { ownerId, code: dto.code, type: 'udemy', metadata: {}, roadmapPosition: null });
+    // ── Material (y su cuaderno, si es nuevo) ──
+    const existing = await m.findOne(Material, { where: { ownerId, code: dto.code } });
+    let material: Material;
+    if (existing) material = existing;
+    else {
+      const notebook = await createNotebookRow(m, ownerId, { title: dto.title, categoryId: category.id });
+      material = m.create(Material, {
+        ownerId,
+        notebookId: notebook.id,
+        templateId: (await templateByKey(m, ownerId, 'udemy')).id,
+        code: dto.code,
+        metadata: {},
+        roadmapPosition: null,
+        position: 0,
+      });
+    }
+    // La categoría es del cuaderno: se sigue al índice solo si el cuaderno es solo de este curso.
+    if (existing) {
+      const siblings = await m.count(Material, { where: { notebookId: existing.notebookId } });
+      const notebook = await m.findOneByOrFail(Notebook, { id: existing.notebookId });
+      if (siblings === 1 && notebook.categoryId !== category.id) {
+        notebook.categoryId = category.id;
+        await m.save(notebook);
+      }
+    }
     const startedAt = isoDate(dto.startDate);
-    const metadata: NotebookMetadata = { ...notebook.metadata, statusText: dto.status };
+    const metadata: MaterialMetadata = { ...material.metadata, statusText: dto.status };
     if (startedAt === null && dto.startDate) metadata.startDateText = dto.startDate;
     else delete metadata.startDateText;
-    const changed = assignChanged(notebook, {
-      categoryId: category.id,
+    const changed = assignChanged(material, {
       title: dto.title,
       status: statusFromText(dto.status, 'in_progress'),
       startedAt,
       repoUrl: dto.repoUrl ?? null,
       metadata,
     });
-    if (!existing || changed) await m.save(notebook);
+    if (!existing || changed) await m.save(material);
     report.notebooks[!existing ? 'created' : changed ? 'updated' : 'unchanged']++;
 
     // ── Estructura: secciones y capítulos ──
     const nodes = new Map<string, OutlineNode>(
-      (await m.find(OutlineNode, { where: { notebookId: notebook.id } })).map((n) => [`${n.kind}:${n.slug}`, n]),
+      (await m.find(OutlineNode, { where: { materialId: material.id } })).map((n) => [`${n.kind}:${n.slug}`, n]),
     );
     const upsertNode = async (values: Pick<OutlineNode, 'kind' | 'slug' | 'number' | 'title' | 'position' | 'parentId'>) => {
       const key = `${values.kind}:${values.slug}`;
       const node = nodes.get(key);
       if (!node) {
-        const created = await m.save(m.create(OutlineNode, { notebookId: notebook.id, ...values }));
+        const created = await m.save(m.create(OutlineNode, { materialId: material.id, ...values }));
         nodes.set(key, created);
         report.nodes.created++;
         return created;
@@ -156,10 +179,10 @@ export class ImportService {
     for (const doc of dto.transcripts) {
       const node = await chapterNode(doc);
       const checksum = sha256(doc.markdown);
-      const existingSource = await m.findOne(Source, { where: { notebookId: notebook.id, originPath: doc.originPath } });
+      const existingSource = await m.findOne(Source, { where: { materialId: material.id, originPath: doc.originPath } });
       const source =
         existingSource ??
-        m.create(Source, { notebookId: notebook.id, originPath: doc.originPath, kind: 'transcript', channel: 'migration' });
+        m.create(Source, { materialId: material.id, originPath: doc.originPath, kind: 'transcript', channel: 'migration' });
       // Con síntesis ya escrita, la transcripción está procesada; si no, queda pendiente.
       const status = summarized.has(doc.slug) ? 'processed' : 'pending';
       const sourceChanged = assignChanged(source, {
@@ -181,17 +204,17 @@ export class ImportService {
     // ── Artefactos: síntesis por capítulo, notas y ficha ──
     for (const doc of dto.modules) {
       const node = await chapterNode(doc);
-      await this.upsertArtifact(m, report, notebook.id, 'summary', doc, node.id, sourceBySlug.get(doc.slug)?.id ?? null);
+      await this.upsertArtifact(m, report, material.id, 'summary', doc, node.id, sourceBySlug.get(doc.slug)?.id ?? null);
     }
-    for (const doc of dto.notes) await this.upsertArtifact(m, report, notebook.id, 'note', doc, null, null);
-    if (dto.readme) await this.upsertArtifact(m, report, notebook.id, 'overview', dto.readme, null, null);
+    for (const doc of dto.notes) await this.upsertArtifact(m, report, material.id, 'note', doc, null, null);
+    if (dto.readme) await this.upsertArtifact(m, report, material.id, 'overview', dto.readme, null, null);
   }
 
   /** Guarda el artefacto vigente; si el contenido cambió, crea una versión nueva. */
   private async upsertArtifact(
     m: EntityManager,
     report: ImportReport,
-    notebookId: string,
+    materialId: string,
     kind: ArtifactKind,
     doc: ImportDocDto,
     nodeId: string | null,
@@ -200,8 +223,8 @@ export class ImportService {
     const checksum = sha256(doc.markdown);
     const current = await m.findOne(Artifact, {
       where: nodeId
-        ? { notebookId, kind, nodeId, isCurrent: true }
-        : { notebookId, kind, nodeId: IsNull(), slug: doc.slug, isCurrent: true },
+        ? { materialId, kind, nodeId, isCurrent: true }
+        : { materialId, kind, nodeId: IsNull(), slug: doc.slug, isCurrent: true },
     });
     const values = { slug: doc.slug, title: doc.title, originPath: doc.originPath, sourceId };
     if (current && current.checksum === checksum) {
@@ -213,7 +236,7 @@ export class ImportService {
     if (current) await m.update(Artifact, { id: current.id }, { isCurrent: false });
     await m.save(
       m.create(Artifact, {
-        notebookId,
+        materialId,
         nodeId,
         kind,
         ...values,
@@ -232,7 +255,7 @@ export class ImportService {
   /** Filas del roadmap: se identifican por el curso enlazado (Avance) o por el nombre, como en el .md. */
   private async importRoadmap(m: EntityManager, ownerId: string, dto: ImportCatalogDto, report: ImportReport) {
     const courseIds = new Set(
-      (await m.find(Notebook, { where: { ownerId }, select: { code: true } })).map((n) => n.code),
+      (await m.find(Material, { where: { ownerId }, select: { code: true } })).map((n) => n.code),
     );
     for (const [index, item] of dto.roadmap.entries()) {
       const row = toRoadmapRow(item);

@@ -4,24 +4,32 @@ import { ContentPatterns, type OwnedPayload } from '../../contracts/content.cont
 import type {
   ApproveArtifactDto,
   CreateCategoryDto,
+  CreateMaterialDto,
   CreateNodeDto,
   CreateNotebookDto,
   ImportOutlineDto,
   IngestTranscriptDto,
   JobsQueryDto,
+  ReviewQueryDto,
+  UpdateMaterialDto,
   UpdateNodeDto,
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
+import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/template.contracts.js';
+import { NotebookService } from './notebook.service.js';
 import { OutlineService } from './outline.service.js';
+import { TemplateService } from './template.service.js';
 import { QueueService } from './queue.service.js';
 import { ReviewService } from './review.service.js';
 
 type WithId = OwnedPayload & { id: string };
 
-/** Mensajes de la fase 2. El gateway valida los DTOs y pone `ownerId` desde la sesión. */
+/** Mensajes de la edición desde la web. El gateway valida los DTOs y pone `ownerId` desde la sesión. */
 @Controller()
 export class StudioController {
   constructor(
+    private readonly notebooks: NotebookService,
+    private readonly templates: TemplateService,
     private readonly outline: OutlineService,
     private readonly queue: QueueService,
     private readonly review: ReviewService,
@@ -29,22 +37,57 @@ export class StudioController {
 
   @MessagePattern(ContentPatterns.categoryCreate)
   createCategory(@Payload() { ownerId, dto }: OwnedPayload & { dto: CreateCategoryDto }) {
-    return this.outline.createCategory(ownerId, dto);
+    return this.notebooks.createCategory(ownerId, dto);
   }
 
   @MessagePattern(ContentPatterns.notebookCreate)
   createNotebook(@Payload() { ownerId, dto }: OwnedPayload & { dto: CreateNotebookDto }) {
-    return this.outline.createNotebook(ownerId, dto);
+    return this.notebooks.createNotebook(ownerId, dto);
   }
 
   @MessagePattern(ContentPatterns.notebookUpdate)
   updateNotebook(@Payload() { ownerId, id, dto }: WithId & { dto: UpdateNotebookDto }) {
-    return this.outline.updateNotebook(ownerId, id, dto);
+    return this.notebooks.updateNotebook(ownerId, id, dto);
   }
 
   @MessagePattern(ContentPatterns.notebookDelete)
   deleteNotebook(@Payload() { ownerId, id }: WithId) {
-    return this.outline.deleteNotebook(ownerId, id);
+    return this.notebooks.deleteNotebook(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.materialCreate)
+  createMaterial(@Payload() { ownerId, dto }: OwnedPayload & { dto: CreateMaterialDto }) {
+    return this.notebooks.createMaterial(ownerId, dto);
+  }
+
+  @MessagePattern(ContentPatterns.materialUpdate)
+  updateMaterial(@Payload() { ownerId, id, dto }: WithId & { dto: UpdateMaterialDto }) {
+    return this.notebooks.updateMaterial(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.materialDelete)
+  deleteMaterial(@Payload() { ownerId, id }: WithId) {
+    return this.notebooks.deleteMaterial(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.templatesList)
+  listTemplates(@Payload() { ownerId }: OwnedPayload) {
+    return this.templates.list(ownerId);
+  }
+
+  @MessagePattern(ContentPatterns.templateCreate)
+  createTemplate(@Payload() { ownerId, dto }: OwnedPayload & { dto: CreateTemplateDto }) {
+    return this.templates.create(ownerId, dto);
+  }
+
+  @MessagePattern(ContentPatterns.templateUpdate)
+  updateTemplate(@Payload() { ownerId, id, dto }: WithId & { dto: UpdateTemplateDto }) {
+    return this.templates.update(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.templateDelete)
+  deleteTemplate(@Payload() { ownerId, id }: WithId) {
+    return this.templates.remove(ownerId, id);
   }
 
   @MessagePattern(ContentPatterns.outlineGet)
@@ -108,8 +151,8 @@ export class StudioController {
   }
 
   @MessagePattern(ContentPatterns.reviewList)
-  listReview(@Payload() { ownerId, notebookId }: OwnedPayload & { notebookId?: string }) {
-    return this.review.list(ownerId, notebookId);
+  listReview(@Payload() { ownerId, query }: OwnedPayload & { query?: ReviewQueryDto }) {
+    return this.review.list(ownerId, query ?? {});
   }
 
   @MessagePattern(ContentPatterns.artifactApprove)

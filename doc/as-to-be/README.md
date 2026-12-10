@@ -18,19 +18,20 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [06-tipos-de-cuaderno.md](06-tipos-de-cuaderno.md) | Cómo se estudia y se documenta cada tipo: curso de Udemy, libro en PDF y documentación oficial. |
 | [07-infraestructura.md](07-infraestructura.md) | Docker Compose objetivo, volúmenes, variables nuevas. |
 | [08-plan-de-migracion.md](08-plan-de-migracion.md) | Fases, migración del contenido actual, decisiones abiertas y riesgos. |
+| [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md) | Decisión D8: el cuaderno es un tema con varios materiales; cada tipo de material es una plantilla. |
 
 ## Resumen de la propuesta
 
 | Tema | Hoy (as-is) | Objetivo (to-be) |
 |---|---|---|
 | Fuente de verdad del contenido | Archivos `.md` en disco, incrustados en el bundle | **PostgreSQL**. El filesystem pasa a ser un **canal de entrada** (y, si se quiere, de exportación). |
-| Unidad principal | Curso de Udemy (carpeta `UD-*`) | **Cuaderno** con un **tipo**: `udemy`, `libro`, `documentacion` o `libre`. |
+| Unidad principal | Curso de Udemy (carpeta `UD-*`) | **Cuaderno** (un tema) con varios **materiales**: cursos, libros, documentación. Cada tipo de material es una **plantilla** que puedes crear o duplicar. |
 | Estructura | Carpetas `secciones/` y `modulos/` | **Árbol de nodos** genérico (sección, capítulo, parte, tema, página), editable desde la web. |
 | Ingreso de contenido | Solo editando archivos | Web (pegar, subir archivo, URL) **y** filesystem (CLI). Los dos canales usan el mismo caso de uso. |
 | Procesamiento | Skill de Claude Code que lee y escribe archivos | Skill que lee y escribe **vía MCP** contra la API; más adelante, un worker con la API de Claude. Siempre a través de una **cola de trabajos con estados**. |
 | Estados | No existen | `pendiente → en proceso → procesado → aprobado`, con `error` y reintento. |
 | Archivo consolidado de sección | Lo arma un script Python que inserta bloques | **Vista calculada**: se compone al leer, a partir de las síntesis de cada capítulo. |
-| Roadmap | `_roadmap.md` editado con un plugin de Vite | Cuadernos en estado `planificado`. |
+| Roadmap | `_roadmap.md` editado con un plugin de Vite | Materiales en estado `planificado`. |
 | Seguridad del contenido | Visible en el JS para cualquiera | Detrás de la API con sesión. Cada cuaderno tiene dueño. |
 | Material de estudio | Solo lectura | Síntesis, guías, glosario, flashcards con repetición espaciada, pruebas y chat con citas (RAG). |
 

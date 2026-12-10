@@ -1,12 +1,13 @@
 /**
- * Contratos de la fase 2: armar cuadernos desde la web, cargar transcripciones, la cola de
- * trabajos y la revisión de artefactos.
+ * Contratos de la edición desde la web: cuadernos y materiales (fase 2.5, D8), estructura,
+ * carga de transcripciones, la cola de trabajos y la revisión de artefactos (fase 2).
  */
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUrl,
@@ -21,10 +22,12 @@ import {
   type JobProcessor,
   type JobStatus,
   type JobTask,
-  NOTEBOOK_STATUSES,
-  type NotebookStatus,
+  MATERIAL_STATUSES,
+  type MaterialStatus,
+  type SourceKind,
   type SourceStatus,
 } from './content.contracts.js';
+import type { TemplateView } from './template.contracts.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 /** Vacío = quitar el valor (null). */
@@ -33,10 +36,12 @@ const emptyToNull = ({ value }: { value: unknown }) =>
 
 // ─── Vistas ───────────────────────────────────────────────────────────────────
 
-export interface NotebookRef {
+export interface MaterialRef {
   id: string;
   code: string | null;
   title: string;
+  notebookId: string;
+  notebookTitle: string;
 }
 
 export interface NodeRef {
@@ -45,16 +50,22 @@ export interface NodeRef {
   title: string;
 }
 
-export interface ChapterRow {
+/** Nodo de la estructura de un material, con sus hijos y el estado de su recurso. */
+export interface NodeRow {
   id: string;
+  parentId: string | null;
+  kind: string;
+  /** Índice del nivel en la plantilla (0 = el de más arriba). */
+  level: number;
   number: number | null;
   title: string;
   slug: string | null;
   /** Hay síntesis vigente (artefacto `summary`). */
   hasSummary: boolean;
-  /** Transcripción del capítulo, si se cargó. */
+  /** Recurso de texto del nodo (transcripción, Markdown o texto), si se cargó. */
   source: {
     id: string;
+    kind: SourceKind;
     status: SourceStatus;
     statusReason: string | null;
     chars: number;
@@ -62,33 +73,31 @@ export interface ChapterRow {
   } | null;
   /** Último trabajo del recurso. */
   job: { id: string; status: JobStatus; error: string | null } | null;
+  children: NodeRow[];
 }
 
-export interface SectionRow {
+export interface MaterialDetail {
   id: string;
-  number: number | null;
-  title: string;
-  slug: string | null;
-  chapters: ChapterRow[];
-}
-
-export interface NotebookDetail {
-  id: string;
+  notebookId: string;
+  notebookSlug: string;
+  notebookTitle: string;
+  categorySlug: string | null;
+  templateKey: string;
   code: string | null;
   title: string;
   shortTitle: string | null;
-  status: NotebookStatus;
-  categorySlug: string | null;
+  status: MaterialStatus;
   startDate: string | null;
   repoUrl: string | null;
-  courseUrl: string | null;
+  /** Campos de la ficha definidos por la plantilla. */
+  fields: Record<string, string | number>;
 }
 
 export interface OutlineView {
-  notebook: NotebookDetail;
-  sections: SectionRow[];
-  /** Capítulos sin sección. */
-  looseChapters: ChapterRow[];
+  material: MaterialDetail;
+  template: TemplateView;
+  /** Nodos raíz, en orden; cada uno con sus hijos. */
+  nodes: NodeRow[];
 }
 
 export interface JobView {
@@ -102,7 +111,7 @@ export interface JobView {
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
-  notebook: NotebookRef;
+  material: MaterialRef;
   node: NodeRef | null;
   sourceId: string | null;
 }
@@ -115,7 +124,8 @@ export interface ReviewItem {
   generatedBy: string;
   contentMd: string;
   createdAt: string;
-  notebook: NotebookRef;
+  /** null si es un artefacto transversal del cuaderno. */
+  material: MaterialRef | null;
   node: NodeRef | null;
 }
 
@@ -128,6 +138,7 @@ export interface SourceDetail {
   updatedAt: string;
 }
 
+/** Resultado de pegar un temario: los dos niveles son los dos primeros de la plantilla. */
 export interface OutlineImportResult {
   dryRun: boolean;
   sections: { created: number; existing: number };
@@ -139,57 +150,68 @@ export interface OutlineImportResult {
 
 // ─── DTOs ─────────────────────────────────────────────────────────────────────
 
+const dateRule = () =>
+  Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha de inicio debe ser AAAA-MM-DD' });
+const repoRule = () =>
+  IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { message: 'El repositorio debe ser una URL' });
+const categoryRule = () => Matches(/^\d\d-/, { message: 'Elige una categoría' });
+
 export class CreateCategoryDto {
   @Transform(trim) @IsString() @MinLength(2) @MaxLength(60) name: string;
 }
 
 export class CreateNotebookDto {
-  @Transform(trim) @IsString() @MinLength(2, { message: 'El título debe tener al menos 2 caracteres' }) @MaxLength(200)
+  @Transform(trim) @IsString() @MinLength(2, { message: 'El nombre del cuaderno debe tener al menos 2 caracteres' })
+  @MaxLength(200)
   title: string;
-
-  /** Nombre corto para el código del curso: `UD-003-<nombre-corto>`. */
-  @Transform(trim) @IsString() @MinLength(2, { message: 'El nombre corto debe tener al menos 2 caracteres' }) @MaxLength(60)
-  shortName: string;
-
-  @IsString() @Matches(/^\d\d-/, { message: 'Elige una categoría' }) categorySlug: string;
-
-  @IsOptional() @IsIn(NOTEBOOK_STATUSES) status?: NotebookStatus;
-
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha de inicio debe ser AAAA-MM-DD' })
-  startDate?: string | null;
-
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { message: 'El repositorio debe ser una URL' })
-  @MaxLength(500)
-  repoUrl?: string | null;
-
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { message: 'La URL del curso no es válida' })
-  @MaxLength(1000)
-  courseUrl?: string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @categoryRule() categorySlug?: string | null;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) description?: string;
 }
 
 export class UpdateNotebookDto {
   @IsOptional() @Transform(trim) @IsString() @MinLength(2) @MaxLength(200) title?: string;
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @IsString() @MaxLength(120)
-  shortTitle?: string | null;
-  @IsOptional() @IsString() @Matches(/^\d\d-/, { message: 'Elige una categoría' }) categorySlug?: string;
-  @IsOptional() @IsIn(NOTEBOOK_STATUSES) status?: NotebookStatus;
+  /** null: sin categoría. */
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @categoryRule() categorySlug?: string | null;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) description?: string;
+}
 
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha de inicio debe ser AAAA-MM-DD' })
-  startDate?: string | null;
+export class CreateMaterialDto {
+  /** Clave de la plantilla (`udemy`, `book`, una propia...). */
+  @IsString() @Matches(/^[a-z][a-z0-9-]{1,39}$/, { message: 'Elige una plantilla' }) templateKey: string;
 
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { message: 'El repositorio debe ser una URL' })
-  @MaxLength(500)
+  /** Cuaderno al que se agrega. Sin él, se crea uno con `notebookTitle` (o el título del material). */
+  @IsOptional() @IsUUID() notebookId?: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(200) notebookTitle?: string;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @categoryRule() categorySlug?: string | null;
+
+  @Transform(trim) @IsString() @MinLength(2, { message: 'El título debe tener al menos 2 caracteres' }) @MaxLength(200)
+  title: string;
+
+  /** Forma el código: `<PREFIJO>-003-<nombre-corto>`. */
+  @Transform(trim) @IsString() @MinLength(2, { message: 'El nombre corto debe tener al menos 2 caracteres' }) @MaxLength(60)
+  shortName: string;
+
+  @IsOptional() @IsIn(MATERIAL_STATUSES) status?: MaterialStatus;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @dateRule() startDate?: string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @repoRule() @MaxLength(500)
   repoUrl?: string | null;
 
-  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { message: 'La URL del curso no es válida' })
-  @MaxLength(1000)
-  courseUrl?: string | null;
+  /** Campos de la ficha; se validan contra la plantilla. */
+  @IsOptional() @IsObject() fields?: Record<string, unknown>;
+}
+
+export class UpdateMaterialDto {
+  @IsOptional() @Transform(trim) @IsString() @MinLength(2) @MaxLength(200) title?: string;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @IsString() @MaxLength(120)
+  shortTitle?: string | null;
+  @IsOptional() @IsIn(MATERIAL_STATUSES) status?: MaterialStatus;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @dateRule() startDate?: string | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @repoRule() @MaxLength(500)
+  repoUrl?: string | null;
+  /** Reemplaza los campos de la ficha (se validan contra la plantilla). */
+  @IsOptional() @IsObject() fields?: Record<string, unknown>;
+  /** Mueve el material a otro cuaderno del mismo dueño. */
+  @IsOptional() @IsUUID() notebookId?: string;
 }
 
 export class ImportOutlineDto {
@@ -199,22 +221,23 @@ export class ImportOutlineDto {
 }
 
 export class CreateNodeDto {
-  @IsIn(['section', 'chapter']) kind: 'section' | 'chapter';
+  /** `kind` de un nivel de la plantilla del material. */
+  @Matches(/^[a-z][a-z0-9_]{0,19}$/, { message: 'Elige un nivel de la estructura' }) kind: string;
   @Transform(trim) @IsString() @MinLength(1, { message: 'El título es obligatorio' }) @MaxLength(300) title: string;
   @IsOptional() @IsInt() @Min(0) number?: number;
-  /** Sección a la que pertenece un capítulo; sin ella, queda suelto. */
+  /** Nodo padre (de un nivel anterior); sin él, queda en la raíz. */
   @IsOptional() @IsUUID() parentId?: string;
 }
 
 export class UpdateNodeDto {
   @IsOptional() @Transform(trim) @IsString() @MinLength(1) @MaxLength(300) title?: string;
   @IsOptional() @IsInt() @Min(0) number?: number;
-  /** null: capítulo sin sección. */
+  /** null: a la raíz. */
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsUUID() parentId?: string | null;
 }
 
 export class IngestTranscriptDto {
-  @IsString() @MinLength(1, { message: 'La transcripción está vacía' }) @MaxLength(2_000_000) text: string;
+  @IsString() @MinLength(1, { message: 'El texto está vacío' }) @MaxLength(2_000_000) text: string;
   /** Nombre del archivo subido: decide si se limpia como .vtt o .srt. */
   @IsOptional() @IsString() @MaxLength(255) filename?: string;
 }
@@ -226,9 +249,11 @@ export class ApproveArtifactDto {
 
 export class JobsQueryDto {
   @IsOptional() @IsIn(['queued', 'claimed', 'completed', 'failed', 'cancelled']) status?: JobStatus;
+  @IsOptional() @IsUUID() materialId?: string;
   @IsOptional() @IsUUID() notebookId?: string;
 }
 
-export class NotebookQueryDto {
+export class ReviewQueryDto {
+  @IsOptional() @IsUUID() materialId?: string;
   @IsOptional() @IsUUID() notebookId?: string;
 }

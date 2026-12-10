@@ -80,7 +80,7 @@ function ReviewCard({ item, act }: { item: ReviewItem; act: (action: () => Promi
             {KIND_LABELS[item.kind] ?? item.kind}: {item.node ? `${item.node.number ?? ''}. ${item.node.title}` : item.title}
           </h2>
           <p className="text-xs text-slate-500">
-            {item.notebook.title} · versión {item.version} · generado por {item.generatedBy}
+            {item.material ? `${item.material.notebookTitle} › ${item.material.title}` : 'Cuaderno'} · versión {item.version} · generado por {item.generatedBy}
           </p>
         </div>
         <span className="flex gap-2">
@@ -110,7 +110,7 @@ function ReviewCard({ item, act }: { item: ReviewItem; act: (action: () => Promi
       </div>
       <div className="p-5">
         {draft === null ? (
-          <Markdown markdown={item.contentMd} courseId={item.notebook.code ?? ''} />
+          <Markdown markdown={item.contentMd} courseId={item.material?.code ?? ''} />
         ) : (
           <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={20} className={`${inputClass} font-mono text-xs`} />
         )}

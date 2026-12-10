@@ -1,55 +1,68 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Breadcrumbs, Card, EmptyState, NotFound } from '../../components/ui'
-import { coursePath, findCourseIn, findPlatform, platformPath, reloadCatalog, useCatalogVersion } from '../../content'
-import { errorMessage, type ChapterRow, type OutlineImportResult, type OutlineView, type SectionRow, studioApi } from '../../studio/api'
+import { coursePath, findCourseIn, notebookOf, notebookPath, reloadCatalog, useCatalogVersion } from '../../content'
 import {
-  Field,
-  inputClass,
-  JobBadge,
-  Notice,
-  primaryButton,
-  secondaryButton,
-  smallButton,
-  SourceBadge,
-} from '../../studio/ui'
+  errorMessage,
+  type NodeRow,
+  type OutlineImportResult,
+  type OutlineView,
+  SOURCE_KIND_LABELS,
+  studioApi,
+  type TemplateLevel,
+  type TemplateView,
+} from '../../studio/api'
+import { Field, inputClass, JobBadge, Notice, primaryButton, secondaryButton, smallButton, SourceBadge } from '../../studio/ui'
 
 type Flash = { kind: 'ok' | 'error'; message: string } | null
-const ACCEPT = '.txt,.md,.vtt,.srt'
+type Run = (action: () => Promise<unknown>, ok: string, structural?: boolean) => Promise<boolean>
 
-/** Número del capítulo al inicio del nombre del archivo: `09-docker.vtt`, `9. Docker.srt`. */
+const ACCEPT = '.txt,.md,.vtt,.srt'
+const TEXT_KINDS = ['transcript', 'markdown', 'text']
+
+/** El nivel acepta recursos de texto (transcripción, Markdown o texto). */
+const acceptsText = (level: TemplateLevel | undefined) => !!level?.sources?.some((k) => TEXT_KINDS.includes(k))
+
+/** «Sección 3», «Clase», según el nivel. */
+const nodeLabel = (template: TemplateView, node: NodeRow) => {
+  const level = template.levels[node.level]
+  return `${level?.label ?? node.kind}${node.number === null ? '' : ` ${node.number}`}`
+}
+
+const flatten = (nodes: NodeRow[]): NodeRow[] => nodes.flatMap((n) => [n, ...flatten(n.children)])
+
+/** Número del inicio del nombre del archivo: `09-docker.vtt`, `9. Docker.srt`. */
 const numberOfFile = (name: string) => {
   const match = /^(\d+)/.exec(name)
   return match ? Number(match[1]) : null
 }
 
 /**
- * Estructura y transcripciones de un curso (`/cursos/:plataforma/:id/estructura`): pegar el
- * temario, agregar o editar secciones y capítulos, y cargar la transcripción de cada capítulo.
- * Lo cargado queda **pendiente**, con su trabajo en la cola.
+ * Estructura y recursos de un material (`/cursos/:plataforma/:id/estructura`), con los niveles
+ * de su plantilla: pegar el temario (si la plantilla lo admite), agregar o editar nodos y
+ * cargar el texto de los nodos que aceptan recursos. Lo cargado queda **pendiente**.
  */
 export function StructurePage() {
   const { plataformaId, cursoId } = useParams()
   useCatalogVersion()
-  const platform = findPlatform(plataformaId)
   const course = findCourseIn(plataformaId, cursoId)
   const [outline, setOutline] = useState<OutlineView | null>(null)
   const [flash, setFlash] = useState<Flash>(null)
-  const notebookId = course?.notebookId
+  const materialId = course?.materialId
   // Cambia después de cada acción para volver a pedir la estructura.
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
-    if (!notebookId) return
+    if (!materialId) return
     let active = true
     studioApi
-      .outline(notebookId)
+      .outline(materialId)
       .then((view) => active && setOutline(view))
       .catch((error: unknown) => active && setFlash({ kind: 'error', message: errorMessage(error) }))
     return () => {
       active = false
     }
-  }, [notebookId, version])
+  }, [materialId, version])
 
   /** Ejecuta una acción, muestra el resultado y recarga la estructura (y el catálogo si cambió el árbol). */
   const run: Run = async (action, ok, structural = false) => {
@@ -65,34 +78,44 @@ export function StructurePage() {
     }
   }
 
-  if (!platform || !course) return <NotFound what="Cuaderno" />
-
-  const chapters = outline ? [...outline.sections.flatMap((s) => s.chapters), ...outline.looseChapters] : []
-  const pending = chapters.filter((c) => c.source?.status === 'pending').length
-  const withoutTranscript = chapters.filter((c) => !c.source && !c.hasSummary).length
+  if (!course || !materialId) return <NotFound what="Material" />
+  const notebook = notebookOf(course)
+  const template = outline?.template
+  const all = outline ? flatten(outline.nodes) : []
+  const textNodes = template ? all.filter((n) => acceptsText(template.levels[n.level])) : []
+  const pending = textNodes.filter((n) => n.source?.status === 'pending').length
+  const empty = textNodes.filter((n) => !n.source && !n.hasSummary).length
 
   return (
     <div>
       <Breadcrumbs
         items={[
           { label: 'Inicio', to: '/' },
-          { label: platform.name, to: platformPath(platform.slug) },
+          ...(notebook ? [{ label: notebook.title, to: notebookPath(notebook) }] : []),
           { label: course.title, to: coursePath(course) },
-          { label: 'Estructura y transcripciones' },
+          { label: 'Estructura' },
         ]}
       />
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Estructura y transcripciones</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Estructura y recursos</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {course.title} · {chapters.length} capítulo(s) · {pending} pendiente(s) de procesar · {withoutTranscript} sin transcripción
+            {template ? `${template.icon ?? ''} ${template.name} · ` : ''}
+            {course.title}
+            {template && textNodes.length > 0 && (
+              <>
+                {' '}
+                · {textNodes.length} {template.levels.find(acceptsText)?.plural.toLowerCase()} · {pending} pendiente(s) · {empty} sin
+                texto
+              </>
+            )}
           </p>
         </div>
         <span className="flex gap-2">
           <Link to={`${coursePath(course)}/editar`} className={secondaryButton}>
-            Editar cuaderno
+            Editar material
           </Link>
-          <Link to={`/cola?curso=${course.notebookId}`} className={secondaryButton}>
+          <Link to={`/cola?material=${materialId}`} className={secondaryButton}>
             Ver cola
           </Link>
         </span>
@@ -104,28 +127,26 @@ export function StructurePage() {
         </div>
       )}
 
-      {!outline ? (
+      {!outline || !template ? (
         <p className="text-sm text-slate-500">Cargando…</p>
       ) : (
         <div className="space-y-6">
-          <TemarioImport notebookId={course.notebookId} onDone={run} empty={chapters.length === 0} />
-          <BulkUpload chapters={chapters} onDone={run} />
-          <AddNodes outline={outline} onDone={run} />
-          {outline.sections.length === 0 && outline.looseChapters.length === 0 ? (
-            <EmptyState>El cuaderno no tiene secciones ni capítulos. Pega el temario o agrégalos a mano.</EmptyState>
+          {template.outlineImport && template.levels.length >= 2 && (
+            <TemarioImport materialId={materialId} template={template} onDone={run} empty={all.length === 0} />
+          )}
+          <BulkUpload nodes={textNodes} template={template} onDone={run} />
+          <AddNode outline={outline} all={all} onDone={run} />
+          {outline.nodes.length === 0 ? (
+            <EmptyState>
+              La estructura está vacía. {template.outlineImport ? 'Pega el temario o agrega' : 'Agrega'}{' '}
+              {template.levels.map((l) => l.plural.toLowerCase()).join(' y ')}.
+            </EmptyState>
           ) : (
-            <>
-              {outline.sections.map((section) => (
-                <SectionCard key={section.id} section={section} sections={outline.sections} onDone={run} />
-              ))}
-              {outline.looseChapters.length > 0 && (
-                <SectionCard
-                  section={{ id: '', number: null, title: 'Capítulos sin sección', slug: null, chapters: outline.looseChapters }}
-                  sections={outline.sections}
-                  onDone={run}
-                />
-              )}
-            </>
+            outline.nodes.map((node) => (
+              <Card key={node.id} className="overflow-hidden">
+                <NodeItem node={node} template={template} all={all} onDone={run} depth={0} />
+              </Card>
+            ))
           )}
         </div>
       )}
@@ -133,25 +154,23 @@ export function StructurePage() {
   )
 }
 
-type Run = (action: () => Promise<unknown>, ok: string, structural?: boolean) => Promise<boolean>
-
-function TemarioImport({ notebookId, onDone, empty }: { notebookId: string; onDone: Run; empty: boolean }) {
+function TemarioImport({ materialId, template, onDone, empty }: { materialId: string; template: TemplateView; onDone: Run; empty: boolean }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState<OutlineImportResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [top, child] = template.levels
 
   const showPreview = async () => {
     setError(null)
     try {
-      setPreview(await studioApi.importOutline(notebookId, text, true))
+      setPreview(await studioApi.importOutline(materialId, text, true))
     } catch (e) {
       setPreview(null)
       setError(errorMessage(e))
     }
   }
   const apply = async () => {
-    const ok = await onDone(() => studioApi.importOutline(notebookId, text, false), 'Temario importado.', true)
-    if (ok) {
+    if (await onDone(() => studioApi.importOutline(materialId, text, false), 'Temario importado.', true)) {
       setText('')
       setPreview(null)
       setError(null)
@@ -160,12 +179,12 @@ function TemarioImport({ notebookId, onDone, empty }: { notebookId: string; onDo
 
   return (
     <details open={empty || undefined} className="group">
-      <summary className="cursor-pointer text-lg font-semibold">📋 Pegar el temario de Udemy</summary>
+      <summary className="cursor-pointer text-lg font-semibold">📋 Pegar el temario</summary>
       <Card className="mt-3 space-y-3 p-5">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          En la página del curso, abre «Contenido del curso», expande todas las secciones, selecciona el texto y pégalo aquí. Se
-          reconocen las líneas «Sección N: …» y «N. Título»; las duraciones y botones se ignoran. Lo que ya existe (mismo número)
-          no se duplica.
+          En Udemy, abre «Contenido del curso», expande todas las secciones, selecciona el texto y pégalo aquí. Las líneas «Sección N: …»
+          crean {top.plural.toLowerCase()} y las «N. Título» crean {child.plural.toLowerCase()}; las duraciones y botones se ignoran. Lo que
+          ya existe (mismo número) no se duplica.
         </p>
         <textarea
           value={text}
@@ -189,8 +208,8 @@ function TemarioImport({ notebookId, onDone, empty }: { notebookId: string; onDo
         {preview && (
           <div className="space-y-2 text-sm">
             <Notice kind="info">
-              Se crearán {preview.sections.created} sección(es) y {preview.chapters.created} capítulo(s). Ya existen{' '}
-              {preview.sections.existing} sección(es) y {preview.chapters.existing} capítulo(s).
+              Se crearán {preview.sections.created} {top.plural.toLowerCase()} y {preview.chapters.created} {child.plural.toLowerCase()}. Ya
+              existen {preview.sections.existing} y {preview.chapters.existing}.
             </Notice>
             {preview.warnings.map((w) => (
               <Notice key={w} kind="error">
@@ -200,7 +219,10 @@ function TemarioImport({ notebookId, onDone, empty }: { notebookId: string; onDo
             <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-3 dark:border-slate-800">
               {preview.parsed.map((s) => (
                 <li key={`${s.number}-${s.title}`}>
-                  <b>{s.number > 0 ? `Sección ${s.number}: ` : ''}{s.title}</b>
+                  <b>
+                    {s.number > 0 ? `${top.label} ${s.number}: ` : ''}
+                    {s.title}
+                  </b>
                   <ul className="ml-4 text-slate-600 dark:text-slate-400">
                     {s.chapters.map((c) => (
                       <li key={c.number}>
@@ -218,11 +240,12 @@ function TemarioImport({ notebookId, onDone, empty }: { notebookId: string; onDo
   )
 }
 
-/** Varios archivos de una vez: cada uno va al capítulo con el número del inicio de su nombre. */
-function BulkUpload({ chapters, onDone }: { chapters: ChapterRow[]; onDone: Run }) {
+/** Varios archivos de una vez: cada uno va al nodo con el número del inicio de su nombre. */
+function BulkUpload({ nodes, template, onDone }: { nodes: NodeRow[]; template: TemplateView; onDone: Run }) {
   const [report, setReport] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
-  if (chapters.length === 0) return null
+  if (nodes.length === 0) return null
+  const label = template.levels[nodes[0].level]?.label.toLowerCase() ?? 'nodo'
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return
@@ -231,14 +254,14 @@ function BulkUpload({ chapters, onDone }: { chapters: ChapterRow[]; onDone: Run 
     let uploaded = 0
     for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }))) {
       const number = numberOfFile(file.name)
-      const chapter = chapters.find((c) => c.number === number)
-      if (!chapter) {
-        lines.push(`⚠ ${file.name}: ${number === null ? 'el nombre no empieza con el número del capítulo' : `no hay capítulo ${number}`}.`)
+      const node = nodes.find((n) => n.number === number)
+      if (!node) {
+        lines.push(`⚠ ${file.name}: ${number === null ? 'el nombre no empieza con un número' : `no hay ${label} ${number}`}.`)
         continue
       }
       try {
-        const result = await studioApi.ingestTranscript(chapter.id, await file.text(), file.name)
-        lines.push(`${file.name} → ${chapter.number}. ${chapter.title}: ${result.changed ? 'cargada' : 'sin cambios'}`)
+        const result = await studioApi.ingestTranscript(node.id, await file.text(), file.name)
+        lines.push(`${file.name} → ${node.number}. ${node.title}: ${result.changed ? 'cargado' : 'sin cambios'}`)
         if (result.changed) uploaded++
       } catch (error) {
         lines.push(`✗ ${file.name}: ${errorMessage(error)}`)
@@ -246,16 +269,16 @@ function BulkUpload({ chapters, onDone }: { chapters: ChapterRow[]; onDone: Run 
     }
     setReport(lines)
     setBusy(false)
-    await onDone(async () => undefined, `${uploaded} transcripción(es) cargada(s) como pendientes.`)
+    await onDone(async () => undefined, `${uploaded} archivo(s) cargado(s) como pendientes.`)
   }
 
   return (
     <details className="group">
-      <summary className="cursor-pointer text-lg font-semibold">📂 Subir varias transcripciones</summary>
+      <summary className="cursor-pointer text-lg font-semibold">📂 Subir varios archivos</summary>
       <Card className="mt-3 space-y-3 p-5">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Archivos .txt, .md, .vtt o .srt. Cada uno va al capítulo cuyo número está al inicio del nombre (<code>09-docker.vtt</code> →
-          capítulo 9). Los subtítulos se limpian de marcas de tiempo.
+          Archivos .txt, .md, .vtt o .srt. Cada uno va al {label} cuyo número está al inicio del nombre (<code>09-docker.vtt</code> → {label}{' '}
+          9). Los subtítulos se limpian de marcas de tiempo.
         </p>
         <input type="file" multiple accept={ACCEPT} disabled={busy} onChange={(e) => void upload(e.target.files)} className="text-sm" />
         {report.length > 0 && (
@@ -270,93 +293,97 @@ function BulkUpload({ chapters, onDone }: { chapters: ChapterRow[]; onDone: Run 
   )
 }
 
-function AddNodes({ outline, onDone }: { outline: OutlineView; onDone: Run }) {
-  const [section, setSection] = useState({ number: '', title: '' })
-  const [chapter, setChapter] = useState({ number: '', title: '', parentId: outline.sections.at(-1)?.id ?? '' })
-  const num = (v: string) => (v.trim() ? Number(v) : undefined)
+/** Agrega un nodo de cualquier nivel, colgando de un nodo de un nivel anterior o de la raíz. */
+function AddNode({ outline, all, onDone }: { outline: OutlineView; all: NodeRow[]; onDone: Run }) {
+  const { template } = outline
+  const [kind, setKind] = useState(template.levels[0].kind)
+  const [values, setValues] = useState({ number: '', title: '', parentId: '' })
+  const levelIdx = Math.max(0, template.levels.findIndex((l) => l.kind === kind))
+  const level = template.levels[levelIdx]
+  const parents = all.filter((n) => n.level < levelIdx)
+  // Por omisión, el último nodo del nivel anterior (lo habitual al ir agregando en orden).
+  const parentId = parents.some((p) => p.id === values.parentId)
+    ? values.parentId
+    : values.parentId === 'root'
+      ? ''
+      : (parents.filter((p) => p.level === levelIdx - 1).at(-1)?.id ?? '')
 
-  const addSection = async (e: FormEvent) => {
-    e.preventDefault()
-    const ok = await onDone(
-      () => studioApi.createNode(outline.notebook.id, { kind: 'section', title: section.title, number: num(section.number) }),
-      `Sección «${section.title}» agregada.`,
-      true,
-    )
-    if (ok) setSection({ number: '', title: '' })
-  }
-  const addChapter = async (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     const ok = await onDone(
       () =>
-        studioApi.createNode(outline.notebook.id, {
-          kind: 'chapter',
-          title: chapter.title,
-          number: num(chapter.number),
-          parentId: chapter.parentId || undefined,
+        studioApi.createNode(outline.material.id, {
+          kind: level.kind,
+          title: values.title,
+          number: values.number.trim() ? Number(values.number) : undefined,
+          parentId: parentId || undefined,
         }),
-      `Capítulo «${chapter.title}» agregado.`,
+      `${level.label} «${values.title}» agregado(a).`,
       true,
     )
-    if (ok) setChapter((c) => ({ ...c, number: '', title: '' }))
+    if (ok) setValues((v) => ({ ...v, number: '', title: '' }))
   }
 
   return (
     <details className="group">
-      <summary className="cursor-pointer text-lg font-semibold">➕ Agregar sección o capítulo</summary>
-      <div className="mt-3 grid gap-4 md:grid-cols-2">
-        <Card className="p-5">
-          <form onSubmit={(e) => void addSection(e)} className="space-y-3">
-            <h3 className="font-semibold">Sección</h3>
-            <div className="grid grid-cols-[5rem_1fr] gap-2">
-              <Field label="N°">
-                <input type="number" min={0} value={section.number} onChange={(e) => setSection({ ...section, number: e.target.value })} className={inputClass} placeholder="auto" />
-              </Field>
-              <Field label="Título">
-                <input required value={section.title} onChange={(e) => setSection({ ...section, title: e.target.value })} className={inputClass} />
-              </Field>
-            </div>
+      <summary className="cursor-pointer text-lg font-semibold">➕ Agregar a la estructura</summary>
+      <Card className="mt-3 p-5">
+        <form onSubmit={(e) => void submit(e)} className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+          <Field label="Nivel">
+            <select value={level.kind} onChange={(e) => setKind(e.target.value)} className={inputClass}>
+              {template.levels.map((l) => (
+                <option key={l.kind} value={l.kind}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Dentro de">
+            <select
+              value={parentId || 'root'}
+              onChange={(e) => setValues({ ...values, parentId: e.target.value })}
+              className={inputClass}
+              disabled={levelIdx === 0}
+            >
+              <option value="root">— Raíz —</option>
+              {parents.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {'· '.repeat(p.level)}
+                  {nodeLabel(template, p)}: {p.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="N°">
+            <input
+              type="number"
+              min={0}
+              value={values.number}
+              onChange={(e) => setValues({ ...values, number: e.target.value })}
+              className={inputClass}
+              placeholder={level.numbered ? 'auto' : '—'}
+            />
+          </Field>
+          <Field label="Título">
+            <input required value={values.title} onChange={(e) => setValues({ ...values, title: e.target.value })} className={inputClass} />
+          </Field>
+          <span className="sm:col-span-2">
             <button type="submit" className={primaryButton}>
-              Agregar sección
+              Agregar {level.label.toLowerCase()}
             </button>
-          </form>
-        </Card>
-        <Card className="p-5">
-          <form onSubmit={(e) => void addChapter(e)} className="space-y-3">
-            <h3 className="font-semibold">Capítulo</h3>
-            <Field label="Sección">
-              <select value={chapter.parentId} onChange={(e) => setChapter({ ...chapter, parentId: e.target.value })} className={inputClass}>
-                <option value="">— Sin sección —</option>
-                {outline.sections.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.number}. {s.title}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div className="grid grid-cols-[5rem_1fr] gap-2">
-              <Field label="N°">
-                <input type="number" min={0} value={chapter.number} onChange={(e) => setChapter({ ...chapter, number: e.target.value })} className={inputClass} placeholder="auto" />
-              </Field>
-              <Field label="Título">
-                <input required value={chapter.title} onChange={(e) => setChapter({ ...chapter, title: e.target.value })} className={inputClass} />
-              </Field>
-            </div>
-            <button type="submit" className={primaryButton}>
-              Agregar capítulo
-            </button>
-          </form>
-        </Card>
-      </div>
+          </span>
+        </form>
+      </Card>
     </details>
   )
 }
 
 /** Título editable en el lugar (Enter guarda, Escape cancela). */
-function InlineTitle({ value, onSave, className = '' }: { value: string; onSave: (title: string) => Promise<boolean>; className?: string }) {
+function InlineTitle({ value, onSave }: { value: string; onSave: (title: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null)
   if (draft === null) {
     return (
-      <button type="button" className={`text-left hover:underline ${className}`} title="Editar el título" onClick={() => setDraft(value)}>
+      <button type="button" className="text-left hover:underline" title="Editar el título" onClick={() => setDraft(value)}>
         {value}
       </button>
     )
@@ -380,118 +407,125 @@ function InlineTitle({ value, onSave, className = '' }: { value: string; onSave:
   )
 }
 
-function SectionCard({ section, sections, onDone }: { section: SectionRow; sections: SectionRow[]; onDone: Run }) {
-  const real = section.id !== ''
-  return (
-    <Card className="overflow-hidden">
-      <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
-        <h2 className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
-          {real && <span className="shrink-0">Sección {section.number}:</span>}
-          {real ? (
-            <InlineTitle
-              value={section.title}
-              onSave={(title) => onDone(() => studioApi.updateNode(section.id, { title }), 'Sección renombrada.', true)}
-            />
-          ) : (
-            section.title
-          )}
-        </h2>
-        {real && (
-          <button
-            type="button"
-            className={smallButton}
-            title="Borrar la sección y sus capítulos (solo si no tienen transcripción ni síntesis)"
-            onClick={() => void onDone(() => studioApi.deleteNode(section.id), 'Sección borrada.', true)}
-          >
-            🗑️
-          </button>
-        )}
-      </div>
-      {section.chapters.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-slate-500">Sin capítulos.</p>
-      ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {section.chapters.map((chapter) => (
-            <ChapterItem key={chapter.id} chapter={chapter} sections={sections} onDone={onDone} />
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
-
-function ChapterItem({ chapter, sections, onDone }: { chapter: ChapterRow; sections: SectionRow[]; onDone: Run }) {
+function NodeItem({ node, template, all, onDone, depth }: { node: NodeRow; template: TemplateView; all: NodeRow[]; onDone: Run; depth: number }) {
   const [panel, setPanel] = useState<'upload' | 'view' | null>(null)
-  const { source, job } = chapter
+  const text = acceptsText(template.levels[node.level])
+  const { source, job } = node
+  const parents = all.filter((n) => n.level < node.level)
+  const isGroup = node.children.length > 0 || !text
+  const indent = { paddingLeft: `${1 + depth * 1.25}rem` }
+  const noteIndent = { paddingLeft: `${3 + depth * 1.25}rem` }
 
   return (
-    <li className="px-4 py-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="w-8 shrink-0 text-right text-sm text-slate-400">{chapter.number}.</span>
-        <span className="min-w-0 flex-1 text-sm">
-          <InlineTitle
-            value={chapter.title}
-            onSave={(title) => onDone(() => studioApi.updateNode(chapter.id, { title }), 'Capítulo renombrado.', true)}
-          />
+    <div className={depth > 0 ? 'border-t border-slate-100 dark:border-slate-800' : ''}>
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 ${isGroup ? 'bg-slate-50 dark:bg-slate-800/50' : ''}`} style={indent}>
+        <span className={`shrink-0 text-sm ${isGroup ? 'font-semibold' : 'text-slate-400'}`}>{nodeLabel(template, node)}:</span>
+        <span className={`min-w-0 flex-1 text-sm ${isGroup ? 'font-semibold' : ''}`}>
+          <InlineTitle value={node.title} onSave={(title) => onDone(() => studioApi.updateNode(node.id, { title }), 'Título cambiado.', true)} />
         </span>
-        <span className="flex flex-wrap items-center gap-1.5">
-          {chapter.hasSummary && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Síntesis ✓</span>}
-          {source ? <SourceBadge status={source.status} /> : <span className="text-xs text-slate-400">Sin transcripción</span>}
-          {job && job.status !== 'completed' && <JobBadge status={job.status} />}
-        </span>
+        {text && (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {node.hasSummary && (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                Síntesis ✓
+              </span>
+            )}
+            {source ? (
+              <>
+                <SourceBadge status={source.status} />
+                <span className="text-xs text-slate-400">{SOURCE_KIND_LABELS[source.kind]}</span>
+              </>
+            ) : (
+              <span className="text-xs text-slate-400">Sin texto</span>
+            )}
+            {job && job.status !== 'completed' && <JobBadge status={job.status} />}
+          </span>
+        )}
         <span className="flex items-center gap-0.5">
-          <button type="button" className={smallButton} onClick={() => setPanel(panel === 'upload' ? null : 'upload')}>
-            {source ? '⟳ Reemplazar' : '⬆ Cargar'}
-          </button>
+          {text && (
+            <button type="button" className={smallButton} onClick={() => setPanel(panel === 'upload' ? null : 'upload')}>
+              {source ? '⟳ Reemplazar' : '⬆ Cargar'}
+            </button>
+          )}
           {source && (
             <button type="button" className={smallButton} onClick={() => setPanel(panel === 'view' ? null : 'view')}>
               👁 Ver
             </button>
           )}
           {source && ['processed', 'approved', 'failed', 'discarded'].includes(source.status) && (
-            <button type="button" className={smallButton} title="Volver a dejarla pendiente" onClick={() => void onDone(() => studioApi.reprocessSource(source.id), 'Transcripción pendiente otra vez.')}>
+            <button
+              type="button"
+              className={smallButton}
+              title="Volver a dejarlo pendiente"
+              onClick={() => void onDone(() => studioApi.reprocessSource(source.id), 'Pendiente otra vez.')}
+            >
               ↻ Reprocesar
             </button>
           )}
           {source && ['pending', 'failed'].includes(source.status) && (
-            <button type="button" className={smallButton} title="No procesar esta transcripción" onClick={() => void onDone(() => studioApi.discardSource(source.id), 'Transcripción descartada.')}>
+            <button
+              type="button"
+              className={smallButton}
+              title="No procesar este texto"
+              onClick={() => void onDone(() => studioApi.discardSource(source.id), 'Descartado.')}
+            >
               ⊘ Descartar
             </button>
           )}
-          <select
-            aria-label="Mover a la sección"
-            title="Mover a otra sección"
-            value=""
-            onChange={(e) => {
-              const parentId = e.target.value === 'none' ? null : e.target.value
-              void onDone(() => studioApi.updateNode(chapter.id, { parentId }), 'Capítulo movido.', true)
-            }}
-            className="rounded-md bg-transparent px-1 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <option value="">⇄</option>
-            {sections.map((s) => (
-              <option key={s.id} value={s.id}>
-                Sección {s.number}: {s.title}
-              </option>
-            ))}
-            <option value="none">Sin sección</option>
-          </select>
-          {!source && !chapter.hasSummary && (
-            <button type="button" className={smallButton} title="Borrar el capítulo" onClick={() => void onDone(() => studioApi.deleteNode(chapter.id), 'Capítulo borrado.', true)}>
+          {node.level > 0 && (
+            <select
+              aria-label="Mover"
+              title="Mover dentro de otro nodo"
+              value=""
+              onChange={(e) => {
+                const parentId = e.target.value === 'root' ? null : e.target.value
+                void onDone(() => studioApi.updateNode(node.id, { parentId }), 'Movido.', true)
+              }}
+              className="rounded-md bg-transparent px-1 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <option value="">⇄</option>
+              {parents
+                .filter((p) => p.id !== node.parentId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {nodeLabel(template, p)}: {p.title}
+                  </option>
+                ))}
+              {node.parentId && <option value="root">— Raíz —</option>}
+            </select>
+          )}
+          {!source && !node.hasSummary && (
+            <button
+              type="button"
+              className={smallButton}
+              title="Borrar (con lo que tenga debajo)"
+              onClick={() => void onDone(() => studioApi.deleteNode(node.id), 'Borrado.', true)}
+            >
               🗑️
             </button>
           )}
         </span>
       </div>
-      {source?.statusReason && <p className="mt-1 ml-11 text-xs text-slate-500">{source.statusReason}</p>}
-      {job?.error && job.status === 'failed' && <p className="mt-1 ml-11 text-xs text-rose-600">{job.error}</p>}
-      {panel === 'upload' && <UploadPanel chapter={chapter} onDone={onDone} onClose={() => setPanel(null)} />}
+      {source?.statusReason && (
+        <p className="px-4 pb-2 text-xs text-slate-500" style={noteIndent}>
+          {source.statusReason}
+        </p>
+      )}
+      {job?.error && job.status === 'failed' && (
+        <p className="px-4 pb-2 text-xs text-rose-600" style={noteIndent}>
+          {job.error}
+        </p>
+      )}
+      {panel === 'upload' && <UploadPanel node={node} label={nodeLabel(template, node)} onDone={onDone} onClose={() => setPanel(null)} />}
       {panel === 'view' && source && <SourceViewer sourceId={source.id} />}
-    </li>
+      {node.children.map((child) => (
+        <NodeItem key={child.id} node={child} template={template} all={all} onDone={onDone} depth={depth + 1} />
+      ))}
+    </div>
   )
 }
 
-function UploadPanel({ chapter, onDone, onClose }: { chapter: ChapterRow; onDone: Run; onClose: () => void }) {
+function UploadPanel({ node, label, onDone, onClose }: { node: NodeRow; label: string; onDone: Run; onClose: () => void }) {
   const [text, setText] = useState('')
   const [filename, setFilename] = useState<string | undefined>(undefined)
 
@@ -502,18 +536,12 @@ function UploadPanel({ chapter, onDone, onClose }: { chapter: ChapterRow; onDone
     setText(await file.text())
   }
   const save = async () => {
-    const ok = await onDone(
-      () => studioApi.ingestTranscript(chapter.id, text, filename),
-      `Transcripción del capítulo ${chapter.number} cargada: queda pendiente de procesar.`,
-    )
-    if (ok) onClose()
+    if (await onDone(() => studioApi.ingestTranscript(node.id, text, filename), `Texto de ${label} cargado: queda pendiente de procesar.`)) onClose()
   }
 
   return (
-    <div className="mt-3 ml-11 space-y-2">
-      {chapter.source && (
-        <Notice kind="info">Reemplaza la transcripción actual; el capítulo vuelve a quedar pendiente de procesar.</Notice>
-      )}
+    <div className="space-y-2 px-4 pb-3">
+      {node.source && <Notice kind="info">Reemplaza el texto actual; vuelve a quedar pendiente de procesar.</Notice>}
       <textarea
         autoFocus
         value={text}
@@ -523,13 +551,13 @@ function UploadPanel({ chapter, onDone, onClose }: { chapter: ChapterRow; onDone
         }}
         rows={8}
         className={`${inputClass} font-mono text-xs`}
-        placeholder="Pega aquí la transcripción del capítulo, o elige un archivo .txt, .md, .vtt o .srt."
+        placeholder="Pega aquí el texto (transcripción, Markdown...) o elige un archivo .txt, .md, .vtt o .srt."
       />
       <span className="flex flex-wrap items-center gap-2">
         <input type="file" accept={ACCEPT} onChange={(e) => void pick(e.target.files)} className="text-xs" />
         {filename && <span className="text-xs text-slate-500">{filename}</span>}
         <button type="button" disabled={!text.trim()} className={primaryButton} onClick={() => void save()}>
-          Guardar transcripción
+          Guardar
         </button>
         <button type="button" className={secondaryButton} onClick={onClose}>
           Cancelar
@@ -552,11 +580,16 @@ function SourceViewer({ sourceId }: { sourceId: string }) {
       active = false
     }
   }, [sourceId])
-  if (error) return <div className="mt-3 ml-11"><Notice kind="error">{error}</Notice></div>
+  if (error) {
+    return (
+      <div className="px-4 pb-3">
+        <Notice kind="error">{error}</Notice>
+      </div>
+    )
+  }
   return (
-    <pre className="mt-3 ml-11 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs whitespace-pre-wrap dark:border-slate-800 dark:bg-slate-900">
+    <pre className="mx-4 mb-3 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs whitespace-pre-wrap dark:border-slate-800 dark:bg-slate-900">
       {text ?? 'Cargando…'}
     </pre>
   )
 }
-

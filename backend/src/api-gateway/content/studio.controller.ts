@@ -5,26 +5,30 @@ import { ContentPatterns } from '../../contracts/content.contracts.js';
 import {
   ApproveArtifactDto,
   CreateCategoryDto,
+  CreateMaterialDto,
   CreateNodeDto,
   CreateNotebookDto,
   ImportOutlineDto,
   IngestTranscriptDto,
   type JobView,
   JobsQueryDto,
-  NotebookQueryDto,
   type OutlineImportResult,
   type OutlineView,
   type ReviewItem,
+  ReviewQueryDto,
   type SourceDetail,
+  UpdateMaterialDto,
   UpdateNodeDto,
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
+import { CreateTemplateDto, type TemplateView, UpdateTemplateDto } from '../../contracts/template.contracts.js';
 import { ContentClient } from './content-client.service.js';
 
 const P = ContentPatterns;
 
 /**
- * Fase 2: armar cuadernos desde la web, cargar transcripciones, cola y revisión.
+ * Edición desde la web: cuadernos, materiales y plantillas (fase 2.5), estructura,
+ * transcripciones, cola y revisión (fase 2).
  * Todas las rutas exigen sesión (guard global); el dueño sale de la sesión.
  */
 @Controller()
@@ -40,7 +44,7 @@ export class StudioController {
 
   @Post('notebooks')
   createNotebook(@CurrentUser() user: PublicUser, @Body() dto: CreateNotebookDto) {
-    return this.content.call<{ id: string; code: string }>(P.notebookCreate, user.id, { dto });
+    return this.content.call<{ id: string; slug: string }>(P.notebookCreate, user.id, { dto });
   }
 
   @Patch('notebooks/:id')
@@ -54,21 +58,64 @@ export class StudioController {
     await this.content.call(P.notebookDelete, user.id, { id });
   }
 
+  // ── Materiales ──
+
+  @Post('materials')
+  createMaterial(@CurrentUser() user: PublicUser, @Body() dto: CreateMaterialDto) {
+    return this.content.call<{ id: string; code: string; notebookId: string; notebookSlug: string }>(P.materialCreate, user.id, {
+      dto,
+    });
+  }
+
+  @Patch('materials/:id')
+  updateMaterial(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMaterialDto) {
+    return this.content.call(P.materialUpdate, user.id, { id, dto });
+  }
+
+  @Delete('materials/:id')
+  @HttpCode(204)
+  async deleteMaterial(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.content.call(P.materialDelete, user.id, { id });
+  }
+
+  // ── Plantillas de material ──
+
+  @Get('material-templates')
+  templates(@CurrentUser() user: PublicUser) {
+    return this.content.call<TemplateView[]>(P.templatesList, user.id, {});
+  }
+
+  @Post('material-templates')
+  createTemplate(@CurrentUser() user: PublicUser, @Body() dto: CreateTemplateDto) {
+    return this.content.call(P.templateCreate, user.id, { dto });
+  }
+
+  @Patch('material-templates/:id')
+  updateTemplate(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTemplateDto) {
+    return this.content.call(P.templateUpdate, user.id, { id, dto });
+  }
+
+  @Delete('material-templates/:id')
+  @HttpCode(204)
+  async deleteTemplate(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.content.call(P.templateDelete, user.id, { id });
+  }
+
   // ── Estructura ──
 
-  @Get('notebooks/:id/outline')
+  @Get('materials/:id/outline')
   outline(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.content.call<OutlineView>(P.outlineGet, user.id, { id });
   }
 
-  /** Pegar el temario de Udemy. Con `dryRun: true` solo devuelve lo que se leyó. */
-  @Post('notebooks/:id/outline/import')
+  /** Pegar el temario (plantillas con `outlineImport`). Con `dryRun: true` solo devuelve lo que se leyó. */
+  @Post('materials/:id/outline/import')
   @HttpCode(200)
   importOutline(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ImportOutlineDto) {
     return this.content.call<OutlineImportResult>(P.outlineImport, user.id, { id, dto });
   }
 
-  @Post('notebooks/:id/nodes')
+  @Post('materials/:id/nodes')
   createNode(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateNodeDto) {
     return this.content.call(P.nodeCreate, user.id, { id, dto });
   }
@@ -131,8 +178,8 @@ export class StudioController {
   // ── Revisión ──
 
   @Get('review')
-  review(@CurrentUser() user: PublicUser, @Query() { notebookId }: NotebookQueryDto) {
-    return this.content.call<ReviewItem[]>(P.reviewList, user.id, { notebookId });
+  review(@CurrentUser() user: PublicUser, @Query() query: ReviewQueryDto) {
+    return this.content.call<ReviewItem[]>(P.reviewList, user.id, { query });
   }
 
   @Post('artifacts/:id/approve')

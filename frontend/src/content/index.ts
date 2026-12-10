@@ -1,19 +1,23 @@
 /**
- * Catálogo plataforma → categoría → curso. Desde la fase 1 viene de la base de datos
- * (GET /api/catalog, que arma content-service desde los cuadernos), ya no de los .md
- * con import.meta.glob. Para cargar los .md en la base: scripts/migrar-contenido.ts.
+ * Catálogo Categoría → Cuaderno → Material, desde GET /api/catalog (fase 2.5, D8). Un
+ * material conserva la forma del «curso» de la fase 1 (`Course`), así sus páginas no cambian.
+ * Para cargar los .md en la base: scripts/migrar-contenido.ts.
+ *
+ * Las «plataformas» se derivan de las plantillas (Curso de Udemy, Libro...): agrupan los
+ * materiales de una plantilla por categoría, y la de Udemy lleva el roadmap.
  *
  * El catálogo vive en este módulo: `CatalogGate` lo carga antes de mostrar las páginas y
- * `reloadCatalog()` lo vuelve a pedir después de un cambio (p. ej. en el roadmap). Los
- * componentes que deben repintarse con esa recarga usan `useCatalogVersion()`.
+ * `reloadCatalog()` lo vuelve a pedir después de un cambio. Los componentes que deben
+ * repintarse con esa recarga usan `useCatalogVersion()`.
  */
 import { useSyncExternalStore } from 'react'
 import { request } from '../auth/api'
+import type { TemplateView } from '../studio/api'
 import type { Chapter, RoadmapItem } from './parse'
 
 export type { RoadmapItem }
 
-/** Fila del roadmap guardada: `id` es el del cuaderno y la identifica al editar o borrar. */
+/** Fila del roadmap guardada: `id` es el del material y la identifica al editar o borrar. */
 export interface RoadmapEntry extends RoadmapItem {
   id: string
 }
@@ -40,12 +44,17 @@ export interface Note {
   markdown: string
 }
 
+/** Un material (curso, libro...) con la forma del curso de la fase 1. */
 export interface Course {
-  /** Código del curso (`UD-002-x`): identifica el curso en las rutas. */
+  /** Código del material (`UD-002-x`): lo identifica en las rutas. */
   id: string
-  /** Id del cuaderno en la base: lo usan las pantallas de edición. */
+  /** Id del material en la base: lo usan las pantallas de edición. */
+  materialId: string
   notebookId: string
+  notebookSlug: string
+  /** Clave de la plantilla (`udemy`, `book`...): primer segmento de la ruta. */
   platformSlug: string
+  /** Categoría del cuaderno ('' si no tiene). */
   categorySlug: string
   title: string
   status: string
@@ -63,12 +72,23 @@ export interface Category {
   courses: Course[]
 }
 
-/** Origen de los cursos (Udemy, libros, otras plataformas...). Nivel superior del menú. */
+/** El tema que se estudia: agrupa materiales de cualquier plantilla. */
+export interface Notebook {
+  id: string
+  slug: string
+  title: string
+  description: string | null
+  categorySlug: string | null
+  materials: Course[]
+}
+
+/** Materiales de una plantilla agrupados por categoría (las páginas `/cursos/:plataforma`). */
 export interface Platform {
   slug: string
   name: string
+  icon: string | null
   categories: Category[]
-  /** Cursos por hacer. */
+  /** Cursos por hacer (solo en la plataforma de Udemy). */
   roadmap: RoadmapEntry[]
 }
 
@@ -81,8 +101,14 @@ interface CourseResponse extends Omit<Course, 'sections' | 'modules' | 'notes'> 
   notes: WithNullNumber<Note>[]
 }
 interface CatalogResponse {
-  platforms: (Omit<Platform, 'categories'> & { categories: (Omit<Category, 'courses'> & { courses: CourseResponse[] })[] })[]
+  categories: { slug: string; name: string }[]
+  notebooks: (Omit<Notebook, 'materials'> & { materials: CourseResponse[] })[]
+  templates: TemplateView[]
+  roadmap: RoadmapEntry[]
 }
+
+/** Clave de la plantilla que lleva el roadmap. */
+const ROADMAP_PLATFORM = 'udemy'
 
 /** Como leadingNumber de parse.ts: sin número, va al final. */
 const withNumber = <T extends { number: number | null }>(item: T) => ({
@@ -103,22 +129,47 @@ const toCourse = (c: CourseResponse): Course => ({
 
 // ─── Estado del catálogo ──────────────────────────────────────────────────────
 
-// Enlaces vivos de ES modules: quien importa `platforms` o `catalog` ve el valor actual.
+// Enlaces vivos de ES modules: quien importa `platforms`, `catalog`... ve el valor actual.
 export let platforms: Platform[] = []
 /** Todas las categorías de todas las plataformas. */
 export let catalog: Category[] = []
+/** Categorías del usuario (también las que no tienen cuadernos). */
+export let categories: { slug: string; name: string }[] = []
+export let notebooks: Notebook[] = []
+export let templates: TemplateView[] = []
 
 let version = 0
 const listeners = new Set<() => void>()
 
 export async function reloadCatalog(): Promise<void> {
   const response = await request<CatalogResponse>('/catalog')
-  platforms = response.platforms.map((p) => ({
-    ...p,
-    categories: p.categories
-      .map((cat) => ({ ...cat, courses: cat.courses.map(toCourse).sort((a, b) => a.id.localeCompare(b.id)) }))
-      .sort((a, b) => a.slug.localeCompare(b.slug)),
-  }))
+  categories = [...response.categories].sort((a, b) => a.slug.localeCompare(b.slug))
+  templates = response.templates
+  notebooks = response.notebooks
+    .map((n) => ({ ...n, materials: n.materials.map(toCourse) }))
+    .sort((a, b) => a.title.localeCompare(b.title, 'es'))
+  const materials = notebooks.flatMap((n) => n.materials)
+  // Una plataforma por plantilla con materiales (la de Udemy siempre, por el roadmap).
+  platforms = templates
+    .filter((t) => t.key === ROADMAP_PLATFORM || materials.some((c) => c.platformSlug === t.key))
+    .map((t) => {
+      const own = materials.filter((c) => c.platformSlug === t.key)
+      const groups = [...categories, { slug: '', name: 'Sin categoría' }]
+        .map((cat) => ({
+          ...cat,
+          platformSlug: t.key,
+          courses: own.filter((c) => c.categorySlug === cat.slug).sort((a, b) => a.id.localeCompare(b.id)),
+        }))
+        // Udemy muestra todas sus categorías, como antes; las demás, solo las que tienen materiales.
+        .filter((cat) => cat.courses.length > 0 || (t.key === ROADMAP_PLATFORM && cat.slug !== ''))
+      return {
+        slug: t.key,
+        name: t.key === ROADMAP_PLATFORM ? 'Udemy' : t.name,
+        icon: t.icon,
+        categories: groups,
+        roadmap: t.key === ROADMAP_PLATFORM ? response.roadmap : [],
+      }
+    })
   catalog = platforms.flatMap((p) => p.categories)
   version++
   for (const listener of listeners) listener()
@@ -128,6 +179,9 @@ export async function reloadCatalog(): Promise<void> {
 export function clearCatalog(): void {
   platforms = []
   catalog = []
+  categories = []
+  notebooks = []
+  templates = []
   version++
   for (const listener of listeners) listener()
 }
@@ -141,7 +195,19 @@ const subscribe = (listener: () => void) => {
 export const useCatalogVersion = (): number => useSyncExternalStore(subscribe, () => version)
 
 export const findCourse = (id: string | undefined): Course | undefined =>
-  catalog.flatMap((cat) => cat.courses).find((c) => c.id === id)
+  notebooks.flatMap((n) => n.materials).find((c) => c.id === id)
+
+export const findNotebook = (slug: string | undefined): Notebook | undefined => notebooks.find((n) => n.slug === slug)
+
+export const notebookOf = (course: Course): Notebook | undefined => notebooks.find((n) => n.id === course.notebookId)
+
+export const findTemplate = (key: string | undefined): TemplateView | undefined => templates.find((t) => t.key === key)
+
+/** URL de un cuaderno: `/cuadernos/aws`. */
+export const notebookPath = (notebook: { slug: string }): string => `/cuadernos/${notebook.slug}`
+
+export const categoryName = (slug: string | null): string =>
+  slug ? (categories.find((c) => c.slug === slug)?.name ?? slug) : 'Sin categoría'
 
 /** Curso dentro de una plataforma (null si el curso no existe o es de otra plataforma). */
 export const findCourseIn = (platformSlug: string | undefined, id: string | undefined): Course | undefined => {
@@ -163,6 +229,12 @@ export const findPlatform = (slug: string | undefined): Platform | undefined =>
 
 export const findCategory = (course: Course): Category | undefined =>
   catalog.find((c) => c.platformSlug === course.platformSlug && c.slug === course.categorySlug)
+
+/** Cuadernos agrupados por categoría, en el orden del menú (los sin categoría al final). */
+export const notebooksByCategory = (): { slug: string; name: string; notebooks: Notebook[] }[] =>
+  [...categories, { slug: '', name: 'Sin categoría' }]
+    .map((cat) => ({ ...cat, notebooks: notebooks.filter((n) => (n.categorySlug ?? '') === cat.slug) }))
+    .filter((cat) => cat.notebooks.length > 0)
 
 /** Sección que enlaza un módulo (null si no figura en ninguna). */
 export const sectionOfModule = (course: Course, moduleSlug: string): Section | null =>

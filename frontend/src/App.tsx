@@ -15,7 +15,9 @@ import {
 } from './pages/CoursePages'
 import { RoadmapPage } from './pages/RoadmapPage'
 import { AccountPage } from './pages/studio/AccountPage'
-import { NotebookFormPage } from './pages/studio/NotebookFormPage'
+import { MaterialFormPage } from './pages/studio/MaterialFormPage'
+import { NewNotebookPage, NotebookPage } from './pages/studio/NotebookPage'
+import { TemplatesPage } from './pages/studio/TemplatesPage'
 import { QueuePage } from './pages/studio/QueuePage'
 import { ReviewPage } from './pages/studio/ReviewPage'
 import { StructurePage } from './pages/studio/StructurePage'
@@ -48,13 +50,18 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <HomePage /> },
-      // /cursos/<plataforma>/<curso>/... (p. ej. /cursos/udemy/UD-002-x/notas/comandos)
+      // Cuadernos (temas): agrupan materiales de cualquier plantilla. «nuevo» tiene prioridad.
+      { path: 'cuadernos/nuevo', element: <NewNotebookPage /> },
+      { path: 'cuadernos/:cuadernoId', element: <NotebookPage /> },
+      { path: 'cuadernos/:cuadernoId/nuevo', element: <MaterialFormPage /> },
+      { path: 'plantillas', element: <TemplatesPage /> },
+      // Materiales: /cursos/<plantilla>/<código>/... (p. ej. /cursos/udemy/UD-002-x/notas/comandos)
       { path: 'cursos/:plataformaId', element: <PlatformPage /> },
       // Segmento fijo: tiene prioridad sobre :cursoId (ningún ID de curso se llama "roadmap").
       { path: 'cursos/:plataformaId/roadmap', element: <RoadmapPage /> },
-      { path: 'cursos/:plataformaId/nuevo', element: <NotebookFormPage /> },
+      { path: 'cursos/:plataformaId/nuevo', element: <MaterialFormPage /> },
       { path: 'cursos/:plataformaId/:cursoId', element: <CoursePage /> },
-      { path: 'cursos/:plataformaId/:cursoId/editar', element: <NotebookFormPage /> },
+      { path: 'cursos/:plataformaId/:cursoId/editar', element: <MaterialFormPage /> },
       { path: 'cursos/:plataformaId/:cursoId/estructura', element: <StructurePage /> },
       { path: 'cursos/:plataformaId/:cursoId/secciones/:secId', element: <SectionPage /> },
       { path: 'cursos/:plataformaId/:cursoId/modulos/:modId', element: <ModulePage /> },

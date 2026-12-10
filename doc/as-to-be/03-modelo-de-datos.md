@@ -5,6 +5,8 @@ Dos esquemas en la misma base:
 - **`auth`**: lo que ya existe (`users`) más los tokens de API. Desde la fase 1, `users` y el historial de migraciones de auth-service están en `auth` (antes estaban en `public`).
 - **`content`**: todo el dominio de cuadernos. Existe desde la fase 0 (lo crea `content-service` al arrancar).
 
+> **Decisión D8 (fase 2.5):** el cuaderno pasa a ser el tema y aparecen `materials` y `material_templates`. Lo que este documento dice del cuaderno (tipo, código, estado, estructura, recursos) pasa al **material**. El modelo vigente está en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
+
 **Decisión D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. En los demás documentos, los estados se nombran por su etiqueta ("Pendiente", "Planificado"); aquí está la correspondencia con el valor real. Los enums ya definidos están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
 
 ## Diagrama entidad-relación

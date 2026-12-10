@@ -9,13 +9,16 @@ import { ImportService } from './catalog/import.service.js';
 import { RoadmapService } from './catalog/roadmap.service.js';
 import { CONTENT_ENTITIES } from './entities.js';
 import { HealthController } from './health.controller.js';
+import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
 import { QueueService } from './studio/queue.service.js';
 import { ReviewService } from './studio/review.service.js';
+import { TemplateService } from './studio/template.service.js';
 import { StudioController } from './studio/studio.controller.js';
 import { InitContent1796852160295 } from './migrations/1796852160295-init-content.js';
 import { CreateContentTables1796857631667 } from './migrations/1796857631667-create-content-tables.js';
 import { CreateProcessingJobs1796864975073 } from './migrations/1796864975073-create-processing-jobs.js';
+import { NotebooksMaterialsTemplates1796880000000 } from './migrations/1796880000000-notebooks-materials-templates.js';
 
 @Module({
   imports: [
@@ -36,7 +39,12 @@ import { CreateProcessingJobs1796864975073 } from './migrations/1796864975073-cr
         entities: CONTENT_ENTITIES,
         synchronize: false,
         // Las migraciones se importan como clases y se registran a mano aquí.
-        migrations: [InitContent1796852160295, CreateContentTables1796857631667, CreateProcessingJobs1796864975073],
+        migrations: [
+          InitContent1796852160295,
+          CreateContentTables1796857631667,
+          CreateProcessingJobs1796864975073,
+          NotebooksMaterialsTemplates1796880000000,
+        ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
       }),
@@ -47,6 +55,15 @@ import { CreateProcessingJobs1796864975073 } from './migrations/1796864975073-cr
     }),
   ],
   controllers: [HealthController, CatalogController, StudioController],
-  providers: [CatalogService, ImportService, RoadmapService, OutlineService, QueueService, ReviewService],
+  providers: [
+    CatalogService,
+    ImportService,
+    RoadmapService,
+    NotebookService,
+    TemplateService,
+    OutlineService,
+    QueueService,
+    ReviewService,
+  ],
 })
 export class ContentServiceModule {}

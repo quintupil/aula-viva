@@ -21,7 +21,7 @@ Navegador ── React + Vite (:5173) ──/api (proxy)──▶ api-gateway (N
 | `frontend/` | React 19, Tailwind 4, react-router 8 y react-markdown. Pide el catálogo a `GET /api/catalog` al iniciar sesión (`src/content/`). |
 | `backend/src/api-gateway` | Única entrada HTTP: `/api/auth/*`, `/api/catalog`, `/api/roadmap` y `/api/import/catalog`. Guarda el JWT en una cookie httpOnly y valida cada petición enviándole `auth.verify` al auth-service. |
 | `backend/src/auth-service` | Microservicio TCP con usuarios (TypeORM + Postgres, esquema `auth`), hash scrypt (`PasswordHasher`) y firma de JWT. Las migraciones se aplican al arrancar. |
-| `backend/src/content-service` | Microservicio TCP de contenido, dueño del esquema `content`. Guarda cuadernos, estructura (secciones y capítulos), recursos (transcripciones), artefactos (síntesis y notas, versionados) y el roadmap. Ver `doc/as-to-be/`. |
+| `backend/src/content-service` | Microservicio TCP de contenido, dueño del esquema `content`. Guarda cuadernos (temas), sus materiales (cursos, libros, documentación) con su plantilla, la estructura de cada material, recursos (transcripciones), artefactos (síntesis y notas, versionados) y el roadmap. Ver `doc/as-to-be/`. |
 | `backend/src/contracts` | Patrones de mensaje, tipos y DTOs compartidos por los servicios. |
 
 El backend es un solo proyecto Nest con varios puntos de entrada, uno por servicio. Docker construye una imagen por servicio a partir del mismo `Dockerfile`, eligiendo el servicio con `ARG APP`.
@@ -72,30 +72,34 @@ Los servicios leen `../.env`. Ojo: si los contenedores también están corriendo
 | `backend/` | `npx vitest run src/auth-service/auth.service.spec.ts` | Una sola prueba |
 | `frontend/` | `npm run dev` / `npm run build` / `npm run lint` | Servidor de desarrollo, build de producción y lint |
 | raíz de las notas | `node app-doc-curso/frontend/scripts/migrar-contenido.ts [--dry-run]` | Cargar o actualizar los `.md` en la base (variables `AULA_EMAIL`, `AULA_PASSWORD`, `AULA_API_URL`) |
-| cualquiera | `node frontend/scripts/importar-transcripciones.ts --curso <ID> <carpeta> [--dry-run]` | Subir las transcripciones (`.txt`, `.md`, `.vtt`, `.srt`) de una carpeta; cada archivo va al capítulo cuyo número inicia su nombre. Mismas variables. |
+| cualquiera | `node frontend/scripts/importar-transcripciones.ts --curso <ID> <carpeta> [--dry-run]` | Subir los textos (`.txt`, `.md`, `.vtt`, `.srt`) de una carpeta a un material (`--curso` es su código); cada archivo va al nodo cuyo número inicia su nombre, en el nivel de la plantilla que acepta texto (el capítulo en un curso de Udemy). Mismas variables. |
 | raíz | `docker compose logs -f api-gateway auth-service content-service` | Ver los logs de los servicios |
 | raíz | `curl localhost:3000/api/ready` | Comprobar que cada microservicio y su base de datos responden (503 si alguno falla). `/api/health` solo indica que el gateway está vivo. |
 | raíz | `docker compose down` (`-v` borra también la base de datos) | Detener todo |
 
-## Armar un curso desde la web (fase 2)
+## Cuadernos, materiales y plantillas (fases 2 y 2.5)
 
-1. **+ Nuevo curso de Udemy** (inicio o página de la plataforma): crea un cuaderno de tipo curso de Udemy. Pide nombre, nombre corto (forma el código `UD-NNN-...`), categoría (se puede crear ahí mismo), estado y URLs.
-2. **Estructura y transcripciones** (`/cursos/udemy/<ID>/estructura`): pega el temario de Udemy, revisa la vista previa e impórtalo; o agrega secciones y capítulos a mano. Los títulos se editan con un clic.
-3. Carga la transcripción de cada capítulo (pegada o desde un archivo), o sube varios archivos a la vez. Cada una queda **Pendiente** con un trabajo **En cola**.
-4. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
-5. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
-6. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
+Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **materiales** de distintos tipos: un curso de Udemy, un libro, una documentación. Cada tipo es una **plantilla**: define sus niveles (Sección › Capítulo, Parte › Capítulo...), qué recursos acepta cada nivel, qué tarea se encola al cargarlos, los campos de la ficha y el prefijo del código. Diseño en `doc/as-to-be/09-cuadernos-materiales-y-plantillas.md`.
+
+1. **+ Nuevo cuaderno** (inicio) crea el tema. En su ficha (`/cuadernos/<slug>`), **+ Agregar material** ofrece una plantilla por botón.
+2. **+ Nuevo curso de Udemy** (inicio) crea un material de esa plantilla y, si no eliges uno, un cuaderno con su nombre. Pide título, nombre corto (forma el código `UD-NNN-...`), estado, fechas y los campos de la plantilla. Al editar un material se puede **mover a otro cuaderno**.
+3. **Estructura y recursos** (`/cursos/<plantilla>/<código>/estructura`): en Udemy, pega el temario, revisa la vista previa e impórtalo; en cualquier plantilla, agrega nodos de cada nivel a mano. Los títulos se editan con un clic.
+4. Carga el texto de cada nodo que lo acepta (pegado o desde un archivo), o sube varios archivos a la vez. Cada uno queda **Pendiente** con su tarea **En cola**.
+5. **Plantillas** (`/plantillas`): las del sistema (Curso de Udemy, Libro, Documentación oficial, Material libre) no se editan; duplícalas o crea una propia («Curso de Platzi»: Módulo › Clase). Una plantilla en uso solo admite niveles nuevos al final y no se puede borrar.
+6. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
+7. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
+8. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
 
 ## Cómo se lee el contenido
 
 `frontend/scripts/migrar-contenido.ts` recorre la raíz de las notas con los parsers de `frontend/src/content/parse.ts` y aplica las mismas reglas con que antes el frontend armaba el catálogo:
 
 - **Categorías**: cada carpeta `NN-nombre/` con `_index.md` o con algún curso con contenido. El nombre visible sale de la carpeta (`03-IA` → "IA").
-- **Cuaderno (curso)**: la fila del `_index.md` de la categoría (título, estado, inicio y repo). Un curso con contenido pero sin fila también entra, con su ID como título.
+- **Cuaderno y material**: cada curso es un material de la plantilla «Curso de Udemy», en un cuaderno propio con su mismo nombre (luego puedes moverlo a otro). Sus datos salen de la fila del `_index.md` de la categoría (título, estado, inicio y repo). Un curso con contenido pero sin fila también entra, con su ID como título.
 - **Secciones y capítulos**: `UD-*/secciones/*.md` → nodos `section`; sus enlaces `- [N. Título](../modulos/x.md)` → nodos `chapter`.
 - **Síntesis**: `UD-*/modulos/*.md` → artefacto `summary` aprobado del capítulo.
 - **Transcripciones**: `UD-*/transcripciones/*.md` → recurso `transcript`, `processed` si el capítulo ya tiene síntesis y `pending` si no.
 - **Notas y ficha**: `notas/*.md` → artefactos `note`; `README.md` → artefacto `overview`.
-- **Roadmap**: cada fila de `_roadmap.md` → cuaderno en el roadmap. Si tiene Avance, se enlaza al cuaderno de ese curso; si no, es un cuaderno `planned`.
+- **Roadmap**: cada fila de `_roadmap.md` → material en el roadmap. Si tiene Avance, se enlaza al material de ese curso; si no, es un material `planned` sin código, en su propio cuaderno (que no se muestra en el menú).
 
-`GET /api/catalog` (content-service, `catalog/catalog.service.ts`) devuelve todo eso con la misma forma que usaba el frontend, así que las páginas no cambiaron. El roadmap se edita desde la app (`/api/roadmap`), con las reglas que antes tenía el plugin de Vite.
+`GET /api/catalog` (content-service, `catalog/catalog.service.ts`) devuelve categorías, cuadernos con sus materiales, plantillas y roadmap; cada material tiene la misma forma que el curso de la fase 1, así que sus páginas no cambiaron. El roadmap se edita desde la app (`/api/roadmap`), con las reglas que antes tenía el plugin de Vite.

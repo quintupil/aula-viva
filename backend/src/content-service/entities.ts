@@ -9,15 +9,15 @@ import type {
   JobProcessor,
   JobStatus,
   JobTask,
+  MaterialStatus,
   NodeKind,
-  NotebookStatus,
-  NotebookType,
   Priority,
   ReviewStatus,
   SourceChannel,
   SourceKind,
   SourceStatus,
 } from '../contracts/content.contracts.js';
+import type { OutlineImporter, TemplateField, TemplateLevel } from '../contracts/template.contracts.js';
 
 @Entity('categories')
 export class Category {
@@ -43,38 +43,74 @@ export interface RoadmapMetadata {
 }
 
 /**
- * Campos libres de `notebooks.metadata`. En la fase 1 guardan los textos
- * originales de los .md, para que la app muestre exactamente lo mismo que antes
+ * Campos de `materials.metadata`: los de la plantilla (`courseUrl`, `author`...) y, desde la
+ * fase 1, los textos originales de los .md, para mostrar exactamente lo mismo que antes
  * aunque un texto no tenga equivalente en los enums (`status`, `started_at`).
  */
-export interface NotebookMetadata {
+export interface MaterialMetadata {
   /** Texto de la columna Estado de `_index.md` (`en curso`, `terminado`...). */
   statusText?: string;
   /** Texto de la columna Inicio cuando no es una fecha `YYYY-MM-DD`. */
   startDateText?: string;
-  /** Fila del roadmap, si el cuaderno está en el roadmap (`roadmap_position` no es null). */
+  /** Fila del roadmap, si el material está en el roadmap (`roadmap_position` no es null). */
   roadmap?: RoadmapMetadata;
   [key: string]: unknown;
 }
 
+/** El tema que se estudia (fase 2.5, D8): agrupa materiales de cualquier plantilla. */
 @Entity('notebooks')
 export class Notebook {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
   @Column({ name: 'category_id', type: 'uuid', nullable: true }) categoryId: string | null;
+  @Column({ type: 'varchar', length: 120 }) slug: string;
+  @Column({ type: 'varchar', length: 200 }) title: string;
+  @Column({ type: 'text', nullable: true }) description: string | null;
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) metadata: Record<string, unknown>;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** Tipo de material como dato: niveles, recursos, trabajos y campos. `ownerId` null: del sistema. */
+@Entity('material_templates')
+export class MaterialTemplate {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid', nullable: true }) ownerId: string | null;
+  @Column({ type: 'varchar', length: 40 }) key: string;
+  @Column({ type: 'varchar', length: 80 }) name: string;
+  @Column({ type: 'text', nullable: true }) description: string | null;
+  @Column({ type: 'varchar', length: 16, nullable: true }) icon: string | null;
+  @Column({ name: 'code_prefix', type: 'varchar', length: 8 }) codePrefix: string;
+  @Column({ name: 'outline_import', type: 'varchar', length: 20, nullable: true }) outlineImport: OutlineImporter | null;
+  @Column({ type: 'jsonb' }) levels: TemplateLevel[];
+  @Column({ type: 'jsonb', default: () => `'[]'::jsonb` }) fields: TemplateField[];
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** Una fuente de estudio con estructura propia (curso, libro, documentación) dentro de un cuaderno. */
+@Entity('materials')
+export class Material {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  /** Copia del dueño del cuaderno: el código es único por dueño. */
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'template_id', type: 'uuid' }) templateId: string;
   @Column({ type: 'varchar', length: 120, nullable: true }) code: string | null;
-  @Column({ type: 'varchar', length: 20 }) type: NotebookType;
   @Column({ type: 'varchar', length: 200 }) title: string;
   @Column({ name: 'short_title', type: 'varchar', length: 120, nullable: true }) shortTitle: string | null;
   @Column({ type: 'text', nullable: true }) description: string | null;
-  @Column({ type: 'varchar', length: 20 }) status: NotebookStatus;
+  @Column({ type: 'varchar', length: 20 }) status: MaterialStatus;
   @Column({ type: 'varchar', length: 10, nullable: true }) priority: Priority | null;
   /** `date` llega como texto `YYYY-MM-DD` desde pg. */
   @Column({ name: 'started_at', type: 'date', nullable: true }) startedAt: string | null;
   @Column({ name: 'repo_url', type: 'varchar', length: 500, nullable: true }) repoUrl: string | null;
-  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) metadata: NotebookMetadata;
-  /** Posición en el roadmap; null si el cuaderno no está en el roadmap. */
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) metadata: MaterialMetadata;
+  /** Posición en el roadmap; null si el material no está en el roadmap. */
   @Column({ name: 'roadmap_position', type: 'integer', nullable: true }) roadmapPosition: number | null;
+  @Column({ type: 'integer', default: 0 }) position: number;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
 }
@@ -82,7 +118,7 @@ export class Notebook {
 @Entity('outline_nodes')
 export class OutlineNode {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
   @Column({ name: 'parent_id', type: 'uuid', nullable: true }) parentId: string | null;
   @Column({ type: 'varchar', length: 20 }) kind: NodeKind;
   @Column({ type: 'varchar', length: 200, nullable: true }) slug: string | null;
@@ -99,7 +135,7 @@ export class OutlineNode {
 @Entity('sources')
 export class Source {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
   @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
   @Column({ name: 'parent_source_id', type: 'uuid', nullable: true }) parentSourceId: string | null;
   @Column({ type: 'varchar', length: 20 }) kind: SourceKind;
@@ -119,7 +155,9 @@ export class Source {
 @Entity('artifacts')
 export class Artifact {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  /** Artefacto de un material; null si es transversal del cuaderno (`notebookId`). */
+  @Column({ name: 'material_id', type: 'uuid', nullable: true }) materialId: string | null;
+  @Column({ name: 'notebook_id', type: 'uuid', nullable: true }) notebookId: string | null;
   @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
   @Column({ name: 'source_id', type: 'uuid', nullable: true }) sourceId: string | null;
   @Column({ name: 'job_id', type: 'uuid', nullable: true }) jobId: string | null;
@@ -141,7 +179,7 @@ export class Artifact {
 @Entity('processing_jobs')
 export class ProcessingJob {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
   @Column({ name: 'source_id', type: 'uuid', nullable: true }) sourceId: string | null;
   @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
   @Column({ type: 'varchar', length: 40 }) task: JobTask;
@@ -159,4 +197,4 @@ export class ProcessingJob {
   @Column({ name: 'finished_at', type: 'timestamptz', nullable: true }) finishedAt: Date | null;
 }
 
-export const CONTENT_ENTITIES = [Category, Notebook, OutlineNode, Source, Artifact, ProcessingJob];
+export const CONTENT_ENTITIES = [Category, Notebook, MaterialTemplate, Material, OutlineNode, Source, Artifact, ProcessingJob];

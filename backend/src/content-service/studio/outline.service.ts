@@ -1,29 +1,31 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, type EntityManager, In, IsNull, Like } from 'typeorm';
+import { DataSource, type EntityManager, In, Like } from 'typeorm';
 import type {
-  ChapterRow,
-  CreateCategoryDto,
   CreateNodeDto,
-  CreateNotebookDto,
-  NotebookDetail,
+  MaterialDetail,
+  NodeRow,
   OutlineImportResult,
   OutlineView,
   UpdateNodeDto,
-  UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
+import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
-import { Artifact, Category, Notebook, type NotebookMetadata, OutlineNode, ProcessingJob, Source } from '../entities.js';
-import { ownedNode, ownedNotebook } from './ownership.js';
-import { nodeSlug, parseTemario, slugify } from './text-rules.js';
+import { Artifact, Category, type Material, type MaterialTemplate, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
+import { ownedMaterial, ownedNode, templateOf } from './ownership.js';
+import { templateViews } from './template.service.js';
+import { levelIndex, parentError, RESERVED_FIELD_KEYS } from './template-rules.js';
+import { nodeSlug, parseTemario } from './text-rules.js';
+
+const TEXT_SOURCES = In(['transcript', 'markdown', 'text'] as const);
 
 const byNumber = (a: OutlineNode, b: OutlineNode) =>
   (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) || a.position - b.position;
 
-/** Primer slug libre del cuaderno para ese tipo de nodo: `08-x`, `08-x-2`, ... */
-async function freeSlug(m: EntityManager, notebookId: string, kind: OutlineNode['kind'], base: string) {
+/** Primer slug libre del material para ese tipo de nodo: `08-x`, `08-x-2`, ... */
+async function freeSlug(m: EntityManager, materialId: string, kind: string, base: string) {
   const taken = new Set(
-    (await m.find(OutlineNode, { where: { notebookId, kind, slug: Like(`${base}%`) }, select: { slug: true } })).map(
+    (await m.find(OutlineNode, { where: { materialId, kind, slug: Like(`${base}%`) }, select: { slug: true } })).map(
       (n) => n.slug,
     ),
   );
@@ -32,113 +34,27 @@ async function freeSlug(m: EntityManager, notebookId: string, kind: OutlineNode[
   return slug;
 }
 
-const detail = (notebook: Notebook, categorySlug: string | null): NotebookDetail => ({
-  id: notebook.id,
-  code: notebook.code,
-  title: notebook.title,
-  shortTitle: notebook.shortTitle,
-  status: notebook.status,
-  categorySlug,
-  startDate: notebook.startedAt,
-  repoUrl: notebook.repoUrl,
-  courseUrl: typeof notebook.metadata.courseUrl === 'string' ? notebook.metadata.courseUrl : null,
-});
+/** «la Sección 3», «el Capítulo 12»: para los mensajes. */
+const named = (level: TemplateLevel | undefined, number: number | null) =>
+  `${level?.label ?? 'nodo'}${number === null ? '' : ` ${number}`}`;
 
-/** Cuadernos, categorías y estructura (secciones y capítulos) armados desde la web. */
+const levelOf = (template: MaterialTemplate, kind: string) => template.levels[levelIndex(template.levels, kind)];
+
+/** Estructura de un material (árbol de nodos) con los niveles de su plantilla. */
 @Injectable()
 export class OutlineService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  /** Categoría nueva al final: `04-docker` (el número sigue al mayor existente). */
-  createCategory(ownerId: string, dto: CreateCategoryDto) {
-    return this.dataSource.transaction(async (m) => {
-      const categories = await m.find(Category, { where: { ownerId } });
-      if (categories.some((c) => c.name.toLowerCase() === dto.name.toLowerCase())) {
-        throw rpcError(409, `Ya existe la categoría «${dto.name}».`);
-      }
-      const next = categories.reduce((max, c) => Math.max(max, Number(/^(\d+)/.exec(c.slug)?.[1] ?? 0)), 0) + 1;
-      const saved = await m.save(
-        m.create(Category, {
-          ownerId,
-          slug: `${String(next).padStart(2, '0')}-${slugify(dto.name)}`,
-          name: dto.name,
-          position: categories.length,
-        }),
-      );
-      return { id: saved.id, slug: saved.slug, name: saved.name };
-    });
-  }
-
-  /** Curso nuevo de Udemy con código `UD-NNN-<nombre-corto>`, como los que creaba el script de las notas. */
-  createNotebook(ownerId: string, dto: CreateNotebookDto) {
-    return this.dataSource.transaction(async (m) => {
-      const category = await this.category(m, ownerId, dto.categorySlug);
-      const codes = await m.find(Notebook, { where: { ownerId, code: Like('UD-%') }, select: { code: true } });
-      const next = codes.reduce((max, n) => Math.max(max, Number(/^UD-(\d+)-/.exec(n.code ?? '')?.[1] ?? 0)), 0) + 1;
-      const metadata: NotebookMetadata = dto.courseUrl ? { courseUrl: dto.courseUrl } : {};
-      const saved = await m.save(
-        m.create(Notebook, {
-          ownerId,
-          categoryId: category.id,
-          code: `UD-${String(next).padStart(3, '0')}-${slugify(dto.shortName)}`,
-          type: 'udemy',
-          title: dto.title,
-          shortTitle: null,
-          status: dto.status ?? 'in_progress',
-          startedAt: dto.startDate ?? null,
-          repoUrl: dto.repoUrl ?? null,
-          metadata,
-          roadmapPosition: null,
-        }),
-      );
-      return { id: saved.id, code: saved.code };
-    });
-  }
-
-  updateNotebook(ownerId: string, id: string, dto: UpdateNotebookDto) {
-    return this.dataSource.transaction(async (m) => {
-      const notebook = await ownedNotebook(m, ownerId, id);
-      if (notebook.code === null) throw rpcError(400, 'Este cuaderno solo existe en el roadmap: edítalo desde ahí.');
-      const metadata: NotebookMetadata = { ...notebook.metadata };
-      if (dto.title !== undefined) notebook.title = dto.title;
-      if (dto.shortTitle !== undefined) notebook.shortTitle = dto.shortTitle;
-      if (dto.categorySlug !== undefined) notebook.categoryId = (await this.category(m, ownerId, dto.categorySlug)).id;
-      if (dto.status !== undefined) {
-        notebook.status = dto.status;
-        delete metadata.statusText; // el texto del _index.md ya no corresponde
-      }
-      if (dto.startDate !== undefined) {
-        notebook.startedAt = dto.startDate;
-        delete metadata.startDateText;
-      }
-      if (dto.repoUrl !== undefined) notebook.repoUrl = dto.repoUrl;
-      if (dto.courseUrl !== undefined) {
-        if (dto.courseUrl) metadata.courseUrl = dto.courseUrl;
-        else delete metadata.courseUrl;
-      }
-      notebook.metadata = metadata;
-      await m.save(notebook);
-      return { id: notebook.id, code: notebook.code };
-    });
-  }
-
-  /** Borra el cuaderno con toda su estructura, recursos, artefactos y trabajos (cascada en la base). */
-  deleteNotebook(ownerId: string, id: string) {
-    return this.dataSource.transaction(async (m) => {
-      const notebook = await ownedNotebook(m, ownerId, id);
-      await m.delete(Notebook, { id: notebook.id });
-      return { ok: true };
-    });
-  }
-
-  async getOutline(ownerId: string, notebookId: string): Promise<OutlineView> {
+  async getOutline(ownerId: string, materialId: string): Promise<OutlineView> {
     const m = this.dataSource.manager;
-    const notebook = await ownedNotebook(m, ownerId, notebookId);
+    const material = await ownedMaterial(m, ownerId, materialId);
+    const template = await templateOf(m, material);
+    const notebook = await m.findOneByOrFail(Notebook, { id: material.notebookId });
     const category = notebook.categoryId ? await m.findOne(Category, { where: { id: notebook.categoryId } }) : null;
-    const nodes = (await m.find(OutlineNode, { where: { notebookId } })).sort(byNumber);
-    const sources = await m.find(Source, { where: { notebookId, kind: 'transcript' }, order: { createdAt: 'ASC' } });
+    const nodes = (await m.find(OutlineNode, { where: { materialId } })).sort(byNumber);
+    const sources = await m.find(Source, { where: { materialId, kind: TEXT_SOURCES }, order: { createdAt: 'ASC' } });
     const summaries = await m.find(Artifact, {
-      where: { notebookId, kind: 'summary', isCurrent: true },
+      where: { materialId, kind: 'summary', isCurrent: true },
       select: { nodeId: true, reviewStatus: true },
     });
     const jobs = sources.length
@@ -151,50 +67,64 @@ export class OutlineService {
     for (const j of jobs) if (j.sourceId && !jobBySource.has(j.sourceId)) jobBySource.set(j.sourceId, j);
     const summarized = new Set(summaries.filter((a) => a.reviewStatus !== 'discarded').map((a) => a.nodeId));
 
-    const row = (node: OutlineNode): ChapterRow => {
-      const source = sourceByNode.get(node.id);
-      const job = source ? jobBySource.get(source.id) : undefined;
-      return {
-        id: node.id,
-        number: node.number,
-        title: node.title,
-        slug: node.slug,
-        hasSummary: summarized.has(node.id),
-        source: source
-          ? {
-              id: source.id,
-              status: source.status,
-              statusReason: source.statusReason,
-              chars: source.rawText?.length ?? 0,
-              updatedAt: source.updatedAt.toISOString(),
-            }
-          : null,
-        job: job ? { id: job.id, status: job.status, error: job.error } : null,
-      };
-    };
-    const chapters = nodes.filter((n) => n.kind === 'chapter');
-    return {
-      notebook: detail(notebook, category?.slug ?? null),
-      sections: nodes
-        .filter((n) => n.kind === 'section')
-        .map((s) => ({
-          id: s.id,
-          number: s.number,
-          title: s.title,
-          slug: s.slug,
-          chapters: chapters.filter((c) => c.parentId === s.id).map(row),
-        })),
-      looseChapters: chapters.filter((c) => c.parentId === null).map(row),
-    };
+    const rows = new Map<string, NodeRow>(
+      nodes.map((node) => {
+        const source = sourceByNode.get(node.id);
+        const job = source ? jobBySource.get(source.id) : undefined;
+        const level = levelIndex(template.levels, node.kind);
+        return [
+          node.id,
+          {
+            id: node.id,
+            parentId: node.parentId,
+            kind: node.kind,
+            level: level < 0 ? template.levels.length : level,
+            number: node.number,
+            title: node.title,
+            slug: node.slug,
+            hasSummary: summarized.has(node.id),
+            source: source
+              ? {
+                  id: source.id,
+                  kind: source.kind,
+                  status: source.status,
+                  statusReason: source.statusReason,
+                  chars: source.rawText?.length ?? 0,
+                  updatedAt: source.updatedAt.toISOString(),
+                }
+              : null,
+            job: job ? { id: job.id, status: job.status, error: job.error } : null,
+            children: [],
+          },
+        ];
+      }),
+    );
+    const roots: NodeRow[] = [];
+    // Los nodos ya vienen ordenados por número: los hijos quedan en orden. Primero los de
+    // niveles altos, para que los nodos raíz de un nivel inferior (sueltos) vayan al final.
+    for (const row of [...rows.values()].sort((a, b) => a.level - b.level)) {
+      const parent = row.parentId ? rows.get(row.parentId) : undefined;
+      if (parent) parent.children.push(row);
+      else roots.push(row);
+    }
+
+    const [templateView] = await templateViews(m, ownerId, [template]);
+    return { material: detail(material, notebook, category?.slug ?? null, template), template: templateView, nodes: roots };
   }
 
   /**
-   * Arma la estructura desde el temario pegado. Se combina con lo que ya existe: una sección
-   * o un capítulo con el mismo número no se duplica ni se renombra.
+   * Arma la estructura desde el temario pegado (plantillas con `outlineImport`), con los dos
+   * primeros niveles de la plantilla. Se combina con lo que ya existe: un nodo con el mismo
+   * número no se duplica ni se renombra.
    */
-  importOutline(ownerId: string, notebookId: string, text: string, dryRun: boolean): Promise<OutlineImportResult> {
+  importOutline(ownerId: string, materialId: string, text: string, dryRun: boolean): Promise<OutlineImportResult> {
     return this.dataSource.transaction(async (m) => {
-      await ownedNotebook(m, ownerId, notebookId);
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const template = await templateOf(m, material);
+      if (template.outlineImport !== 'udemy' || template.levels.length < 2) {
+        throw rpcError(400, `La plantilla «${template.name}» no admite pegar un temario.`);
+      }
+      const [top, child] = template.levels;
       const temario = parseTemario(text);
       const result: OutlineImportResult = {
         dryRun,
@@ -207,94 +137,107 @@ export class OutlineService {
         throw rpcError(400, 'No se reconoció ninguna sección («Sección N: …») ni capítulo («N. …») en el texto.');
       }
       if (temario.orphanChapters.length) {
-        result.warnings.push(`${temario.orphanChapters.length} capítulo(s) antes de la primera sección quedan sin sección.`);
-        result.parsed = [{ number: 0, title: '(sin sección)', chapters: temario.orphanChapters }, ...temario.sections];
+        result.warnings.push(
+          `${temario.orphanChapters.length} ${child.plural.toLowerCase()} antes de la primera ${top.label.toLowerCase()} quedan sueltos.`,
+        );
+        result.parsed = [{ number: 0, title: `(sin ${top.label.toLowerCase()})`, chapters: temario.orphanChapters }, ...temario.sections];
       }
       const numbers = [...temario.orphanChapters, ...temario.sections.flatMap((s) => s.chapters)].map((c) => c.number);
       const repeated = [...new Set(numbers.filter((n, i) => numbers.indexOf(n) !== i))];
-      if (repeated.length) result.warnings.push(`Números de capítulo repetidos en el texto: ${repeated.join(', ')}. Se usa el primero.`);
+      if (repeated.length) result.warnings.push(`Números repetidos en el texto: ${repeated.join(', ')}. Se usa el primero.`);
 
-      const nodes = await m.find(OutlineNode, { where: { notebookId } });
-      const sectionByNumber = new Map(nodes.filter((n) => n.kind === 'section').map((n) => [n.number, n]));
-      const chapterByNumber = new Map(nodes.filter((n) => n.kind === 'chapter').map((n) => [n.number, n]));
+      const nodes = await m.find(OutlineNode, { where: { materialId } });
+      const topByNumber = new Map(nodes.filter((n) => n.kind === top.kind).map((n) => [n.number, n]));
+      const childByNumber = new Map(nodes.filter((n) => n.kind === child.kind).map((n) => [n.number, n]));
 
-      const ensureChapter = async (number: number, title: string, parentId: string | null) => {
-        const existing = chapterByNumber.get(number);
+      const ensureChild = async (number: number, title: string, parentId: string | null) => {
+        const existing = childByNumber.get(number);
         if (existing) {
           result.chapters.existing++;
           if (!dryRun && existing.parentId === null && parentId) await m.update(OutlineNode, { id: existing.id }, { parentId });
           return;
         }
         result.chapters.created++;
-        const placeholder = { number } as OutlineNode;
-        chapterByNumber.set(number, placeholder);
+        childByNumber.set(number, { number } as OutlineNode);
         if (dryRun) return;
-        const slug = await freeSlug(m, notebookId, 'chapter', nodeSlug(number, title));
-        chapterByNumber.set(
+        const slug = await freeSlug(m, materialId, child.kind, nodeSlug(number, title));
+        childByNumber.set(
           number,
-          await m.save(m.create(OutlineNode, { notebookId, parentId, kind: 'chapter', number, title, slug, position: number })),
+          await m.save(m.create(OutlineNode, { materialId, parentId, kind: child.kind, number, title, slug, position: number })),
         );
       };
 
-      for (const chapter of temario.orphanChapters) await ensureChapter(chapter.number, chapter.title, null);
+      for (const chapter of temario.orphanChapters) await ensureChild(chapter.number, chapter.title, null);
       for (const section of temario.sections) {
-        let sectionNode = sectionByNumber.get(section.number);
-        if (sectionNode) result.sections.existing++;
+        let topNode = topByNumber.get(section.number);
+        if (topNode) result.sections.existing++;
         else {
           result.sections.created++;
           if (!dryRun) {
-            const slug = await freeSlug(m, notebookId, 'section', nodeSlug(section.number, section.title));
-            sectionNode = await m.save(
+            const slug = await freeSlug(m, materialId, top.kind, nodeSlug(section.number, section.title));
+            topNode = await m.save(
               m.create(OutlineNode, {
-                notebookId,
+                materialId,
                 parentId: null,
-                kind: 'section',
+                kind: top.kind,
                 number: section.number,
                 title: section.title,
                 slug,
                 position: section.number,
               }),
             );
-            sectionByNumber.set(section.number, sectionNode);
+            topByNumber.set(section.number, topNode);
           }
         }
-        for (const chapter of section.chapters) await ensureChapter(chapter.number, chapter.title, sectionNode?.id ?? null);
+        for (const chapter of section.chapters) await ensureChild(chapter.number, chapter.title, topNode?.id ?? null);
       }
       return result;
     });
   }
 
-  createNode(ownerId: string, notebookId: string, dto: CreateNodeDto) {
+  createNode(ownerId: string, materialId: string, dto: CreateNodeDto) {
     return this.dataSource.transaction(async (m) => {
-      await ownedNotebook(m, ownerId, notebookId);
-      const siblings = await m.find(OutlineNode, { where: { notebookId, kind: dto.kind } });
-      const number = dto.number ?? siblings.reduce((max, n) => Math.max(max, n.number ?? 0), 0) + 1;
-      if (siblings.some((n) => n.number === number)) {
-        throw rpcError(409, `Ya existe ${dto.kind === 'section' ? 'la sección' : 'el capítulo'} ${number}.`);
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const template = await templateOf(m, material);
+      const level = levelOf(template, dto.kind);
+      const parent = dto.parentId ? await m.findOne(OutlineNode, { where: { id: dto.parentId, materialId } }) : null;
+      if (dto.parentId && !parent) throw rpcError(400, 'El nodo padre no existe en este material.');
+      const invalid = parentError(template.levels, dto.kind, parent?.kind ?? null);
+      if (invalid) throw rpcError(400, invalid);
+
+      const siblings = await m.find(OutlineNode, { where: { materialId, kind: dto.kind } });
+      const number = dto.number ?? (level.numbered ? siblings.reduce((max, n) => Math.max(max, n.number ?? 0), 0) + 1 : null);
+      if (number !== null && siblings.some((n) => n.number === number)) {
+        throw rpcError(409, `Ya existe ${named(level, number)}.`);
       }
-      const parentId = dto.kind === 'chapter' ? await this.parentSection(m, notebookId, dto.parentId ?? null) : null;
-      const slug = await freeSlug(m, notebookId, dto.kind, nodeSlug(number, dto.title));
+      const position = number ?? siblings.length + 1;
+      const slug = await freeSlug(m, materialId, dto.kind, nodeSlug(number, dto.title));
       const saved = await m.save(
-        m.create(OutlineNode, { notebookId, parentId, kind: dto.kind, number, title: dto.title, slug, position: number }),
+        m.create(OutlineNode, { materialId, parentId: parent?.id ?? null, kind: dto.kind, number, title: dto.title, slug, position }),
       );
       return { id: saved.id, number: saved.number, slug: saved.slug };
     });
   }
 
-  /** Cambia título, número o sección. El slug no cambia: es la identidad del nodo para la migración. */
+  /** Cambia título, número o padre. El slug no cambia: es la identidad del nodo para la migración. */
   updateNode(ownerId: string, id: string, dto: UpdateNodeDto) {
     return this.dataSource.transaction(async (m) => {
-      const { node } = await ownedNode(m, ownerId, id);
+      const { node, material } = await ownedNode(m, ownerId, id);
+      const template = await templateOf(m, material);
       if (dto.title !== undefined) node.title = dto.title;
       if (dto.number !== undefined && dto.number !== node.number) {
-        const clash = await m.findOne(OutlineNode, { where: { notebookId: node.notebookId, kind: node.kind, number: dto.number } });
-        if (clash) throw rpcError(409, `Ya existe ${node.kind === 'section' ? 'la sección' : 'el capítulo'} ${dto.number}.`);
+        const clash = await m.findOne(OutlineNode, { where: { materialId: node.materialId, kind: node.kind, number: dto.number } });
+        if (clash) throw rpcError(409, `Ya existe ${named(levelOf(template, node.kind), dto.number)}.`);
         node.number = dto.number;
         node.position = dto.number;
       }
       if (dto.parentId !== undefined) {
-        if (node.kind !== 'chapter') throw rpcError(400, 'Solo un capítulo cambia de sección.');
-        node.parentId = await this.parentSection(m, node.notebookId, dto.parentId);
+        const parent = dto.parentId ? await m.findOne(OutlineNode, { where: { id: dto.parentId, materialId: node.materialId } }) : null;
+        if (dto.parentId && !parent) throw rpcError(400, 'El nodo padre no existe en este material.');
+        // El padre siempre es de un nivel anterior: así no puede haber ciclos.
+        const invalid = parentError(template.levels, node.kind, parent?.kind ?? null);
+        if (invalid) throw rpcError(400, invalid);
+        node.parentId = parent?.id ?? null;
       }
       await m.save(node);
       return { id: node.id };
@@ -302,38 +245,53 @@ export class OutlineService {
   }
 
   /**
-   * Borra una sección (con sus capítulos) o un capítulo. Se niega si algo tiene transcripción o
-   * síntesis: ese contenido se perdería.
+   * Borra un nodo con todos sus descendientes. Se niega si alguno tiene recurso o síntesis:
+   * ese contenido se perdería.
    */
   deleteNode(ownerId: string, id: string) {
     return this.dataSource.transaction(async (m) => {
-      const { node } = await ownedNode(m, ownerId, id);
-      const affected = node.kind === 'section' ? [node.id, ...(await m.find(OutlineNode, { where: { parentId: node.id } })).map((n) => n.id)] : [node.id];
+      const { node, material } = await ownedNode(m, ownerId, id);
+      const all = await m.find(OutlineNode, { where: { materialId: material.id }, select: { id: true, parentId: true } });
+      const affected = [node.id];
+      for (let i = 0; i < affected.length; i++) {
+        for (const n of all) if (n.parentId === affected[i]) affected.push(n.id);
+      }
       const withSource = await m.count(Source, { where: { nodeId: In(affected) } });
       const withArtifact = await m.count(Artifact, { where: { nodeId: In(affected) } });
       if (withSource || withArtifact) {
         throw rpcError(
           409,
-          node.kind === 'section'
-            ? 'La sección tiene capítulos con transcripción o síntesis; muévelos o bórralos antes.'
-            : 'El capítulo tiene transcripción o síntesis; no se puede borrar.',
+          affected.length > 1
+            ? 'Hay nodos debajo con recurso o síntesis; muévelos o bórralos antes.'
+            : 'El nodo tiene recurso o síntesis; no se puede borrar.',
         );
       }
       await m.delete(OutlineNode, { id: In(affected) });
       return { ok: true };
     });
   }
+}
 
-  private async category(m: EntityManager, ownerId: string, slug: string) {
-    const category = await m.findOne(Category, { where: { ownerId, slug } });
-    if (!category) throw rpcError(400, `La categoría «${slug}» no existe.`);
-    return category;
-  }
-
-  private async parentSection(m: EntityManager, notebookId: string, parentId: string | null): Promise<string | null> {
-    if (parentId === null) return null;
-    const parent = await m.findOne(OutlineNode, { where: { id: parentId, notebookId, kind: 'section', parentId: IsNull() } });
-    if (!parent) throw rpcError(400, 'La sección elegida no existe en este cuaderno.');
-    return parent.id;
-  }
+function detail(material: Material, notebook: Notebook, categorySlug: string | null, template: MaterialTemplate): MaterialDetail {
+  const fields = Object.fromEntries(
+    Object.entries(material.metadata).filter(
+      (entry): entry is [string, string | number] =>
+        !RESERVED_FIELD_KEYS.includes(entry[0]) && (typeof entry[1] === 'string' || typeof entry[1] === 'number'),
+    ),
+  );
+  return {
+    id: material.id,
+    notebookId: notebook.id,
+    notebookSlug: notebook.slug,
+    notebookTitle: notebook.title,
+    categorySlug,
+    templateKey: template.key,
+    code: material.code,
+    title: material.title,
+    shortTitle: material.shortTitle,
+    status: material.status,
+    startDate: material.startedAt,
+    repoUrl: material.repoUrl,
+    fields,
+  };
 }

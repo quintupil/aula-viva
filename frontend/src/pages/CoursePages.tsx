@@ -2,28 +2,64 @@ import { Link, Navigate, useParams } from 'react-router'
 import { Markdown } from '../components/Markdown'
 import { BackLink, Breadcrumbs, Card, EmptyState, NotFound, StatusBadge } from '../components/ui'
 import {
+  categoryName,
   type Course,
-  findCategory,
   coursePath,
   findCourse,
   findCourseIn,
   findPlatform,
+  findTemplate,
+  type Notebook,
+  notebookOf,
+  notebookPath,
+  notebooksByCategory,
   platformPath,
   type Platform,
-  platforms,
   sectionOfModule,
+  useCatalogVersion,
 } from '../content'
 
-const categoryNameOf = (course: Course) => findCategory(course)?.name ?? course.categorySlug
+const templateNameOf = (course: Course) => findTemplate(course.platformSlug)?.name ?? course.platformSlug
 
-const platformNameOf = (course: Course) => findPlatform(course.platformSlug)?.name ?? course.platformSlug
+/** Migas comunes: Inicio › Cuaderno › Material (el material enlaza a su ficha si se indica). */
+const courseCrumbs = (course: Course, linkCourse = true) => {
+  const notebook = notebookOf(course)
+  return [
+    { label: 'Inicio', to: '/' },
+    ...(notebook ? [{ label: notebook.title, to: notebookPath(notebook) }] : []),
+    linkCourse ? { label: course.title, to: `${coursePath(course)}` } : { label: course.title },
+  ]
+}
 
-/** Migas comunes: Inicio › Plataforma › Curso (el curso enlaza a su ficha si se indica). */
-const courseCrumbs = (course: Course, linkCourse = true) => [
-  { label: 'Inicio', to: '/' },
-  { label: platformNameOf(course), to: platformPath(course.platformSlug) },
-  linkCourse ? { label: course.title, to: `${coursePath(course)}` } : { label: course.title },
-]
+const primaryLink = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700'
+const secondaryLink =
+  'rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800'
+
+/** Tarjeta de un cuaderno en el inicio: sus materiales con el ícono de su plantilla. */
+function NotebookCard({ notebook }: { notebook: Notebook }) {
+  return (
+    <Card className="h-full p-5">
+      <Link to={notebookPath(notebook)} className="font-semibold hover:text-indigo-600 dark:hover:text-indigo-400">
+        📓 {notebook.title}
+      </Link>
+      {notebook.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{notebook.description}</p>}
+      {notebook.materials.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-400">Sin materiales todavía.</p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {notebook.materials.map((course) => (
+            <li key={course.id} className="flex items-center justify-between gap-2 text-sm">
+              <Link to={coursePath(course)} className="truncate hover:text-indigo-600 hover:underline dark:hover:text-indigo-400" title={course.title}>
+                {findTemplate(course.platformSlug)?.icon ?? '•'} {course.title}
+              </Link>
+              <StatusBadge status={course.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
 
 function CourseCard({ course }: { course: Course }) {
   return (
@@ -82,29 +118,42 @@ function PlatformCategories({ platform, headingLevel }: { platform: Platform; he
 }
 
 export function HomePage() {
+  useCatalogVersion()
+  const groups = notebooksByCategory()
   return (
-    <div className="space-y-12">
-      <header>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Mis cuadernos</h1>
-            <p className="mt-1 text-slate-500 dark:text-slate-400">Cuadernos organizados por plataforma y categoría.</p>
-          </div>
-          <Link to={`${platformPath('udemy')}/nuevo`} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+    <div className="space-y-10">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Mis cuadernos</h1>
+          <p className="mt-1 text-slate-500 dark:text-slate-400">
+            Cada cuaderno es un tema y agrupa sus materiales: cursos, libros, documentación.
+          </p>
+        </div>
+        <span className="flex flex-wrap gap-2">
+          <Link to="/cuadernos/nuevo" className={secondaryLink}>
+            + Nuevo cuaderno
+          </Link>
+          <Link to={`${platformPath('udemy')}/nuevo`} className={primaryLink}>
             + Nuevo curso de Udemy
           </Link>
-        </div>
+        </span>
       </header>
-      {platforms.map((platform) => (
-        <section key={platform.slug} aria-labelledby={`plat-${platform.slug}`}>
-          <h2 id={`plat-${platform.slug}`} className="mb-6 border-b border-slate-200 pb-2 text-xl font-bold dark:border-slate-800">
-            <Link to={platformPath(platform.slug)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-              {platform.name}
-            </Link>
-          </h2>
-          <PlatformCategories platform={platform} headingLevel="h3" />
-        </section>
-      ))}
+      {groups.length === 0 ? (
+        <EmptyState>Aún no tienes cuadernos. Crea uno o agrega un curso de Udemy.</EmptyState>
+      ) : (
+        groups.map((category) => (
+          <section key={category.slug} aria-labelledby={`cat-${category.slug || 'sin'}`}>
+            <h2 id={`cat-${category.slug || 'sin'}`} className="mb-4 text-lg font-semibold">
+              {category.name}
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {category.notebooks.map((notebook) => (
+                <NotebookCard key={notebook.id} notebook={notebook} />
+              ))}
+            </div>
+          </section>
+        ))
+      )}
     </div>
   )
 }
@@ -123,8 +172,8 @@ export function PlatformPage() {
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: platform.name }]} />
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">{platform.name}</h1>
-        <Link to={`${platformPath(platform.slug)}/nuevo`} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
-          + Nuevo curso de Udemy
+        <Link to={`${platformPath(platform.slug)}/nuevo`} className={primaryLink}>
+          + Nuevo {platform.slug === 'udemy' ? 'curso de Udemy' : (findTemplate(platform.slug)?.name.toLowerCase() ?? 'material')}
         </Link>
       </div>
       <PlatformCategories platform={platform} headingLevel="h2" />
@@ -135,7 +184,8 @@ export function PlatformPage() {
 export function CoursePage() {
   const { plataformaId, cursoId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
-  if (!course) return <NotFound what="Cuaderno" />
+  if (!course) return <NotFound what="Material" />
+  const notebook = notebookOf(course)
 
   return (
     <div>
@@ -147,8 +197,13 @@ export function CoursePage() {
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
           <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-            Cuaderno · Curso de Udemy
+            {findTemplate(course.platformSlug)?.icon} {templateNameOf(course)}
           </span>
+          {notebook && (
+            <Link to={notebookPath(notebook)} className="text-indigo-600 hover:underline dark:text-indigo-400">
+              📓 {notebook.title}
+            </Link>
+          )}
           <span className="font-mono">{course.id}</span>
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -156,7 +211,7 @@ export function CoursePage() {
             Estructura y transcripciones
           </Link>
           <Link to={`${coursePath(course)}/editar`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
-            Editar cuaderno
+            Editar material
           </Link>
         </div>
       </header>
@@ -165,8 +220,9 @@ export function CoursePage() {
         <table className="w-full text-sm">
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {[
-              ['Plataforma', platformNameOf(course)],
-              ['Categoría', categoryNameOf(course)],
+              ['Plantilla', templateNameOf(course)],
+              ['Cuaderno', notebook?.title ?? '—'],
+              ['Categoría', categoryName(course.categorySlug || null)],
               ['Estado', course.status || '—'],
               ['Inicio', course.startDate || '—'],
               ['Secciones', String(course.sections.length)],
@@ -215,7 +271,7 @@ export function CoursePage() {
 
       <h2 className="mb-4 text-lg font-semibold">Secciones</h2>
       {course.sections.length === 0 ? (
-        <EmptyState>Este cuaderno todavía no tiene secciones procesadas.</EmptyState>
+        <EmptyState>Este material todavía no tiene secciones procesadas.</EmptyState>
       ) : (
         <div className="space-y-4">
           {course.sections.map((section) => (
@@ -260,7 +316,7 @@ export function SectionPage() {
       <Breadcrumbs
         items={[...courseCrumbs(course), { label: `Sección ${section.number}` }]}
       />
-      <BackLink to={coursePath(course)} label="Volver al cuaderno" className="mb-4" />
+      <BackLink to={coursePath(course)} label="Volver al material" className="mb-4" />
       <h1 className="mb-6 text-2xl font-bold tracking-tight">
         Sección {section.number}: {section.title}
       </h1>
@@ -293,7 +349,7 @@ export function SectionPage() {
           ))}
         </ol>
       )}
-      <BackLink to={coursePath(course)} label="Volver al cuaderno" className="mt-8" />
+      <BackLink to={coursePath(course)} label="Volver al material" className="mt-8" />
     </div>
   )
 }
@@ -371,6 +427,6 @@ export function NotePage() {
 export function LegacyCourseRedirect() {
   const { cursoId, '*': rest = '' } = useParams()
   const course = findCourse(cursoId)
-  if (!course) return <NotFound what="Cuaderno" />
+  if (!course) return <NotFound what="Material" />
   return <Navigate to={`${coursePath(course)}/${rest}`} replace />
 }

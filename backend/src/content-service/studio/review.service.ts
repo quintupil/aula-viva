@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, In, IsNull, LessThan } from 'typeorm';
-import type { ReviewItem } from '../../contracts/studio.contracts.js';
+import type { ReviewItem, ReviewQueryDto } from '../../contracts/studio.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
-import { Artifact, Notebook, OutlineNode, Source } from '../entities.js';
+import { Artifact, Material, Notebook, OutlineNode, Source } from '../entities.js';
+import { materialRefs } from './queue.service.js';
 import { assertSourceMove } from './state-rules.js';
 
 /**
@@ -15,23 +16,18 @@ import { assertSourceMove } from './state-rules.js';
 export class ReviewService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  async list(ownerId: string, notebookId?: string): Promise<ReviewItem[]> {
+  async list(ownerId: string, query: ReviewQueryDto = {}): Promise<ReviewItem[]> {
     const m = this.dataSource.manager;
-    const notebooks = await m.find(Notebook, {
-      where: notebookId ? { ownerId, id: notebookId } : { ownerId },
-      select: { id: true, code: true, title: true },
-    });
-    if (notebooks.length === 0) return [];
+    const refs = await materialRefs(m, ownerId, query);
+    if (refs.size === 0) return [];
     const drafts = await m.find(Artifact, {
-      where: { notebookId: In(notebooks.map((n) => n.id)), reviewStatus: 'draft', isCurrent: true },
+      where: { materialId: In([...refs.keys()]), reviewStatus: 'draft', isCurrent: true },
       order: { createdAt: 'ASC' },
     });
     const nodeIds = [...new Set(drafts.map((a) => a.nodeId).filter((id): id is string => id !== null))];
     const nodes = nodeIds.length ? await m.find(OutlineNode, { where: { id: In(nodeIds) } }) : [];
-    const notebookById = new Map(notebooks.map((n) => [n.id, n]));
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
     return drafts.map((a) => {
-      const notebook = notebookById.get(a.notebookId)!;
       const node = a.nodeId ? nodeById.get(a.nodeId) : undefined;
       return {
         id: a.id,
@@ -41,7 +37,7 @@ export class ReviewService {
         generatedBy: a.generatedBy,
         contentMd: a.contentMd ?? '',
         createdAt: a.createdAt.toISOString(),
-        notebook: { id: notebook.id, code: notebook.code, title: notebook.title },
+        material: a.materialId ? (refs.get(a.materialId) ?? null) : null,
         node: node ? { id: node.id, number: node.number, title: node.title } : null,
       };
     });
@@ -56,6 +52,7 @@ export class ReviewService {
         await m.update(Artifact, { id: artifact.id }, { isCurrent: false });
         approved = await m.save(
           m.create(Artifact, {
+            materialId: artifact.materialId,
             notebookId: artifact.notebookId,
             nodeId: artifact.nodeId,
             sourceId: artifact.sourceId,
@@ -89,7 +86,8 @@ export class ReviewService {
       await m.update(Artifact, { id: artifact.id }, { reviewStatus: 'discarded', isCurrent: false });
       const previous = await m.findOne(Artifact, {
         where: {
-          notebookId: artifact.notebookId,
+          materialId: artifact.materialId ?? IsNull(),
+          notebookId: artifact.notebookId ?? IsNull(),
           kind: artifact.kind,
           nodeId: artifact.nodeId ?? IsNull(),
           ...(artifact.nodeId ? {} : { slug: artifact.slug ?? IsNull() }),
@@ -107,8 +105,12 @@ export class ReviewService {
 
   private async ownedDraft(m: EntityManager, ownerId: string, id: string): Promise<Artifact> {
     const artifact = await m.findOne(Artifact, { where: { id } });
-    const notebook = artifact && (await m.findOne(Notebook, { where: { id: artifact.notebookId, ownerId } }));
-    if (!artifact || !notebook) throw rpcError(404, 'No se encontró el artefacto.');
+    const owned =
+      artifact &&
+      (artifact.materialId
+        ? await m.exists(Material, { where: { id: artifact.materialId, ownerId } })
+        : await m.exists(Notebook, { where: { id: artifact.notebookId ?? '', ownerId } }));
+    if (!artifact || !owned) throw rpcError(404, 'No se encontró el artefacto.');
     if (!artifact.isCurrent || artifact.reviewStatus !== 'draft') {
       throw rpcError(409, 'Solo se revisa la versión vigente de un artefacto en borrador.');
     }

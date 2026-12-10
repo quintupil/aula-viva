@@ -1,11 +1,9 @@
 /**
- * Contratos de la fase 1: importación del contenido de los .md, la vista de
- * compatibilidad que consume el frontend y el roadmap.
+ * Contratos de la importación del contenido de los .md, la vista del catálogo que
+ * consume el frontend y el roadmap.
  *
- * La vista (`CatalogView`) tiene la misma forma que el catálogo que antes armaba
- * el frontend con import.meta.glob (Plataforma → Categoría → Curso), así las
- * páginas no cambian. Se arma desde las tablas del modelo nuevo (cuadernos,
- * nodos, recursos y artefactos).
+ * Desde la fase 2.5 (D8) la vista es Categoría → Cuaderno → Material. Cada material
+ * conserva la forma del «curso» de la fase 1 (`CourseView`), así sus páginas no cambian.
  */
 import { Type } from 'class-transformer';
 import {
@@ -17,6 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import type { TemplateView } from './template.contracts.js';
 
 // ─── Vista de compatibilidad (GET /api/catalog) ────────────────────────────────
 
@@ -41,12 +40,17 @@ export interface MarkdownDocView {
   markdown: string;
 }
 
+/** Un material, con la forma del «curso» de la fase 1. */
 export interface CourseView {
-  /** Código del curso (`UD-002-x`): es el identificador de las rutas del frontend. */
+  /** Código del material (`UD-002-x`): es el identificador de las rutas del frontend. */
   id: string;
-  /** Id del cuaderno, para las rutas de edición (fase 2). */
+  /** Id del material, para las rutas de edición. */
+  materialId: string;
   notebookId: string;
+  notebookSlug: string;
+  /** Clave de la plantilla (`udemy`, `book`...): primer segmento de la ruta. */
   platformSlug: string;
+  /** Categoría del cuaderno ('' si no tiene). */
   categorySlug: string;
   title: string;
   /** Texto como en los .md: `en curso`, `pendiente`, `pausado`, `terminado`. */
@@ -60,13 +64,21 @@ export interface CourseView {
 
 export interface CategoryView {
   slug: string;
-  platformSlug: string;
   name: string;
-  courses: CourseView[];
+}
+
+export interface NotebookView {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  /** null si el cuaderno no tiene categoría. */
+  categorySlug: string | null;
+  materials: CourseView[];
 }
 
 export interface RoadmapItemView {
-  /** Id del cuaderno: identifica la fila al editar o borrar. */
+  /** Id del material: identifica la fila al editar o borrar. */
   id: string;
   title: string;
   shortTitle: string;
@@ -82,15 +94,12 @@ export interface RoadmapItemView {
   note: string;
 }
 
-export interface PlatformView {
-  slug: string;
-  name: string;
-  categories: CategoryView[];
-  roadmap: RoadmapItemView[];
-}
-
 export interface CatalogView {
-  platforms: PlatformView[];
+  categories: CategoryView[];
+  /** Cuadernos, también los vacíos; no aparecen los que solo existen por filas del roadmap sin curso. */
+  notebooks: NotebookView[];
+  templates: TemplateView[];
+  roadmap: RoadmapItemView[];
 }
 
 // ─── Roadmap (POST/PUT /api/roadmap) ──────────────────────────────────────────
@@ -142,6 +151,7 @@ export class ImportDocDto {
   @IsString() @MaxLength(500) originPath: string;
 }
 
+/** Un curso de los .md: se importa como un material `udemy` en su propio cuaderno. */
 export class ImportNotebookDto {
   @IsString() @MaxLength(120) code: string;
   @IsString() @MaxLength(120) categorySlug: string;

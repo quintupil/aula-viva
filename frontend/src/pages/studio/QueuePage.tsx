@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card, EmptyState } from '../../components/ui'
-import { catalog, coursePath, useCatalogVersion } from '../../content'
+import { coursePath, notebooks, useCatalogVersion } from '../../content'
 import { errorMessage, JOB_STATUS_LABELS, JOB_TASK_LABELS, type JobStatus, type JobView, studioApi } from '../../studio/api'
 import { inputClass, JobBadge, Notice, smallButton } from '../../studio/ui'
 
@@ -15,7 +15,7 @@ export function QueuePage() {
   useCatalogVersion()
   const [params, setParams] = useSearchParams()
   const status = (params.get('estado') as JobStatus | null) ?? undefined
-  const notebookId = params.get('curso') ?? undefined
+  const materialId = params.get('material') ?? undefined
   const [jobs, setJobs] = useState<JobView[] | null>(null)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null)
   // Cambia después de cada acción para volver a pedir la lista.
@@ -24,13 +24,13 @@ export function QueuePage() {
   useEffect(() => {
     let active = true
     studioApi
-      .jobs({ status, notebookId })
+      .jobs({ status, materialId })
       .then((list) => active && setJobs(list))
       .catch((error: unknown) => active && setFlash({ kind: 'error', message: errorMessage(error) }))
     return () => {
       active = false
     }
-  }, [status, notebookId, version])
+  }, [status, materialId, version])
 
   const act = async (action: () => Promise<unknown>, ok: string) => {
     try {
@@ -49,15 +49,15 @@ export function QueuePage() {
     setParams(next, { replace: true })
   }
 
-  const courses = catalog.flatMap((c) => c.courses)
-  const courseOf = (id: string) => courses.find((c) => c.notebookId === id)
+  const courses = notebooks.flatMap((n) => n.materials)
+  const courseOf = (id: string) => courses.find((c) => c.materialId === id)
 
   return (
     <div>
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Cola de trabajos' }]} />
       <h1 className="text-2xl font-bold tracking-tight">Cola de trabajos</h1>
       <p className="mt-1 mb-6 text-sm text-slate-500">
-        Cada transcripción cargada deja un trabajo «Formatear y sintetizar» en cola. Desde la fase 3 los tomará Claude Code
+        Cada texto cargado deja en cola la tarea de su plantilla (p. ej. «Formatear y sintetizar»). Desde la fase 3 los tomará Claude Code
         (/aula-procesar); mientras, puedes cancelarlos o reintentarlos.
       </p>
 
@@ -70,12 +70,16 @@ export function QueuePage() {
             </option>
           ))}
         </select>
-        <select aria-label="Cuaderno" value={notebookId ?? ''} onChange={(e) => setFilter('curso', e.target.value)} className={`${inputClass} w-auto`}>
-          <option value="">Todos los cuadernos</option>
-          {courses.map((c) => (
-            <option key={c.notebookId} value={c.notebookId}>
-              {c.title}
-            </option>
+        <select aria-label="Material" value={materialId ?? ''} onChange={(e) => setFilter('material', e.target.value)} className={`${inputClass} w-auto`}>
+          <option value="">Todos los materiales</option>
+          {notebooks.map((n) => (
+            <optgroup key={n.id} label={n.title}>
+              {n.materials.map((c) => (
+                <option key={c.materialId} value={c.materialId}>
+                  {c.title}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </div>
@@ -95,7 +99,7 @@ export function QueuePage() {
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs text-slate-500 uppercase dark:bg-slate-800/50">
               <tr>
-                <th className="px-4 py-3 font-medium">Capítulo</th>
+                <th className="px-4 py-3 font-medium">Elemento</th>
                 <th className="px-4 py-3 font-medium">Tarea</th>
                 <th className="px-4 py-3 font-medium">Estado</th>
                 <th className="px-4 py-3 font-medium">Creado</th>
@@ -106,7 +110,7 @@ export function QueuePage() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {jobs.map((job) => {
-                const course = courseOf(job.notebook.id)
+                const course = courseOf(job.material.id)
                 return (
                   <tr key={job.id}>
                     <td className="px-4 py-3">
@@ -115,10 +119,10 @@ export function QueuePage() {
                       </span>
                       {course ? (
                         <Link to={`${coursePath(course)}/estructura`} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
-                          {job.notebook.title}
+                          {job.material.notebookTitle} › {job.material.title}
                         </Link>
                       ) : (
-                        <span className="text-xs text-slate-500">{job.notebook.title}</span>
+                        <span className="text-xs text-slate-500">{job.material.notebookTitle} › {job.material.title}</span>
                       )}
                       {job.error && <span className="mt-1 block text-xs text-slate-500">{job.error}</span>}
                     </td>

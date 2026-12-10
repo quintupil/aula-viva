@@ -1,28 +1,41 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, In } from 'typeorm';
-import type { IngestTranscriptDto, JobsQueryDto, JobView, SourceDetail } from '../../contracts/studio.contracts.js';
+import type { JobTask } from '../../contracts/content.contracts.js';
+import type {
+  IngestTranscriptDto,
+  JobsQueryDto,
+  JobView,
+  MaterialRef,
+  SourceDetail,
+} from '../../contracts/studio.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
-import { Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
-import { ownedJob, ownedNode, ownedSource } from './ownership.js';
+import { Material, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
+import { ownedJob, ownedNode, ownedSource, templateOf } from './ownership.js';
 import { assertJobMove, assertSourceMove } from './state-rules.js';
+import { levelIndex, textSourceKind } from './template-rules.js';
 import { cleanTranscript } from './text-rules.js';
 
 const ACTIVE_JOB = In(['queued', 'claimed'] as const);
 
 /**
- * Deja un trabajo `format_and_summarize` en cola para el recurso, salvo que ya tenga uno
- * activo (`queued` o `claimed`; el índice único parcial lo garantiza también en la base).
+ * Deja un trabajo en cola para el recurso, salvo que ya tenga uno activo (`queued` o
+ * `claimed`; el índice único parcial lo garantiza también en la base). La tarea sale del
+ * nivel de la plantilla; por omisión, `format_and_summarize`.
  */
-export async function enqueueSummary(m: EntityManager, source: Source): Promise<ProcessingJob> {
+export async function enqueueSummary(
+  m: EntityManager,
+  source: Source,
+  task: JobTask = 'format_and_summarize',
+): Promise<ProcessingJob> {
   const active = await m.findOne(ProcessingJob, { where: { sourceId: source.id, status: ACTIVE_JOB } });
   if (active) return active;
   return m.save(
     m.create(ProcessingJob, {
-      notebookId: source.notebookId,
+      materialId: source.materialId,
       sourceId: source.id,
       nodeId: source.nodeId,
-      task: 'format_and_summarize',
+      task,
       processor: 'claude_code',
       status: 'queued',
     }),
@@ -46,17 +59,32 @@ export async function cancelQueuedJob(m: EntityManager, sourceId: string, reason
 export class QueueService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  /** Carga o reemplaza la transcripción de un capítulo. Idempotente: el mismo texto no cambia nada. */
+  /**
+   * Carga o reemplaza el texto de un nodo (transcripción, Markdown o texto, según lo que acepte
+   * su nivel en la plantilla). Idempotente: el mismo texto no cambia nada.
+   */
   ingestTranscript(ownerId: string, nodeId: string, dto: IngestTranscriptDto) {
     return this.dataSource.transaction(async (m) => {
-      const { node } = await ownedNode(m, ownerId, nodeId);
-      if (node.kind !== 'chapter') throw rpcError(400, 'Las transcripciones se cargan en un capítulo, no en una sección.');
-      const text = cleanTranscript(dto.text, dto.filename);
-      if (!text) throw rpcError(400, 'La transcripción quedó vacía después de limpiarla.');
+      const { node, material } = await ownedNode(m, ownerId, nodeId);
+      const template = await templateOf(m, material);
+      const level = template.levels[levelIndex(template.levels, node.kind)];
+      const kind = textSourceKind(level);
+      if (!kind) {
+        const accepting = template.levels.filter((l) => textSourceKind(l)).map((l) => l.plural.toLowerCase());
+        throw rpcError(
+          400,
+          accepting.length
+            ? `Los textos se cargan en ${accepting.join(' o ')}, no en ${level?.plural.toLowerCase() ?? 'este nodo'}.`
+            : `La plantilla «${template.name}» no acepta textos en ningún nivel.`,
+        );
+      }
+      const task = level?.tasks?.[0] ?? null;
+      const text = kind === 'transcript' ? cleanTranscript(dto.text, dto.filename) : dto.text.trim();
+      if (!text) throw rpcError(400, 'El texto quedó vacío después de limpiarlo.');
       const checksum = sha256(text);
 
       const existing = await m.findOne(Source, {
-        where: { notebookId: node.notebookId, nodeId: node.id, kind: 'transcript' },
+        where: { materialId: node.materialId, nodeId: node.id, kind },
         order: { createdAt: 'ASC' },
       });
       if (existing && existing.checksum === checksum && existing.status !== 'discarded') {
@@ -69,7 +97,7 @@ export class QueueService {
 
       const source =
         existing ??
-        m.create(Source, { notebookId: node.notebookId, nodeId: node.id, kind: 'transcript', channel: 'web', status: 'pending' });
+        m.create(Source, { materialId: node.materialId, nodeId: node.id, kind, channel: 'web', status: 'pending' });
       if (existing) assertSourceMove(existing.status, 'pending');
       Object.assign(source, {
         title: node.title,
@@ -80,8 +108,9 @@ export class QueueService {
         fetchedAt: new Date(),
       });
       const saved = await m.save(source);
-      const job = await enqueueSummary(m, saved);
-      return { sourceId: saved.id, status: saved.status, jobId: job.id, changed: true };
+      // Sin tarea en el nivel, el recurso queda guardado y pendiente, sin trabajo en cola.
+      const job = task ? await enqueueSummary(m, saved, task) : null;
+      return { sourceId: saved.id, status: saved.status, jobId: job?.id ?? null, changed: true };
     });
   }
 
@@ -106,7 +135,7 @@ export class QueueService {
       source.status = 'pending';
       source.statusReason = null;
       await m.save(source);
-      const job = await enqueueSummary(m, source);
+      const job = await enqueueSummary(m, source, await this.taskOf(m, source));
       return { sourceId: source.id, status: source.status, jobId: job.id };
     });
   }
@@ -126,22 +155,17 @@ export class QueueService {
 
   async listJobs(ownerId: string, query: JobsQueryDto): Promise<JobView[]> {
     const m = this.dataSource.manager;
-    const notebooks = await m.find(Notebook, {
-      where: query.notebookId ? { ownerId, id: query.notebookId } : { ownerId },
-      select: { id: true, code: true, title: true },
-    });
-    if (notebooks.length === 0) return [];
+    const refs = await materialRefs(m, ownerId, query);
+    if (refs.size === 0) return [];
     const jobs = await m.find(ProcessingJob, {
-      where: { notebookId: In(notebooks.map((n) => n.id)), ...(query.status ? { status: query.status } : {}) },
+      where: { materialId: In([...refs.keys()]), ...(query.status ? { status: query.status } : {}) },
       order: { createdAt: 'DESC' },
       take: 500,
     });
     const nodeIds = [...new Set(jobs.map((j) => j.nodeId).filter((id): id is string => id !== null))];
     const nodes = nodeIds.length ? await m.find(OutlineNode, { where: { id: In(nodeIds) } }) : [];
-    const notebookById = new Map(notebooks.map((n) => [n.id, n]));
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
     return jobs.map((job) => {
-      const notebook = notebookById.get(job.notebookId)!;
       const node = job.nodeId ? nodeById.get(job.nodeId) : undefined;
       return {
         id: job.id,
@@ -154,7 +178,7 @@ export class QueueService {
         createdAt: job.createdAt.toISOString(),
         startedAt: job.startedAt?.toISOString() ?? null,
         finishedAt: job.finishedAt?.toISOString() ?? null,
-        notebook: { id: notebook.id, code: notebook.code, title: notebook.title },
+        material: refs.get(job.materialId)!,
         node: node ? { id: node.id, number: node.number, title: node.title } : null,
         sourceId: job.sourceId,
       };
@@ -183,6 +207,15 @@ export class QueueService {
     });
   }
 
+  /** Tarea del nivel del nodo del recurso (por omisión, formatear y sintetizar). */
+  private async taskOf(m: EntityManager, source: Source): Promise<JobTask> {
+    const node = source.nodeId ? await m.findOne(OutlineNode, { where: { id: source.nodeId } }) : null;
+    const material = await m.findOneByOrFail(Material, { id: source.materialId });
+    const template = await templateOf(m, material);
+    const level = node ? template.levels[levelIndex(template.levels, node.kind)] : undefined;
+    return level?.tasks?.[0] ?? 'format_and_summarize';
+  }
+
   /** Cancela un trabajo en cola. Su recurso queda descartado: ya no hay nada que lo procese. */
   cancelJob(ownerId: string, id: string) {
     return this.dataSource.transaction(async (m) => {
@@ -201,4 +234,30 @@ export class QueueService {
       return { id: job.id, status: job.status };
     });
   }
+}
+
+/** Materiales del dueño (filtrados por material o cuaderno) con el título de su cuaderno. */
+export async function materialRefs(
+  m: EntityManager,
+  ownerId: string,
+  filter: { materialId?: string; notebookId?: string },
+): Promise<Map<string, MaterialRef>> {
+  const materials = await m.find(Material, {
+    where: {
+      ownerId,
+      ...(filter.materialId ? { id: filter.materialId } : {}),
+      ...(filter.notebookId ? { notebookId: filter.notebookId } : {}),
+    },
+    select: { id: true, code: true, title: true, notebookId: true },
+  });
+  const notebooks = materials.length
+    ? await m.find(Notebook, { where: { id: In([...new Set(materials.map((x) => x.notebookId))]) }, select: { id: true, title: true } })
+    : [];
+  const titles = new Map(notebooks.map((n) => [n.id, n.title]));
+  return new Map(
+    materials.map((x) => [
+      x.id,
+      { id: x.id, code: x.code, title: x.title, notebookId: x.notebookId, notebookTitle: titles.get(x.notebookId) ?? '' },
+    ]),
+  );
 }

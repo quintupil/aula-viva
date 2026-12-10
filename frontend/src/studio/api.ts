@@ -1,4 +1,4 @@
-/** Llamadas de la fase 2 al api-gateway: cuadernos, estructura, transcripciones, cola y revisión. */
+/** Llamadas de edición al api-gateway: cuadernos, materiales, plantillas, estructura, cola y revisión. */
 import { request } from '../auth/api'
 
 export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Error inesperado')
@@ -29,39 +29,101 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   failed: 'Fallido',
   cancelled: 'Cancelado',
 }
-export const JOB_TASK_LABELS: Record<string, string> = { format_and_summarize: 'Formatear y sintetizar' }
+export const JOB_TASK_LABELS: Record<string, string> = {
+  format_and_summarize: 'Formatear y sintetizar',
+  summarize_book_chapter: 'Sintetizar capítulo de libro',
+  summarize_doc_page: 'Sintetizar página de documentación',
+}
 
-export interface ChapterRow {
+export type SourceKind = 'transcript' | 'markdown' | 'pdf' | 'url' | 'text'
+export type FieldType = 'text' | 'url' | 'number' | 'date'
+
+export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
+  transcript: 'Transcripción',
+  markdown: 'Markdown',
+  text: 'Texto',
+  pdf: 'PDF',
+  url: 'Página web',
+}
+export const FIELD_TYPE_LABELS: Record<FieldType, string> = { text: 'Texto', url: 'URL', number: 'Número', date: 'Fecha' }
+/** Tareas que una plantilla puede encolar (las demás llegan con sus fases). */
+export const TEMPLATE_TASKS = ['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page'] as const
+
+export interface TemplateLevel {
+  kind: string
+  label: string
+  plural: string
+  numbered: boolean
+  sources?: SourceKind[]
+  tasks?: string[]
+}
+export interface TemplateField {
+  key: string
+  label: string
+  type: FieldType
+  required?: boolean
+}
+export interface TemplateView {
   id: string
+  key: string
+  name: string
+  description: string | null
+  icon: string | null
+  codePrefix: string
+  outlineImport: 'udemy' | null
+  levels: TemplateLevel[]
+  fields: TemplateField[]
+  system: boolean
+  materials: number
+}
+export type TemplateForm = Omit<TemplateView, 'id' | 'system' | 'materials'>
+
+export interface NodeRow {
+  id: string
+  parentId: string | null
+  kind: string
+  level: number
   number: number | null
   title: string
   slug: string | null
   hasSummary: boolean
-  source: { id: string; status: SourceStatus; statusReason: string | null; chars: number; updatedAt: string } | null
+  source: {
+    id: string
+    kind: SourceKind
+    status: SourceStatus
+    statusReason: string | null
+    chars: number
+    updatedAt: string
+  } | null
   job: { id: string; status: JobStatus; error: string | null } | null
+  children: NodeRow[]
 }
-export interface SectionRow {
+export interface MaterialDetail {
   id: string
-  number: number | null
-  title: string
-  slug: string | null
-  chapters: ChapterRow[]
-}
-export interface NotebookDetail {
-  id: string
+  notebookId: string
+  notebookSlug: string
+  notebookTitle: string
+  categorySlug: string | null
+  templateKey: string
   code: string | null
   title: string
   shortTitle: string | null
   status: NotebookStatus
-  categorySlug: string | null
   startDate: string | null
   repoUrl: string | null
-  courseUrl: string | null
+  fields: Record<string, string | number>
 }
 export interface OutlineView {
-  notebook: NotebookDetail
-  sections: SectionRow[]
-  looseChapters: ChapterRow[]
+  material: MaterialDetail
+  template: TemplateView
+  nodes: NodeRow[]
+}
+export interface MaterialRef {
+  id: string
+  code: string | null
+  title: string
+  notebookId: string
+  notebookTitle: string
 }
 export interface OutlineImportResult {
   dryRun: boolean
@@ -81,7 +143,7 @@ export interface JobView {
   createdAt: string
   startedAt: string | null
   finishedAt: string | null
-  notebook: { id: string; code: string | null; title: string }
+  material: MaterialRef
   node: { id: string; number: number | null; title: string } | null
   sourceId: string | null
 }
@@ -93,7 +155,7 @@ export interface ReviewItem {
   generatedBy: string
   contentMd: string
   createdAt: string
-  notebook: { id: string; code: string | null; title: string }
+  material: MaterialRef | null
   node: { id: string; number: number | null; title: string } | null
 }
 export interface SourceDetail {
@@ -105,14 +167,18 @@ export interface SourceDetail {
   updatedAt: string
 }
 
-export interface NotebookForm {
-  title: string
-  shortName?: string
+export interface MaterialForm {
+  templateKey: string
+  /** Cuaderno existente; vacío: se crea uno con `notebookTitle` y `categorySlug`. */
+  notebookId: string
+  notebookTitle: string
   categorySlug: string
+  title: string
+  shortName: string
   status: NotebookStatus
   startDate: string
   repoUrl: string
-  courseUrl: string
+  fields: Record<string, string>
 }
 
 const json = (method: string, body?: unknown): RequestInit => ({
@@ -124,18 +190,43 @@ const query = (params: Record<string, string | undefined>) => {
   return q ? `?${q}` : ''
 }
 
+type Created = { id: string; code: string; notebookId: string; notebookSlug: string }
+
 export const studioApi = {
   createCategory: (name: string) => request<{ id: string; slug: string; name: string }>('/categories', json('POST', { name })),
-  createNotebook: (form: NotebookForm) => request<{ id: string; code: string }>('/notebooks', json('POST', form)),
-  updateNotebook: (id: string, form: Partial<NotebookForm> & { shortTitle?: string }) =>
-    request<{ id: string; code: string }>(`/notebooks/${id}`, json('PATCH', form)),
+
+  createNotebook: (body: { title: string; categorySlug?: string; description?: string }) =>
+    request<{ id: string; slug: string }>('/notebooks', json('POST', body)),
+  updateNotebook: (id: string, body: { title?: string; categorySlug?: string | null; description?: string }) =>
+    request<{ id: string; slug: string }>(`/notebooks/${id}`, json('PATCH', body)),
   deleteNotebook: (id: string) => request<void>(`/notebooks/${id}`, json('DELETE')),
 
-  outline: (id: string) => request<OutlineView>(`/notebooks/${id}/outline`),
-  importOutline: (id: string, text: string, dryRun: boolean) =>
-    request<OutlineImportResult>(`/notebooks/${id}/outline/import`, json('POST', { text, dryRun })),
-  createNode: (id: string, body: { kind: 'section' | 'chapter'; title: string; number?: number; parentId?: string }) =>
-    request<{ id: string }>(`/notebooks/${id}/nodes`, json('POST', body)),
+  createMaterial: (form: MaterialForm) => {
+    const { notebookId, notebookTitle, categorySlug, ...rest } = form
+    return request<Created>(
+      '/materials',
+      json('POST', notebookId ? { ...rest, notebookId } : { ...rest, notebookTitle: notebookTitle || undefined, categorySlug }),
+    )
+  },
+  updateMaterial: (
+    id: string,
+    body: Partial<Pick<MaterialForm, 'title' | 'status' | 'startDate' | 'repoUrl' | 'fields' | 'notebookId'>>,
+  ) => request<Created>(`/materials/${id}`, json('PATCH', body)),
+  deleteMaterial: (id: string) => request<void>(`/materials/${id}`, json('DELETE')),
+
+  templates: () => request<TemplateView[]>('/material-templates'),
+  createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),
+  updateTemplate: (id: string, form: Partial<TemplateForm>) => {
+    const { key: _key, ...changes } = form
+    return request<{ id: string; key: string }>(`/material-templates/${id}`, json('PATCH', changes))
+  },
+  deleteTemplate: (id: string) => request<void>(`/material-templates/${id}`, json('DELETE')),
+
+  outline: (materialId: string) => request<OutlineView>(`/materials/${materialId}/outline`),
+  importOutline: (materialId: string, text: string, dryRun: boolean) =>
+    request<OutlineImportResult>(`/materials/${materialId}/outline/import`, json('POST', { text, dryRun })),
+  createNode: (materialId: string, body: { kind: string; title: string; number?: number; parentId?: string }) =>
+    request<{ id: string }>(`/materials/${materialId}/nodes`, json('POST', body)),
   updateNode: (id: string, body: { title?: string; number?: number; parentId?: string | null }) =>
     request<{ id: string }>(`/nodes/${id}`, json('PATCH', body)),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, json('DELETE')),
@@ -149,11 +240,11 @@ export const studioApi = {
   reprocessSource: (id: string) => request<unknown>(`/sources/${id}/reprocess`, json('POST')),
   discardSource: (id: string) => request<unknown>(`/sources/${id}/discard`, json('POST')),
 
-  jobs: (params: { status?: JobStatus; notebookId?: string } = {}) => request<JobView[]>(`/jobs${query(params)}`),
+  jobs: (params: { status?: JobStatus; materialId?: string } = {}) => request<JobView[]>(`/jobs${query(params)}`),
   retryJob: (id: string) => request<unknown>(`/jobs/${id}/retry`, json('POST')),
   cancelJob: (id: string) => request<unknown>(`/jobs/${id}/cancel`, json('POST')),
 
-  review: (notebookId?: string) => request<ReviewItem[]>(`/review${query({ notebookId })}`),
+  review: (materialId?: string) => request<ReviewItem[]>(`/review${query({ materialId })}`),
   approveArtifact: (id: string, contentMd?: string) =>
     request<unknown>(`/artifacts/${id}/approve`, json('POST', contentMd === undefined ? {} : { contentMd })),
   discardArtifact: (id: string) => request<unknown>(`/artifacts/${id}/discard`, json('POST')),

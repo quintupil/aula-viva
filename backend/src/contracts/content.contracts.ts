@@ -25,6 +25,14 @@ export const ContentPatterns = {
   notebookCreate: 'content.notebook.create',
   notebookUpdate: 'content.notebook.update',
   notebookDelete: 'content.notebook.delete',
+  // Fase 2.5 (D8): materiales y plantillas de material.
+  materialCreate: 'content.material.create',
+  materialUpdate: 'content.material.update',
+  materialDelete: 'content.material.delete',
+  templatesList: 'content.templates.list',
+  templateCreate: 'content.template.create',
+  templateUpdate: 'content.template.update',
+  templateDelete: 'content.template.delete',
   outlineGet: 'content.outline.get',
   outlineImport: 'content.outline.import',
   nodeCreate: 'content.node.create',
@@ -49,7 +57,10 @@ export interface OwnedPayload {
 
 const labels = <const T extends string>(map: Record<T, string>) => map;
 
-/** Tipo de cuaderno: decide cómo se arma la estructura y qué plantillas usa el agente. */
+/**
+ * Claves de las plantillas del sistema. Hasta la fase 2 eran el tipo del cuaderno; desde la
+ * fase 2.5 (D8) cada tipo es una fila de `material_templates` y puede haber plantillas propias.
+ */
 export const NOTEBOOK_TYPES = ['udemy', 'book', 'docs', 'free'] as const;
 export type NotebookType = (typeof NOTEBOOK_TYPES)[number];
 export const NOTEBOOK_TYPE_LABELS = labels<NotebookType>({
@@ -59,10 +70,13 @@ export const NOTEBOOK_TYPE_LABELS = labels<NotebookType>({
   free: 'Cuaderno libre',
 });
 
-/** Ciclo de vida del cuaderno. `planned` reemplaza al roadmap. */
-export const NOTEBOOK_STATUSES = ['planned', 'in_progress', 'paused', 'completed', 'archived'] as const;
-export type NotebookStatus = (typeof NOTEBOOK_STATUSES)[number];
-export const NOTEBOOK_STATUS_LABELS = labels<NotebookStatus>({
+/** Ciclo de vida de un material (antes, del cuaderno). `planned` reemplaza al roadmap. */
+export const MATERIAL_STATUSES = ['planned', 'in_progress', 'paused', 'completed', 'archived'] as const;
+export type MaterialStatus = (typeof MATERIAL_STATUSES)[number];
+/** Nombres anteriores a la fase 2.5; las migraciones viejas los usan. */
+export const NOTEBOOK_STATUSES = MATERIAL_STATUSES;
+export type NotebookStatus = MaterialStatus;
+export const NOTEBOOK_STATUS_LABELS = labels<MaterialStatus>({
   planned: 'Planificado',
   in_progress: 'En curso',
   paused: 'Pausado',
@@ -111,9 +125,12 @@ export const PRIORITIES = ['high', 'medium', 'low'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_LABELS = labels<Priority>({ high: 'Alta', medium: 'Media', low: 'Baja' });
 
-/** Tipo de nodo de la estructura de un cuaderno. */
+/**
+ * Tipos de nodo de las plantillas del sistema. Desde la fase 2.5, el tipo de un nodo es el
+ * `kind` de un nivel de la plantilla de su material (cualquier `[a-z][a-z0-9_]*`).
+ */
 export const NODE_KINDS = ['section', 'chapter', 'part', 'topic', 'page'] as const;
-export type NodeKind = (typeof NODE_KINDS)[number];
+export type NodeKind = string;
 
 /** Tipo de recurso crudo. */
 export const SOURCE_KINDS = ['transcript', 'markdown', 'pdf', 'url', 'text'] as const;
