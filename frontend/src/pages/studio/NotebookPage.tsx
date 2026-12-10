@@ -9,6 +9,7 @@ import {
   type Notebook,
   notebookPath,
   reloadCatalog,
+  roadmap,
   ROADMAP_PATH,
   templates,
   useCatalogVersion,
@@ -16,7 +17,8 @@ import {
 import { errorMessage, studioApi } from '../../studio/api'
 import { dangerButton, Field, inputClass, Notice, primaryButton, secondaryButton } from '../../studio/ui'
 import { CategoryPicker } from './MaterialFormPage'
-import { StartMaterial } from './StartMaterial'
+import { ProgressRow, StageLegend } from '../ProgressBoard'
+import { useProgress } from '../../studio/useProgress'
 
 interface NotebookFields {
   title: string
@@ -241,42 +243,44 @@ export function NotebookPage() {
   )
 }
 
-/** Roadmap del cuaderno: sus materiales planificados (sin código todavía). */
+/**
+ * Roadmap del cuaderno (D11-c): los mismos renglones del visor, con el avance de lo empezado y
+ * «▶ Empezar» en lo planificado.
+ */
 function Planned({ notebook }: { notebook: Notebook }) {
+  useCatalogVersion()
+  const entries = roadmap.filter((e) => e.notebookId === notebook.id)
+  const { byCode } = useProgress(false)
   return (
     <section className="mt-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">🗺️ Roadmap</h2>
-        <Link to={`${ROADMAP_PATH}?cuaderno=${notebook.id}`} className={secondaryButton}>
-          + Agregar al roadmap
-        </Link>
+        <span className="flex flex-wrap gap-2">
+          {entries.length > 0 && (
+            <Link to={ROADMAP_PATH} className={secondaryButton}>
+              Ver todo el avance
+            </Link>
+          )}
+          <Link to={`${ROADMAP_PATH}?cuaderno=${notebook.id}`} className={secondaryButton}>
+            + Agregar al roadmap
+          </Link>
+        </span>
       </div>
-      {notebook.planned.length === 0 ? (
+      {entries.length === 0 ? (
         <p className="text-sm text-slate-500">Este cuaderno no tiene nada en el roadmap. Lo que agregues aquí se empieza con «▶ Empezar».</p>
       ) : (
-        <Card>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {notebook.planned.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                <span className="min-w-0">
-                  <span className="font-medium">
-                    {findTemplate(p.templateKey)?.icon} {p.title}
-                  </span>
-                  <span className="ml-2 text-xs text-slate-500">
-                    {findTemplate(p.templateKey)?.name}
-                    {p.priority && ` · prioridad ${p.priority}`}
-                  </span>
-                  {p.url && (
-                    <a href={p.url} target="_blank" rel="noreferrer" className="ml-2 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
-                      Abrir ↗
-                    </a>
-                  )}
-                </span>
-                <StartMaterial materialId={p.id} templateKey={p.templateKey} defaultShortName={p.shortTitle || p.title} />
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <>
+          <div className="mb-2">
+            <StageLegend />
+          </div>
+          <Card>
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {entries.map((e) => (
+                <ProgressRow key={e.id} entry={e} progress={byCode?.get(e.courseId)} showNotebook={false} />
+              ))}
+            </ul>
+          </Card>
+        </>
       )}
     </section>
   )

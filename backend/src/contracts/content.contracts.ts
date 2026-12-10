@@ -47,6 +47,8 @@ export const ContentPatterns = {
   chapterMarkRead: 'content.chapter.markRead',
   chapterUnmarkRead: 'content.chapter.unmarkRead',
   materialReading: 'content.material.reading',
+  // D11: visor de avance del roadmap.
+  progressGet: 'content.progress.get',
   chapterArtifactRestore: 'content.chapter.artifactRestore',
   // D10, iteración 2: archivos y enlaces. Los bytes los guarda el gateway; aquí van los metadatos.
   attachmentFileCreate: 'content.attachment.fileCreate',

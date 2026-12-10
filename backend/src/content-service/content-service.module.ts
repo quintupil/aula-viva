@@ -14,6 +14,7 @@ import { ProcessingService } from './processing/processing.service.js';
 import { AttachmentService } from './studio/attachment.service.js';
 import { ChapterService } from './studio/chapter.service.js';
 import { ReadingService } from './studio/reading.service.js';
+import { ProgressService } from './progress/progress.service.js';
 import { NoteService } from './studio/note.service.js';
 import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
@@ -80,6 +81,7 @@ import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading
     ChapterService,
     AttachmentService,
     ReadingService,
+    ProgressService,
     ProcessingService,
   ],
 })

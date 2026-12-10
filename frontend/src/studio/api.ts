@@ -470,3 +470,55 @@ export interface ApiToken {
   lastUsedAt: string | null
   expiresAt: string | null
 }
+
+// ---------- Visor de avance del roadmap (D11) ----------
+
+export type ChapterStage = 'none' | 'queued' | 'review' | 'summarized' | 'read' | 'failed'
+export interface ProgressChapter {
+  nodeId: string
+  number: number | null
+  title: string
+  slug: string | null
+  /** Tiene síntesis y por eso página propia (`/modulos/:slug`). */
+  hasPage: boolean
+  stage: ChapterStage
+}
+export interface ProgressSection {
+  nodeId: string | null
+  number: number | null
+  title: string
+  chapters: ProgressChapter[]
+}
+export interface MaterialProgress {
+  materialId: string
+  code: string
+  chapters: number
+  stages: Record<ChapterStage, number>
+  readingSeconds: number
+  next: ProgressChapter | null
+  lastActivityAt: string | null
+  pacePerWeek: number | null
+  weeksLeft: number | null
+  /** Días con actividad de las últimas 12 semanas (`AAAA-MM-DD`, en la zona del navegador). */
+  days: { day: string; seconds: number; read: number }[]
+  sections: ProgressSection[]
+}
+
+let progressRequest: Promise<MaterialProgress[]> | null = null
+
+/**
+ * Avance de cada material empezado. Se pide una vez y se comparte (Roadmap y cuadernos);
+ * `fresh` lo vuelve a pedir, por ejemplo al entrar al Roadmap.
+ */
+export function loadProgress(fresh = false): Promise<MaterialProgress[]> {
+  if (fresh || !progressRequest) {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    progressRequest = request<{ materials: MaterialProgress[] }>(`/progress?tz=${encodeURIComponent(tz)}`)
+      .then((r) => r.materials)
+      .catch((error: unknown) => {
+        progressRequest = null
+        throw error
+      })
+  }
+  return progressRequest
+}

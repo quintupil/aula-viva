@@ -49,6 +49,7 @@ import {
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
 import { CreateTemplateDto, type TemplateView, UpdateTemplateDto } from '../../contracts/template.contracts.js';
+import { ProgressQueryDto, type ProgressView } from '../../contracts/progress.contracts.js';
 import { ContentClient } from './content-client.service.js';
 import { FileJanitor } from './file-janitor.service.js';
 
@@ -239,6 +240,12 @@ export class StudioController {
   @Delete('nodes/:id/read')
   unmarkRead(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.content.call<ChapterReadingView>(P.chapterUnmarkRead, user.id, { id });
+  }
+
+  /** Visor de avance del roadmap (D11): el avance de cada material empezado. `tz`: zona del navegador. */
+  @Get('progress')
+  progress(@CurrentUser() user: PublicUser, @Query() query: ProgressQueryDto) {
+    return this.content.call<ProgressView>(P.progressGet, user.id, { tz: query.tz });
   }
 
   /** Capítulos leídos y horas de lectura del material. */

@@ -29,6 +29,7 @@ import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/templ
 import { type AttachmentScope, AttachmentService } from './attachment.service.js';
 import { ChapterService } from './chapter.service.js';
 import { ReadingService } from './reading.service.js';
+import { ProgressService } from '../progress/progress.service.js';
 import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
 import { OutlineService } from './outline.service.js';
@@ -51,6 +52,7 @@ export class StudioController {
     private readonly chapters: ChapterService,
     private readonly attachments: AttachmentService,
     private readonly reading: ReadingService,
+    private readonly progress: ProgressService,
   ) {}
 
   @MessagePattern(ContentPatterns.categoryCreate)
@@ -128,6 +130,11 @@ export class StudioController {
   @MessagePattern(ContentPatterns.chapterUnmarkRead)
   unmarkChapterRead(@Payload() { ownerId, id }: WithId) {
     return this.reading.unmarkRead(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.progressGet)
+  progressGet(@Payload() { ownerId, tz }: OwnedPayload & { tz?: string }) {
+    return this.progress.list(ownerId, tz);
   }
 
   @MessagePattern(ContentPatterns.materialReading)

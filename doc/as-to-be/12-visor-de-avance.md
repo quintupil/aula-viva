@@ -1,6 +1,6 @@
 # Visor de avance del roadmap (D11)
 
-Propuesta del 2026-12-10. **Estado: D11-a decidida e implementada (leído y tiempo de lectura); el visor, en diseño.** Las decisiones marcadas con ❓ están abiertas; cada una trae una recomendación.
+Propuesta del 2026-12-10. **Estado: implementado (D11-a, D11-b y D11-c decididas el 2026-12-10).**
 
 ## Qué se pide
 
@@ -69,7 +69,9 @@ Accesibilidad: cada barra tiene su texto al lado, y la cuadrícula tiene `aria-l
 - **Etapa de cada capítulo** (la más avanzada): sintetizado (síntesis vigente no descartada) › por revisar (borrador o recurso `processed`) › en cola (`pending` / `processing`) › con error (`failed`) › sin procesar.
 - **Avance %:** leídos / capítulos (D11-a). Lo sintetizado se ve como una segunda capa en la barra.
 - **Siguiente:** el primer capítulo, en el orden del temario, que no está sintetizado.
-- **Ritmo:** capítulos sintetizados por semana en las últimas 4 semanas, sin las síntesis importadas. Sin actividad en ese período: no se estima.
+- **Ritmo:** capítulos marcados como leídos por semana en las últimas 4 semanas (D11-a). Sin lecturas en ese período: no se estima.
+- **Lectura:** horas de las últimas 4 semanas, con barritas por semana de las últimas 12 (el indicador que reemplazó a «Capítulos sintetizados»).
+- **Días:** se agrupan en la zona horaria del navegador (`?tz=`), para que una lectura de noche no caiga en el día siguiente.
 - **Última actividad:** la fecha más reciente entre síntesis, notas, adjuntos y textos cargados del material.
 
 ### API
@@ -104,14 +106,14 @@ Las opciones que se evaluaron:
 
 **Recomendación: 3.** Mide lo que importa (tu estudio), no te obliga a marcar a mano lo que ya procesaste y sigue sirviendo para capítulos que estudias sin procesar.
 
-❓ **D11-b. ¿La tabla actual se mantiene?** Recomendación: **sí, como vista «Lista»**. Es donde se editan prioridad, estado y nota; el visor es para mirar.
+✅ **D11-b. ¿La tabla actual se mantiene?** **Sí, como vista «Lista»** (`/roadmap?vista=lista`). Es donde se editan prioridad, estado y nota; el visor es para mirar. La búsqueda y los filtros valen para las dos vistas.
 
-❓ **D11-c. ¿Qué se muestra en la ficha del cuaderno?** Hoy su sección «Roadmap» solo lista los planificados. Recomendación: **los mismos renglones del visor**, filtrados por ese cuaderno (en curso con su barra; planificados con «▶ Empezar»), para que el cuaderno muestre su propio avance.
+✅ **D11-c. ¿Qué se muestra en la ficha del cuaderno?** Antes, su sección «Roadmap» solo listaba los planificados. Decisión: **los mismos renglones del visor**, filtrados por ese cuaderno (en curso con su barra; planificados con «▶ Empezar»), para que el cuaderno muestre su propio avance.
 
 ## Iteraciones
 
 | Iteración | Alcance | Migración |
 |---|---|---|
-| 1. Visor con lo que existe | `GET /api/progress`, vista «Avance» con indicadores, renglones por curso, mapa de capítulos y estimación; la tabla pasa a «Lista». | No. |
+| 1. Visor ✅ | `GET /api/progress?tz=` (`ProgressService`, reglas en `progress/progress-rules.ts`), vista «Avance» (`ProgressBoard.tsx`) con indicadores, renglones por estado, barra por etapas, mapa de capítulos y estimación; la tabla pasa a «Lista». | No. |
 | 2. Leído y tiempo de lectura ✅ (D11-a) | `read_at`, `reading_sessions`, cronómetro y botón en el capítulo, resumen en la ficha del curso y en Estructura. En el visor, el avance pasa a ser lo leído y el ritmo, horas por semana. | Sí: `ReadingProgress1797300000000`. |
-| 3. Cuaderno (D11-c) | Los renglones del visor en la sección «Roadmap» del cuaderno. | No. |
+| 3. Cuaderno (D11-c) ✅ | Los renglones del visor en la sección «Roadmap» del cuaderno. | No. |

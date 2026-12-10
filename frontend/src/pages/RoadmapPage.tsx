@@ -20,6 +20,7 @@ import {
   useCatalogVersion,
 } from '../content'
 import { StartMaterial } from './studio/StartMaterial'
+import { ProgressBoard } from './ProgressBoard'
 import { categoryName, ROADMAP_PRIORITIES, ROADMAP_STATUSES } from '../content/parse'
 
 // ---------- Presentación ----------
@@ -609,6 +610,18 @@ export function RoadmapPage() {
   const [params, setParams] = useSearchParams()
   // `?cuaderno=<id>` (desde la ficha del cuaderno): abre el formulario con ese cuaderno elegido.
   const initialNotebook = params.get('cuaderno') ?? ''
+  // D11-b: «Avance» (por omisión) o «Lista» (la tabla de siempre), en la URL.
+  const view = params.get('vista') === 'lista' ? 'lista' : 'avance'
+  const setView = (v: 'avance' | 'lista') =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (v === 'lista') next.set('vista', 'lista')
+        else next.delete('vista')
+        return next
+      },
+      { replace: true },
+    )
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   // null: orden por defecto (estado y luego prioridad).
@@ -679,7 +692,15 @@ export function RoadmapPage() {
           initialNotebook={editing === 'new' ? initialNotebook : ''}
           onClose={() => {
             setEditing(null)
-            if (initialNotebook) setParams({}, { replace: true })
+            if (initialNotebook)
+              setParams(
+                (prev) => {
+                  const next = new URLSearchParams(prev)
+                  next.delete('cuaderno')
+                  return next
+                },
+                { replace: true },
+              )
           }}
         />
       )}
@@ -689,6 +710,21 @@ export function RoadmapPage() {
       ) : (
         <>
           <div className="mb-4 flex flex-wrap gap-3">
+            <div className="flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="Vista">
+              {(['avance', 'lista'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                  className={`rounded-md px-3 py-1.5 ${
+                    view === v ? 'bg-indigo-600 font-medium text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {v === 'avance' ? '📈 Avance' : '☰ Lista'}
+                </button>
+              ))}
+            </div>
             <input
               type="search"
               value={query}
@@ -729,6 +765,10 @@ export function RoadmapPage() {
             )}
           </div>
 
+          {view === 'avance' ? (
+            <ProgressBoard entries={items} />
+          ) : (
+          <>
           <Card className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500 uppercase dark:bg-slate-800/50">
@@ -828,6 +868,8 @@ export function RoadmapPage() {
             </table>
           </Card>
           <Pagination page={currentPage} pageCount={pageCount} total={items.length} onPage={setPage} />
+          </>
+          )}
         </>
       )}
     </div>
