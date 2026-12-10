@@ -15,10 +15,11 @@ Decisiones que dan forma al modelo:
 - **D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. Los enums están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
 - **D8 (fase 2.5):** el cuaderno es el **tema** y el **material** (curso, libro, documentación) es dueño de la estructura, los recursos, los trabajos y los artefactos. Las plantillas de material son datos. Detalle en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
 - **D9 (fase 2.6):** el roadmap son materiales de cualquier plantilla con `roadmap_position`, cada uno en un cuaderno real. Un material planificado no tiene código hasta que se empieza (`POST /api/materials/:id/start`). Ver [10-roadmap.md](10-roadmap.md).
+- **D10:** el capítulo es un espacio de trabajo: varias notas por capítulo (D10-a), síntesis y transcripción editables con historial, y archivos y enlaces adjuntos al capítulo o al material, guardados con `@nestjs/storage` (D10-c, D10-d). Ver [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md).
 
 ## Diagrama entidad-relación
 
-### Vigente (fases 1 a 3)
+### Vigente (fases 1 a 3 y D10)
 
 ```mermaid
 erDiagram
@@ -317,6 +318,32 @@ Cada nivel tiene `kind` (`[a-z][a-z0-9_]*`, único en la plantilla), `label`, `p
 
 Las plantillas del sistema (`owner_id` nulo, de solo lectura) son `udemy`, `book`, `docs` y `free`; las inserta la migración de la fase 2.5.
 
+### Versiones de un artefacto (`artifacts`)
+
+Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` e `is_current = true`, y la anterior pasa a `is_current = false`. Las filas con la misma clave forman su **historial**:
+
+- del capítulo: `(node_id, kind)`; para las notas, `(node_id, slug)` (D10-a);
+- del material o del cuaderno: `(material_id | notebook_id, kind, slug)`.
+
+`generated_by` dice quién escribió cada versión, y de eso dependen dos reglas:
+
+| `generated_by` | Quién | Cuándo |
+|---|---|---|
+| `migration` | `aula migrar`, desde los `.md` | Se importa aprobada. |
+| `claude_code` | La cola (fase 3) | Queda en borrador hasta que se revisa. |
+| `user` | La persona, en la web | Al editar, al aprobar con edición o al **restaurar** una versión del historial (D10, iteración 3: el contenido de la versión elegida se copia a una versión nueva). |
+
+- **Revisión (D10-b):** un borrador informa la versión que va a reemplazar; si es de `user`, la interfaz lo advierte. Descartar el borrador vuelve vigente la versión anterior no descartada.
+- **Importación (D10-b):** si el `.md` cambió pero la versión vigente no es de `migration`, `aula migrar` la conserva y lo avisa, en vez de crear una versión nueva.
+- La cola nunca genera `note` (`assertOutputKind`): las notas solo las escribe la persona.
+
+### `files` y `attachments` (D10)
+
+- **`files`** es la referencia a un archivo guardado por el api-gateway en el volumen `files` (`@nestjs/storage`, D10-c). Su `id` es también el nombre en el disco (`storage_key = {2 primeros caracteres}/{id}`), y el nombre original (`filename`) es solo un dato saneado. `content_type` es el detectado por los primeros bytes, o `application/octet-stream`. `pg_dump` no incluye los bytes: `scripts/respaldar.sh` respalda la base y el volumen juntos.
+- **`attachments`** es el uso de un archivo o de un enlace en un lugar. Con `node_id`, es del capítulo; con `node_id` nulo, del material entero (iteración 3). `position` da el orden dentro de ese lugar (se cambia con `PUT …/attachments/order`).
+- Borrar un capítulo o un material borra sus adjuntos en cascada; `files` queda huérfano y el gateway lo limpia (`content.files.purgeOrphans`) y borra el archivo del disco.
+- Un archivo podría usarse en varios lugares (`file_id` no es único en `attachments`), aunque hoy cada subida crea uno nuevo.
+
 ### `api_tokens`
 
 El token completo es `aula_<key_id>_<secreto>` y se muestra una sola vez al crearlo. auth-service busca por `key_id` y compara el hash del secreto (`token_hash`). Los scopes se comprueban por ruta en el gateway (`api-token-scopes.ts`): `jobs:process` para `/mcp`, `content:read` para GET y `content:write` para el resto.
@@ -336,7 +363,8 @@ Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Post
 | `job_processor` | `processing_jobs.processor` | `claude_code` · `worker_local` · `worker_api` | `JOB_PROCESSORS` |
 | `job_task` | `processing_jobs.task` | `format_and_summarize` (la única con catálogo hoy, en `task-catalog.ts`), `extract_pdf_outline`, `extract_pdf_text`, `summarize_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes` | `JOB_TASKS` |
 | `review_status` | `artifacts.review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | `REVIEW_STATUSES` |
-| `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota (en la interfaz, «Recurso») · `overview` Ficha · `notebook_summary` Resumen del cuaderno | `ARTIFACT_KINDS` |
+| `attachment_kind` | `attachments.kind` | `file` Archivo · `link` Enlace | `ATTACHMENT_KINDS` |
+| `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha · `notebook_summary` Resumen del cuaderno | `ARTIFACT_KINDS` |
 
 Ya no son enums:
 
@@ -447,10 +475,10 @@ stateDiagram-v2
     [*] --> approved : lo escribes tú o viene de la migración
     draft --> approved : apruebas, con o sin edición
     draft --> discarded
-    approved --> approved : editas (nueva versión)
+    approved --> approved : editas o restauras (nueva versión)
 ```
 
-Cada edición crea una **nueva versión** (`version + 1`, `is_current = true`); la anterior queda como historial.
+Cada edición crea una **nueva versión** (`version + 1`, `is_current = true`); la anterior queda como historial (ver «Versiones de un artefacto»).
 
 ### Material (`materials.status`; antes `notebooks.status`)
 
