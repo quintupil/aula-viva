@@ -1,6 +1,6 @@
 # app-doc-curso
 
-Aplicación web para navegar por mis cursos de Udemy. Tiene login, un menú por categoría y la lectura de secciones y capítulos. El contenido se lee **directamente** de los `.md` de las carpetas de categoría (`01-frontend/`, `02-backend/`, `03-IA/`, ...), sin duplicarlo.
+Aplicación web para navegar por mis cursos de Udemy. Tiene login, un menú por categoría y la lectura de secciones y capítulos. Desde la fase 1, el contenido vive en PostgreSQL (esquema `content`). Los `.md` de las carpetas de categoría (`01-frontend/`, `02-backend/`, `03-IA/`, ...) y `_roadmap.md` se cargan con `scripts/migrar-contenido.ts`, que es idempotente.
 
 ## Arquitectura
 
@@ -12,21 +12,21 @@ Navegador ── React + Vite (:5173) ──/api (proxy)──▶ api-gateway (N
                           auth-service (Nest TCP, :3001)   content-service (Nest TCP, :3002)
                                          └──────────────┬──────────────┘
                                                         ▼
-                                     PostgreSQL + pgvector (:5432), esquemas public y content
-.md de los cursos ──(import.meta.glob al compilar)──▶ bundle del frontend
+                                     PostgreSQL + pgvector (:5432), esquemas auth y content
+.md de los cursos ──(scripts/migrar-contenido.ts, POST /api/import/catalog)──▶ api-gateway
 ```
 
 | Pieza | Qué hace |
 |---|---|
-| `frontend/` | React 19, Tailwind 4, react-router 8 y react-markdown. Lee los `.md` con `import.meta.glob` (`src/content/`). |
-| `backend/src/api-gateway` | Única entrada HTTP: `/api/auth/register`, `/login`, `/logout` y `/me`. Guarda el JWT en una cookie httpOnly y valida cada petición enviándole `auth.verify` al auth-service. |
-| `backend/src/auth-service` | Microservicio TCP con usuarios (TypeORM + Postgres), hash scrypt (`PasswordHasher`) y firma de JWT. Las migraciones se aplican al arrancar. |
-| `backend/src/content-service` | Microservicio TCP de contenido, dueño del esquema `content`. En la fase 0 solo existe su esqueleto: conexión, migraciones y `content.health`. Ver `doc/as-to-be/`. |
+| `frontend/` | React 19, Tailwind 4, react-router 8 y react-markdown. Pide el catálogo a `GET /api/catalog` al iniciar sesión (`src/content/`). |
+| `backend/src/api-gateway` | Única entrada HTTP: `/api/auth/*`, `/api/catalog`, `/api/roadmap` y `/api/import/catalog`. Guarda el JWT en una cookie httpOnly y valida cada petición enviándole `auth.verify` al auth-service. |
+| `backend/src/auth-service` | Microservicio TCP con usuarios (TypeORM + Postgres, esquema `auth`), hash scrypt (`PasswordHasher`) y firma de JWT. Las migraciones se aplican al arrancar. |
+| `backend/src/content-service` | Microservicio TCP de contenido, dueño del esquema `content`. Guarda cuadernos, estructura (secciones y capítulos), recursos (transcripciones), artefactos (síntesis y notas, versionados) y el roadmap. Ver `doc/as-to-be/`. |
 | `backend/src/contracts` | Patrones de mensaje, tipos y DTOs compartidos por los servicios. |
 
 El backend es un solo proyecto Nest con varios puntos de entrada, uno por servicio. Docker construye una imagen por servicio a partir del mismo `Dockerfile`, eligiendo el servicio con `ARG APP`.
 
-> El contenido de los cursos va dentro del bundle estático. El login protege la interfaz, pero no oculta los `.md` a quien inspeccione el JS. Es suficiente para uso personal.
+> El contenido ya no va dentro del bundle: la API lo entrega solo con sesión, y cada usuario ve únicamente lo que importó (`owner_id`).
 
 ## Puesta en marcha
 
@@ -38,7 +38,16 @@ docker compose up -d --build    # postgres + auth-service + content-service + ap
 cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
-La primera vez, crea una cuenta en `/register`.
+La primera vez, crea una cuenta en `/register` y carga tus notas (desde la raíz `01-udemy-v1`):
+
+```bash
+node app-doc-curso/frontend/scripts/migrar-contenido.ts --dry-run   # muestra qué importaría
+AULA_EMAIL=tu@correo AULA_PASSWORD='...' node app-doc-curso/frontend/scripts/migrar-contenido.ts
+```
+
+El contenido queda a nombre de esa cuenta. Puedes repetir el comando cuando cambien los `.md`: solo escribe lo que cambió, y una síntesis modificada se guarda como versión nueva sin borrar la anterior.
+
+> **Al actualizar desde la fase 0:** auth-service traslada `users` y su historial de migraciones de `public` al esquema `auth` al arrancar (`auth-service/database/auth-data-source.ts`). Haz antes un respaldo con `pg_dump`.
 
 > **Si vienes de la imagen `postgres:17-alpine`:** desde la fase 0 se usa `pgvector/pgvector:pg17` (Debian). Tus datos se conservan, pero los índices de texto creados con Alpine quedan desordenados, porque las dos imágenes ordenan el texto distinto. La migración `ReindexUsersAfterPgvectorImage` de auth-service los reconstruye sola al arrancar. Antes de actualizar, haz un respaldo: `docker compose exec postgres pg_dump -U <usuario> <base> > respaldo.sql`.
 
@@ -62,17 +71,21 @@ Los servicios leen `../.env`. Ojo: si los contenedores también están corriendo
 | `backend/` | `npm run build` / `npm test` / `npm run lint` | Compilar, ejecutar las pruebas (Vitest) y el lint (oxlint) |
 | `backend/` | `npx vitest run src/auth-service/auth.service.spec.ts` | Una sola prueba |
 | `frontend/` | `npm run dev` / `npm run build` / `npm run lint` | Servidor de desarrollo, build de producción y lint |
+| raíz de las notas | `node app-doc-curso/frontend/scripts/migrar-contenido.ts [--dry-run]` | Cargar o actualizar los `.md` en la base (variables `AULA_EMAIL`, `AULA_PASSWORD`, `AULA_API_URL`) |
 | raíz | `docker compose logs -f api-gateway auth-service content-service` | Ver los logs de los servicios |
 | raíz | `curl localhost:3000/api/ready` | Comprobar que cada microservicio y su base de datos responden (503 si alguno falla). `/api/health` solo indica que el gateway está vivo. |
 | raíz | `docker compose down` (`-v` borra también la base de datos) | Detener todo |
 
 ## Cómo se lee el contenido
 
-`frontend/src/content/index.ts` construye el catálogo con estas fuentes:
+`frontend/scripts/migrar-contenido.ts` recorre la raíz de las notas con los parsers de `frontend/src/content/parse.ts` y aplica las mismas reglas con que antes el frontend armaba el catálogo:
 
-- **Categorías**: cada carpeta `NN-nombre/` que tiene un `_index.md`. El nombre visible sale de la carpeta (`03-IA` → "IA").
-- **Ficha del curso**: la fila del `_index.md` de la categoría (título, estado, inicio y enlace al repo).
-- **Secciones**: `UD-*/secciones/*.md`. El título sale de `# Sección N: ...` y los capítulos de los enlaces `- [N. Título](../modulos/x.md)`.
-- **Capítulos**: `UD-*/modulos/*.md`, renderizados como Markdown. Los enlaces relativos (`../secciones/...`, `../README.md`) se convierten en rutas de la app.
+- **Categorías**: cada carpeta `NN-nombre/` con `_index.md` o con algún curso con contenido. El nombre visible sale de la carpeta (`03-IA` → "IA").
+- **Cuaderno (curso)**: la fila del `_index.md` de la categoría (título, estado, inicio y repo). Un curso con contenido pero sin fila también entra, con su ID como título.
+- **Secciones y capítulos**: `UD-*/secciones/*.md` → nodos `section`; sus enlaces `- [N. Título](../modulos/x.md)` → nodos `chapter`.
+- **Síntesis**: `UD-*/modulos/*.md` → artefacto `summary` aprobado del capítulo.
+- **Transcripciones**: `UD-*/transcripciones/*.md` → recurso `transcript`, `processed` si el capítulo ya tiene síntesis y `pending` si no.
+- **Notas y ficha**: `notas/*.md` → artefactos `note`; `README.md` → artefacto `overview`.
+- **Roadmap**: cada fila de `_roadmap.md` → cuaderno en el roadmap. Si tiene Avance, se enlaza al cuaderno de ese curso; si no, es un cuaderno `planned`.
 
-En desarrollo, Vite recarga la página al crear o editar un `.md`. Para producción, recompila el frontend (`npm run build`).
+`GET /api/catalog` (content-service, `catalog/catalog.service.ts`) devuelve todo eso con la misma forma que usaba el frontend, así que las páginas no cambiaron. El roadmap se edita desde la app (`/api/roadmap`), con las reglas que antes tenía el plugin de Vite.

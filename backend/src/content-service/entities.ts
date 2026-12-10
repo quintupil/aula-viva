@@ -1,0 +1,137 @@
+/**
+ * Entidades del esquema `content` (el esquema lo pone la conexión: `schema: 'content'`).
+ * Las tablas y restricciones las crea la migración CreateContentTables; aquí solo
+ * se describen las columnas para TypeORM (`synchronize: false`).
+ */
+import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import type {
+  ArtifactKind,
+  NodeKind,
+  NotebookStatus,
+  NotebookType,
+  Priority,
+  ReviewStatus,
+  SourceChannel,
+  SourceKind,
+  SourceStatus,
+} from '../contracts/content.contracts.js';
+
+@Entity('categories')
+export class Category {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ type: 'varchar', length: 120 }) slug: string;
+  @Column({ type: 'varchar', length: 120 }) name: string;
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** Fila del roadmap tal como se escribió (textos de la tabla, sin el enlace al curso). */
+export interface RoadmapMetadata {
+  title: string;
+  shortTitle: string;
+  author: string;
+  url: string;
+  category: string;
+  priority: string;
+  status: string;
+  note: string;
+}
+
+/**
+ * Campos libres de `notebooks.metadata`. En la fase 1 guardan los textos
+ * originales de los .md, para que la app muestre exactamente lo mismo que antes
+ * aunque un texto no tenga equivalente en los enums (`status`, `started_at`).
+ */
+export interface NotebookMetadata {
+  /** Texto de la columna Estado de `_index.md` (`en curso`, `terminado`...). */
+  statusText?: string;
+  /** Texto de la columna Inicio cuando no es una fecha `YYYY-MM-DD`. */
+  startDateText?: string;
+  /** Fila del roadmap, si el cuaderno está en el roadmap (`roadmap_position` no es null). */
+  roadmap?: RoadmapMetadata;
+  [key: string]: unknown;
+}
+
+@Entity('notebooks')
+export class Notebook {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'category_id', type: 'uuid', nullable: true }) categoryId: string | null;
+  @Column({ type: 'varchar', length: 120, nullable: true }) code: string | null;
+  @Column({ type: 'varchar', length: 20 }) type: NotebookType;
+  @Column({ type: 'varchar', length: 200 }) title: string;
+  @Column({ name: 'short_title', type: 'varchar', length: 120, nullable: true }) shortTitle: string | null;
+  @Column({ type: 'text', nullable: true }) description: string | null;
+  @Column({ type: 'varchar', length: 20 }) status: NotebookStatus;
+  @Column({ type: 'varchar', length: 10, nullable: true }) priority: Priority | null;
+  /** `date` llega como texto `YYYY-MM-DD` desde pg. */
+  @Column({ name: 'started_at', type: 'date', nullable: true }) startedAt: string | null;
+  @Column({ name: 'repo_url', type: 'varchar', length: 500, nullable: true }) repoUrl: string | null;
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) metadata: NotebookMetadata;
+  /** Posición en el roadmap; null si el cuaderno no está en el roadmap. */
+  @Column({ name: 'roadmap_position', type: 'integer', nullable: true }) roadmapPosition: number | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('outline_nodes')
+export class OutlineNode {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'parent_id', type: 'uuid', nullable: true }) parentId: string | null;
+  @Column({ type: 'varchar', length: 20 }) kind: NodeKind;
+  @Column({ type: 'varchar', length: 200, nullable: true }) slug: string | null;
+  @Column({ type: 'integer', nullable: true }) number: number | null;
+  @Column({ type: 'varchar', length: 300 }) title: string;
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @Column({ name: 'page_start', type: 'integer', nullable: true }) pageStart: number | null;
+  @Column({ name: 'page_end', type: 'integer', nullable: true }) pageEnd: number | null;
+  @Column({ type: 'varchar', length: 1000, nullable: true }) url: string | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('sources')
+export class Source {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ name: 'parent_source_id', type: 'uuid', nullable: true }) parentSourceId: string | null;
+  @Column({ type: 'varchar', length: 20 }) kind: SourceKind;
+  @Column({ type: 'varchar', length: 20 }) channel: SourceChannel;
+  @Column({ type: 'varchar', length: 300 }) title: string;
+  @Column({ name: 'raw_text', type: 'text', nullable: true }) rawText: string | null;
+  @Column({ type: 'varchar', length: 1000, nullable: true }) url: string | null;
+  @Column({ name: 'origin_path', type: 'varchar', length: 500, nullable: true }) originPath: string | null;
+  @Column({ type: 'char', length: 64, nullable: true }) checksum: string | null;
+  @Column({ type: 'varchar', length: 20 }) status: SourceStatus;
+  @Column({ name: 'status_reason', type: 'text', nullable: true }) statusReason: string | null;
+  @Column({ name: 'fetched_at', type: 'timestamptz', nullable: true }) fetchedAt: Date | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('artifacts')
+export class Artifact {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ name: 'source_id', type: 'uuid', nullable: true }) sourceId: string | null;
+  @Column({ type: 'varchar', length: 30 }) kind: ArtifactKind;
+  @Column({ type: 'varchar', length: 200, nullable: true }) slug: string | null;
+  @Column({ type: 'varchar', length: 300 }) title: string;
+  @Column({ name: 'content_md', type: 'text', nullable: true }) contentMd: string | null;
+  @Column({ name: 'content_json', type: 'jsonb', nullable: true }) contentJson: unknown;
+  @Column({ type: 'integer', default: 1 }) version: number;
+  @Column({ name: 'is_current', type: 'boolean', default: true }) isCurrent: boolean;
+  @Column({ name: 'review_status', type: 'varchar', length: 20 }) reviewStatus: ReviewStatus;
+  @Column({ name: 'generated_by', type: 'varchar', length: 60 }) generatedBy: string;
+  @Column({ name: 'source_refs', type: 'jsonb', nullable: true }) sourceRefs: unknown;
+  @Column({ name: 'origin_path', type: 'varchar', length: 500, nullable: true }) originPath: string | null;
+  @Column({ type: 'char', length: 64, nullable: true }) checksum: string | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+}
+
+export const CONTENT_ENTITIES = [Category, Notebook, OutlineNode, Source, Artifact];

@@ -2,7 +2,7 @@
 
 Dos esquemas en la misma base:
 
-- **`auth`**: lo que ya existe (`users`) más los tokens de API. Hoy `users` sigue en `public`: moverla a `auth` es una migración aparte, pendiente (ver [08-plan-de-migracion.md](08-plan-de-migracion.md)).
+- **`auth`**: lo que ya existe (`users`) más los tokens de API. Desde la fase 1, `users` y el historial de migraciones de auth-service están en `auth` (antes estaban en `public`).
 - **`content`**: todo el dominio de cuadernos. Existe desde la fase 0 (lo crea `content-service` al arrancar).
 
 **Decisión D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. En los demás documentos, los estados se nombran por su etiqueta ("Pendiente", "Planificado"); aquí está la correspondencia con el valor real. Los enums ya definidos están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
@@ -72,6 +72,7 @@ erDiagram
         date started_at
         varchar repo_url
         jsonb metadata "específico del tipo"
+        int roadmap_position "null si no está en el roadmap"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -216,6 +217,8 @@ Lo específico de cada tipo va en `jsonb`, validado con un DTO por tipo en el `c
 | `docs` | `baseUrl`, `llmsTxtUrl`, `sitemapUrl`, `docVersion`, `includePatterns`, `excludePatterns` |
 | `free` | sin campos fijos |
 
+Desde la fase 1, además, `metadata` guarda los textos originales de los `.md` para que la app muestre exactamente lo mismo: `statusText` (columna Estado de `_index.md`), `startDateText` (Inicio que no es una fecha) y `roadmap` (la fila del roadmap, con sus textos tal cual).
+
 ### Enums principales
 
 | Enum | Valor → etiqueta en la interfaz | En código |
@@ -226,18 +229,20 @@ Lo específico de cada tipo va en `jsonb`, validado con un DTO por tipo en el `c
 | `job_status` | `queued` En cola · `claimed` Tomado · `completed` Completado · `failed` Fallido · `cancelled` Cancelado | ✅ `JOB_STATUSES` |
 | `job_processor` | `claude_code` · `worker_local` · `worker_api` | ✅ `JOB_PROCESSORS` |
 | `review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | ✅ `REVIEW_STATUSES` |
-| `priority` | `high` Alta · `medium` Media · `low` Baja | fase 1 |
-| `node_kind` | `section` Sección · `chapter` Capítulo · `part` Parte · `topic` Tema · `page` Página | fase 1 |
-| `source_kind` | `transcript` Transcripción · `markdown` · `pdf` · `url` · `text` Texto | fase 1 |
-| `source_channel` | `web` · `filesystem` · `migration` Migración · `crawler` | fase 1 |
+| `priority` | `high` Alta · `medium` Media · `low` Baja | ✅ `PRIORITIES` |
+| `node_kind` | `section` Sección · `chapter` Capítulo · `part` Parte · `topic` Tema · `page` Página | ✅ `NODE_KINDS` |
+| `source_kind` | `transcript` Transcripción · `markdown` · `pdf` · `url` · `text` Texto | ✅ `SOURCE_KINDS` |
+| `source_channel` | `web` · `filesystem` · `migration` Migración · `crawler` | ✅ `SOURCE_CHANNELS` |
 | `job_task` | `format_and_summarize` (lo que hace hoy la skill), `extract_pdf_outline`, `extract_pdf_text`, `summarize_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes` | fase 2 en adelante |
-| `artifact_kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `notebook_summary` Resumen del cuaderno | fase 2 en adelante |
+| `artifact_kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha del cuaderno · `notebook_summary` Resumen del cuaderno | ✅ `ARTIFACT_KINDS` (en la fase 1 se usan `summary`, `note` y `overview`) |
 
 ### Índices y restricciones importantes
 
 - `sources (notebook_id, origin_path)` **único** cuando `origin_path` no es nulo: reimportar el mismo archivo actualiza en vez de duplicar.
 - `sources (notebook_id, checksum)` índice: detectar contenido idéntico subido dos veces.
-- `artifacts (node_id, kind) WHERE is_current` **único parcial**: una sola versión vigente de cada tipo por nodo.
+- `artifacts (node_id, kind) WHERE is_current` **único parcial**: una sola versión vigente de cada tipo por nodo. Para los artefactos sin nodo (notas, ficha), lo mismo con `(notebook_id, kind, slug)`.
+- `notebooks (owner_id, code)` y `categories (owner_id, slug)` **únicos**, y `outline_nodes (notebook_id, kind, slug)` **único** cuando hay slug: son las claves naturales de la importación.
+- Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Postgres: agregar un valor es reemplazar el `CHECK`, sin reescribir la tabla.
 - `processing_jobs (status, processor, priority, created_at)`: para tomar el siguiente trabajo rápido.
 - `outline_nodes (notebook_id, parent_id, position)`: el orden del árbol.
 - `chunks` con índice HNSW sobre `embedding` cuando llegue la fase RAG.

@@ -1,6 +1,6 @@
 # aula-viva: arquitectura objetivo (to-be)
 
-> Estado: **fase 0 terminada** (2026-12-09). Decisiones D1 a D5 y D7 tomadas; D6 se decide en la fase 6 (ver [08-plan-de-migracion.md](08-plan-de-migracion.md#decisiones)). Describe cómo podría quedar la aplicación. La arquitectura actual está en [`../as-is/`](../as-is/README.md).
+> Estado: **fases 0 y 1 terminadas** (2026-12-09). Decisiones D1 a D5 y D7 tomadas; D6 se decide en la fase 6 (ver [08-plan-de-migracion.md](08-plan-de-migracion.md#decisiones)). Describe cómo podría quedar la aplicación. La arquitectura actual está en [`../as-is/`](../as-is/README.md).
 
 ## La idea en una frase
 

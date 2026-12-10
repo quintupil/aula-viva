@@ -3,7 +3,19 @@ import { Link, useParams } from 'react-router'
 import { type FilterOption, MultiFilter } from '../components/MultiFilter'
 import { Tooltip } from '../components/Tooltip'
 import { Breadcrumbs, Card, EmptyState, NotFound } from '../components/ui'
-import { type Course, coursePath, findCourse, findPlatform, platformPath, type Platform, type RoadmapItem } from '../content'
+import { request } from '../auth/api'
+import {
+  type Course,
+  coursePath,
+  findCourse,
+  findPlatform,
+  platformPath,
+  type Platform,
+  type RoadmapEntry,
+  type RoadmapItem,
+  reloadCatalog,
+  useCatalogVersion,
+} from '../content'
 import { categoryName, ROADMAP_PRIORITIES, ROADMAP_STATUSES } from '../content/parse'
 
 // ---------- Presentación ----------
@@ -231,7 +243,7 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
-// ---------- Mantenedor (solo npm run dev; lo atiende scripts/roadmap-plugin.ts) ----------
+// ---------- Mantenedor (POST/PUT/DELETE /api/roadmap; lo guarda content-service) ----------
 
 type FormValues = Record<Exclude<keyof RoadmapItem, 'url'>, string> & { url: string }
 const EMPTY_FORM: FormValues = {
@@ -246,15 +258,16 @@ const EMPTY_FORM: FormValues = {
   note: '',
 }
 
-async function saveRoadmap(method: 'POST' | 'PUT' | 'DELETE', body: object) {
-  const response = await fetch('/__notas/roadmap', {
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  const data = (await response.json().catch(() => null)) as { message?: string } | null
-  if (!response.ok) throw new Error(data?.message ?? `Error ${response.status}`)
+/** Valores del formulario de una fila guardada (sin el id). */
+const formOf = ({ id: _id, url, ...rest }: RoadmapEntry): FormValues => ({ ...rest, url: url ?? '' })
+
+/** Guarda el cambio y vuelve a cargar el catálogo, para que la tabla y el menú lo muestren. */
+async function saveRoadmap(change: { action: 'add'; item: FormValues } | { action: 'update'; id: string; item: FormValues } | { action: 'delete'; id: string }) {
+  if (change.action === 'add') await request('/roadmap', { method: 'POST', body: JSON.stringify(change.item) })
+  else if (change.action === 'update') {
+    await request(`/roadmap/${change.id}`, { method: 'PUT', body: JSON.stringify(change.item) })
+  } else await request(`/roadmap/${change.id}`, { method: 'DELETE' })
+  await reloadCatalog()
 }
 
 const inputClass =
@@ -269,17 +282,19 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   )
 }
 
-/** Formulario de agregar/editar. Al guardar, Vite detecta el cambio en _roadmap.md y recarga la tabla. */
+/** Formulario de agregar/editar. Al guardar, se recarga el catálogo y la tabla muestra el cambio. */
 function RoadmapForm({
   platform,
   editing,
   onClose,
 }: {
   platform: Platform
-  editing: RoadmapItem | null
+  editing: RoadmapEntry | null
   onClose: () => void
 }) {
-  const [form, setForm] = useState<FormValues>(editing ? { ...editing, url: editing.url ?? '' } : EMPTY_FORM)
+  const [form, setForm] = useState<FormValues>(
+    editing ? { ...formOf(editing) } : EMPTY_FORM,
+  )
   const [status, setStatus] = useState<{ kind: 'idle' | 'saving' | 'ok' | 'error'; message?: string }>({ kind: 'idle' })
   const courses = platform.categories.flatMap((c) => c.courses)
 
@@ -295,9 +310,9 @@ function RoadmapForm({
     e.preventDefault()
     setStatus({ kind: 'saving' })
     try {
-      if (editing) await saveRoadmap('PUT', { originalTitle: editing.title, item: form })
-      else await saveRoadmap('POST', { item: form })
-      setStatus({ kind: 'ok', message: `«${form.title}» quedó guardado en _roadmap.md.` })
+      if (editing) await saveRoadmap({ action: 'update', id: editing.id, item: form })
+      else await saveRoadmap({ action: 'add', item: form })
+      setStatus({ kind: 'ok', message: `«${form.title}» quedó guardado en el roadmap.` })
       if (!editing) setForm(EMPTY_FORM)
     } catch (error) {
       setStatus({ kind: 'error', message: error instanceof Error ? error.message : 'No se pudo guardar' })
@@ -391,7 +406,7 @@ function RoadmapForm({
 }
 
 /** Botón eliminar con confirmación en la misma fila (sin diálogos del navegador). */
-function DeleteButton({ title }: { title: string }) {
+function DeleteButton({ id }: { id: string }) {
   const [state, setState] = useState<'idle' | 'confirm' | 'deleting'>('idle')
   const [error, setError] = useState('')
   if (state === 'idle') {
@@ -409,7 +424,7 @@ function DeleteButton({ title }: { title: string }) {
         disabled={state === 'deleting'}
         onClick={() => {
           setState('deleting')
-          saveRoadmap('DELETE', { title }).catch((e: unknown) => {
+          saveRoadmap({ action: 'delete', id }).catch((e: unknown) => {
             setError(e instanceof Error ? e.message : 'Error')
             setState('confirm')
           })
@@ -548,8 +563,10 @@ export function RoadmapPage() {
     })
   }
   // null: formulario cerrado; 'new': agregar; item: editar ese curso.
-  const [editing, setEditing] = useState<RoadmapItem | 'new' | null>(null)
-  const canEdit = import.meta.env.DEV
+  const [editing, setEditing] = useState<RoadmapEntry | 'new' | null>(null)
+  // Se repinta cuando el catálogo se recarga (después de guardar un cambio): findPlatform
+  // devuelve entonces otro objeto y useMemo recalcula la tabla.
+  useCatalogVersion()
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -584,7 +601,7 @@ export function RoadmapPage() {
             {platform.roadmap.length} curso(s) · {ROADMAP_STATUSES.map((s) => `${counts[s]} ${s}`).join(' · ')}
           </p>
         </div>
-        {canEdit && editing === null && (
+        {editing === null && (
           <button
             type="button"
             onClick={() => setEditing('new')}
@@ -595,10 +612,10 @@ export function RoadmapPage() {
         )}
       </header>
 
-      {canEdit && editing !== null && (
+      {editing !== null && (
         <RoadmapForm
           // key: al cambiar de fila editada, el formulario se reinicia con sus valores.
-          key={editing === 'new' ? 'new' : editing.title}
+          key={editing === 'new' ? 'new' : editing.id}
           platform={platform}
           editing={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
@@ -606,7 +623,7 @@ export function RoadmapPage() {
       )}
 
       {platform.roadmap.length === 0 ? (
-        <EmptyState>Aún no hay cursos en el roadmap. Usa «+ Agregar curso» o edita la tabla de _roadmap.md.</EmptyState>
+        <EmptyState>Aún no hay cursos en el roadmap. Usa «+ Agregar curso» o importa tu _roadmap.md con scripts/migrar-contenido.ts.</EmptyState>
       ) : (
         <>
           <div className="mb-4 flex flex-wrap gap-3">
@@ -661,15 +678,15 @@ export function RoadmapPage() {
                   <SortHeader label="Estado" column="status" sort={sort} onSort={toggleSort} />
                   <SortHeader label="Avance" column="progress" sort={sort} onSort={toggleSort} />
                   <th className="px-4 py-3 font-medium">URL</th>
-                  {canEdit && <th className="px-4 py-3 font-medium">
+                  <th className="px-4 py-3 font-medium">
                     <span className="sr-only">Acciones</span>
-                  </th>}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {items.length === 0 && (
                   <tr>
-                    <td colSpan={canEdit ? 8 : 7} className="px-4 py-6 text-center text-slate-400">
+                    <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
                       Ningún curso coincide con el filtro.
                     </td>
                   </tr>
@@ -709,24 +726,22 @@ export function RoadmapPage() {
                         <span className="text-slate-300 dark:text-slate-600">—</span>
                       )}
                     </td>
-                    {canEdit && (
-                      <td className="px-4 py-3">
-                        <span className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            title="Editar"
-                            onClick={() => {
-                              setEditing(item)
-                              window.scrollTo({ top: 0, behavior: 'smooth' })
-                            }}
-                            className="rounded-md px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
-                          >
-                            ✏️
-                          </button>
-                          <DeleteButton title={item.title} />
-                        </span>
-                      </td>
-                    )}
+                    <td className="px-4 py-3">
+                      <span className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          title="Editar"
+                          onClick={() => {
+                            setEditing(item)
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }}
+                          className="rounded-md px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          ✏️
+                        </button>
+                        <DeleteButton id={item.id} />
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { type Course, coursePath, findCourse, platforms, roadmapPath } from '../content'
+import { type Course, coursePath, findCourse, platforms, roadmapPath, useCatalogVersion } from '../content'
 import { SidebarToggle } from './SidebarToggle'
 
 const linkClass = (active: boolean, size = 'text-sm') =>
@@ -61,6 +61,8 @@ function CourseItem({ course }: { course: Course }) {
 }
 
 function Sidebar() {
+  // Se repinta cuando el catálogo se recarga (p. ej. la cantidad de cursos del roadmap).
+  useCatalogVersion()
   const { cursoId, plataformaId } = useParams()
   const activeCourse = findCourse(cursoId)
   const activePlatform = activeCourse?.platformSlug ?? plataformaId

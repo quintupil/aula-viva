@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { GuestRoute, ProtectedRoute } from './auth/ProtectedRoute'
 import { Layout } from './components/Layout'
 import { NotFound } from './components/ui'
+import { CatalogGate } from './content/CatalogGate'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
 import {
   CoursePage,
@@ -35,7 +36,9 @@ const router = createBrowserRouter([
     path: '/',
     element: (
       <ProtectedRoute>
-        <Layout />
+        <CatalogGate>
+          <Layout />
+        </CatalogGate>
       </ProtectedRoute>
     ),
     children: [

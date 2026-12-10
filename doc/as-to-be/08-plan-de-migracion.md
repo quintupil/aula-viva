@@ -16,7 +16,7 @@ flowchart LR
 | Fase | Entregables | Criterio de terminado |
 |---|---|---|
 | **0. Decisiones y esqueleto** ✅ | Resolver las decisiones abiertas (abajo). `content-service` vacío con su módulo, contratos y la primera migración. Imagen de Postgres con pgvector. | `docker compose up` levanta los 4 servicios; las pruebas pasan. **Cumplido el 2026-12-09** (ver [resultado de la fase 0](#resultado-de-la-fase-0)). |
-| **1. Contenido a la base de datos** | Tablas `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts`. Comando `aula migrar` que reutiliza `parse.ts`. API de lectura. Frontend leyendo de la API (fuera `import.meta.glob`). Roadmap como cuadernos `planned` (Planificado). Mover `users` del esquema `public` al esquema `auth`. Redirección de las rutas viejas. | La app muestra **exactamente** lo mismo que hoy, pero desde la base de datos. Ejecutar la migración dos veces no duplica nada. |
+| **1. Contenido a la base de datos** ✅ | Tablas `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts`. Comando `aula migrar` que reutiliza `parse.ts`. API de lectura. Frontend leyendo de la API (fuera `import.meta.glob`). Roadmap como cuadernos `planned` (Planificado). Mover `users` del esquema `public` al esquema `auth`. Redirección de las rutas viejas. | La app muestra **exactamente** lo mismo que hoy, pero desde la base de datos. Ejecutar la migración dos veces no duplica nada. **Cumplido el 2026-12-09** (ver [resultado de la fase 1](#resultado-de-la-fase-1)). |
 | **2. Estructura web + Udemy + estados** | Crear y editar cuadernos y su árbol. Importar el temario pegado. Pantalla de carga de transcripciones (pegar o subir `.txt`, `.md`, `.vtt`, `.srt`). `processing_jobs` y estados. Comando `aula importar`. Pantalla de cola. Revisión y aprobación de artefactos. | Puedes armar un curso nuevo de cero en la web, subir sus transcripciones y verlas en estado Pendiente (`pending`). También desde la CLI. |
 | **3. MCP + skill** | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. |
 | **4. Libros PDF** | Almacén de archivos. Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. |
@@ -27,42 +27,51 @@ Las fases 4 y 5 son independientes: hazlas en el orden que más te sirva.
 
 ## Migración del contenido actual (fase 1)
 
+Implementada en `frontend/scripts/migrar-contenido.ts` (el `aula migrar` del diseño): un script de Node sin dependencias que reutiliza `parse.ts`, igual que el validador.
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor U as Usuario
-    participant CLI as aula migrar
-    participant P as content-format (parse.ts)
+    participant CLI as migrar-contenido.ts
+    participant P as parse.ts
     participant GW as api-gateway
     participant CS as content-service
 
-    U->>CLI: aula migrar ../ --dry-run
-    CLI->>P: recorrer NN-*/_index.md, UD-*/secciones, modulos, notas, _roadmap.md
-    P-->>CLI: catálogo en memoria (lo mismo que arma hoy content/index.ts)
-    CLI-->>U: reporte: N categorías, M cursos, K capítulos, avisos del validador
-    U->>CLI: aula migrar ../
-    loop por categoría y curso
-        CLI->>GW: upsert categoría y cuaderno (code = UD-*)
-        CLI->>GW: upsert estructura (secciones y capítulos)
-        CLI->>GW: ingest modulos/NN.md como transcripcion (origin_path)
-        CLI->>GW: ingest NN_sintesis.md como artefacto sintesis aprobado (recurso procesado)
-        CLI->>GW: notas/*.md como artefactos nota
+    U->>CLI: --dry-run
+    CLI->>P: NN-*/_index.md, secciones, modulos, transcripciones, notas, README, _roadmap.md
+    P-->>CLI: catálogo en memoria (mismas reglas que el content/index.ts anterior)
+    CLI-->>U: N categorías, M cursos, avisos
+    U->>CLI: AULA_EMAIL / AULA_PASSWORD
+    CLI->>GW: POST /api/auth/login (cookie de sesión)
+    CLI->>GW: POST /api/import/catalog {categorías}
+    loop un curso por llamada (una transacción cada una)
+        CLI->>GW: POST /api/import/catalog {cuaderno con todo su contenido}
+        GW->>CS: content.import.catalog {ownerId de la sesión}
     end
-    CLI->>GW: filas de _roadmap.md como cuadernos planificado
-    CLI-->>U: creados / actualizados / sin cambios
+    CLI->>GW: POST /api/import/catalog {roadmap}
+    CLI-->>U: nuevos / actualizados / sin cambios
 ```
 
-Reglas de la migración:
+Reglas de la migración, según el formato real de las notas:
 
 | Caso en disco | Resultado en la base de datos |
 |---|---|
-| Capítulo con transcripción **y** síntesis | Recurso `procesado`; artefactos `formatted_transcript` y `sintesis` en `aprobado` |
-| Capítulo con transcripción **sin** síntesis | Recurso `pendiente` + trabajo en cola (así la skill nueva lo procesa) |
-| Capítulo listado en la sección pero sin archivo | Nodo creado, sin recursos (aparece "Sin transcripción") |
-| Archivo de sección consolidado | No se migra como texto: se valida que su contenido coincida con las síntesis de los capítulos y se descarta (es una vista) |
+| `secciones/NN-*.md` | Nodo `section`; sus enlaces `- [N. Título](../modulos/x.md)` son nodos `chapter` hijos |
+| `modulos/NN-*.md` (síntesis en español) | Artefacto `summary` del capítulo, `approved`, `generated_by = migration` |
+| `transcripciones/NN-*.md` con síntesis | Recurso `transcript` en `processed`, enlazado al capítulo; la síntesis apunta a él (`source_id`) |
+| `transcripciones/NN-*.md` **sin** síntesis | Recurso `pending`. El trabajo en cola llega en la fase 2, con `processing_jobs` |
+| Capítulo enlazado en la sección pero sin archivo | Nodo creado, sin artefacto (como hoy: aparece en la sección, no en los módulos) |
+| Módulo o transcripción sin enlace en una sección | Nodo `chapter` sin padre |
+| `notas/*.md` / `README.md` | Artefactos `note` / `overview` |
 | Curso sin fila en `_index.md` | Cuaderno con su ID como título (como hoy) |
+| Curso con solo transcripciones | No se importa (hoy la app no lo muestra); el script avisa |
+| Fila de `_roadmap.md` con Avance | Se enlaza al cuaderno de ese curso (`roadmap_position` y la fila en `metadata.roadmap`) |
+| Fila de `_roadmap.md` sin Avance | Cuaderno `planned` sin código |
 
-Hasta terminar la fase 3, **conserva el flujo actual en paralelo**. Puedes seguir usando `curso-transcripciones` sobre archivos y reimportar con `aula importar`, que es idempotente. Cuando la skill nueva funcione, la vieja se retira.
+Idempotencia: cada fila se busca por su clave natural (slug de la categoría, código del cuaderno, `kind` + slug del nodo, `origin_path` del recurso, nodo o slug del artefacto) y solo se escribe si cambió. Una síntesis cuyo contenido cambió en disco no se pisa: se crea la versión siguiente y la anterior queda con `is_current = false`. Lo que está en la base y ya no está en los `.md` se conserva.
+
+Hasta terminar la fase 3, **conserva el flujo actual en paralelo**: sigue usando las skills sobre archivos y vuelve a correr la migración cuando cambien los `.md`.
 
 ## Decisiones
 
@@ -134,7 +143,38 @@ La migración `ReindexUsersAfterPgvectorImage1796852160296` de auth-service reco
 
 ### Pendiente que se movió a la fase 1
 
-- **`users` sigue en el esquema `public`.** Moverla a `auth` exige trasladar también el historial de migraciones de TypeORM (`public.migrations`); si no, auth-service intentaría crear la tabla de nuevo. Se hace en la fase 1, con su propia migración y una prueba sobre una copia de la base.
+- **`users` seguía en el esquema `public`.** Resuelto en la fase 1 (ver abajo).
+
+## Resultado de la fase 1
+
+Terminada el 2026-12-09.
+
+| Entregable | Dónde |
+|---|---|
+| Tablas `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts` (enums como `varchar` + `CHECK`, `owner_id` en cada cuaderno) | `content-service/migrations/1796857631667-create-content-tables.ts`, `content-service/entities.ts` |
+| Importación idempotente, vista del catálogo y roadmap | `content-service/catalog/` |
+| Patrones `content.catalog.get`, `content.import.catalog`, `content.roadmap.*` y contratos | `contracts/content.contracts.ts`, `contracts/catalog.contracts.ts` |
+| `GET /api/catalog`, `POST /api/import/catalog`, `POST/PUT/DELETE /api/roadmap` (límite JSON de 25 MB, timeout de 120 s para importar) | `api-gateway/content/` |
+| Script `aula migrar` con `--dry-run` | `frontend/scripts/migrar-contenido.ts` |
+| Frontend leyendo de la API; fuera `import.meta.glob`, `roadmapPlugin` y `watchNotesPlugin` | `frontend/src/content/` |
+| `users` y `migrations` de auth-service movidas de `public` a `auth` | `auth-service/database/auth-data-source.ts` |
+| Pruebas: 21 (antes 14) | `*.spec.ts` |
+
+Verificado con Docker en un proyecto aislado, con las notas reales (solo lectura):
+
+- **Actualización desde la fase 0**: con un usuario registrado en la fase 0, al arrancar la fase 1 `public` queda vacío; `auth.users` y `auth.migrations` conservan los datos y el historial, y el login responde 200.
+- **Migración**: la primera corrida crea 3 categorías, 2 cuadernos, 22 nodos, 17 recursos, 24 artefactos y 11 filas de roadmap. La segunda informa todo «sin cambios».
+- **Paridad**: el catálogo de `GET /api/catalog`, con el orden del frontend, es idéntico (112 KB de JSON) al que armaba el `content/index.ts` anterior sobre los mismos `.md`.
+- **Versionado**: al editar una síntesis en una copia de las notas y reimportar, se crea la versión 2 y la 1 deja de ser la vigente.
+- **Roadmap**: alta (201), duplicado por URL de Udemy (409), categoría inexistente (400), campo extra como `ownerId` (400), una fila por curso (409), desenlazar y volver a enlazar una fila, y borrado. En la interfaz, el alta con acentos se guarda bien y el menú se actualiza sin recargar.
+- **Aislamiento**: otro usuario ve un catálogo vacío y recibe 404 al borrar una fila ajena; sin sesión, 401.
+
+Decisiones de la fase 1:
+
+- **Los textos originales se guardan en `notebooks.metadata`** (`statusText`, `startDateText`, `roadmap`). Así se muestra exactamente lo mismo aunque un texto no tenga equivalente en los enums. Las columnas normalizadas (`status`, `priority`, `started_at`) quedan listas para las fases siguientes.
+- **Una fila del roadmap por curso.** La importación reconoce la fila de un curso por su Avance aunque se haya renombrado en la web; si no tiene Avance, la reconoce por el título.
+- **El traslado de `users` a `auth` no es una migración de TypeORM**, porque TypeORM busca su tabla de migraciones antes de correr ninguna. Lo hace `initAuthDataSource` antes de migrar, y es idempotente.
+- **`_roadmap.md` ya no se escribe.** La fuente de verdad del roadmap es la base; el texto de cabecera del archivo no se importa. Exportar a `.md` queda para `aula exportar`.
 
 ## Riesgos
 

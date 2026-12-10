@@ -1,16 +1,22 @@
-import {
-  categoryName,
-  type Chapter,
-  headingTitle,
-  type IndexRow,
-  leadingNumber,
-  parseChapters,
-  parseIndex,
-  parseRoadmap,
-  type RoadmapItem,
-} from './parse'
+/**
+ * Catálogo plataforma → categoría → curso. Desde la fase 1 viene de la base de datos
+ * (GET /api/catalog, que arma content-service desde los cuadernos), ya no de los .md
+ * con import.meta.glob. Para cargar los .md en la base: scripts/migrar-contenido.ts.
+ *
+ * El catálogo vive en este módulo: `CatalogGate` lo carga antes de mostrar las páginas y
+ * `reloadCatalog()` lo vuelve a pedir después de un cambio (p. ej. en el roadmap). Los
+ * componentes que deben repintarse con esa recarga usan `useCatalogVersion()`.
+ */
+import { useSyncExternalStore } from 'react'
+import { request } from '../auth/api'
+import type { Chapter, RoadmapItem } from './parse'
 
 export type { RoadmapItem }
+
+/** Fila del roadmap guardada: `id` es el del cuaderno y la identifica al editar o borrar. */
+export interface RoadmapEntry extends RoadmapItem {
+  id: string
+}
 
 export interface Section {
   slug: string
@@ -59,145 +65,77 @@ export interface Platform {
   slug: string
   name: string
   categories: Category[]
-  /** Cursos por hacer, desde `_roadmap.md` de la raíz de la plataforma. */
-  roadmap: RoadmapItem[]
+  /** Cursos por hacer. */
+  roadmap: RoadmapEntry[]
 }
 
-type Files = Record<string, string>
+// ─── Respuesta de GET /api/catalog (números null = slug sin número) ───────────
 
-interface Source {
-  slug: string
-  name: string
-  indexFiles: Files
-  sectionFiles: Files
-  moduleFiles: Files
-  noteFiles: Files
-  roadmapFiles: Files
+type WithNullNumber<T extends { number: number }> = Omit<T, 'number'> & { number: number | null }
+interface CourseResponse extends Omit<Course, 'sections' | 'modules' | 'notes'> {
+  sections: WithNullNumber<Section>[]
+  modules: WithNullNumber<Module>[]
+  notes: WithNullNumber<Note>[]
+}
+interface CatalogResponse {
+  platforms: (Omit<Platform, 'categories'> & { categories: (Omit<Category, 'courses'> & { courses: CourseResponse[] })[] })[]
 }
 
-// Cada plataforma declara sus globs (import.meta.glob solo acepta literales, también en las opciones).
-// Las rutas son relativas a este archivo: ../../../../ es la raíz de las notas de Udemy (01-udemy-v1).
-// Se resuelven al compilar; en desarrollo Vite recarga al crear o editar un .md.
-// Para agregar otra plataforma (p. ej. libros en ../../../../../02-libros-v1), suma una entrada aquí.
-const sources: Source[] = [
-  {
-    slug: 'udemy',
-    name: 'Udemy',
-    indexFiles: import.meta.glob<string>('../../../../[0-9][0-9]-*/_index.md', { eager: true, query: '?raw', import: 'default' }),
-    sectionFiles: import.meta.glob<string>('../../../../[0-9][0-9]-*/*/secciones/*.md', { eager: true, query: '?raw', import: 'default' }),
-    moduleFiles: import.meta.glob<string>('../../../../[0-9][0-9]-*/*/modulos/*.md', { eager: true, query: '?raw', import: 'default' }),
-    noteFiles: import.meta.glob<string>('../../../../[0-9][0-9]-*/*/notas/*.md', { eager: true, query: '?raw', import: 'default' }),
-    roadmapFiles: import.meta.glob<string>('../../../../_roadmap.md', { eager: true, query: '?raw', import: 'default' }),
-  },
-]
-
-const COURSE_FILE = /\/(\d\d-[^/]+)\/([^/]+)\/(secciones|modulos|notas)\/([^/]+)\.md$/
-const CATEGORY_INDEX = /\/(\d\d-[^/]+)\/_index\.md$/
+/** Como leadingNumber de parse.ts: sin número, va al final. */
+const withNumber = <T extends { number: number | null }>(item: T) => ({
+  ...item,
+  number: item.number ?? Number.POSITIVE_INFINITY,
+})
 
 const byNumber = <T extends { number: number; slug: string }>(a: T, b: T) =>
   a.number - b.number || a.slug.localeCompare(b.slug)
 
-function buildPlatform(source: Source): Platform {
-  const categories = new Map<string, Category>()
-  const courses = new Map<string, Course>()
+/** Mismo orden que cuando el catálogo se armaba con los .md. */
+const toCourse = (c: CourseResponse): Course => ({
+  ...c,
+  sections: c.sections.map(withNumber).sort(byNumber),
+  modules: c.modules.map(withNumber).sort(byNumber),
+  notes: c.notes.map(withNumber).sort((a, b) => a.number - b.number || a.title.localeCompare(b.title, 'es')),
+})
 
-  const category = (slug: string) => {
-    let found = categories.get(slug)
-    if (!found) {
-      found = { slug, platformSlug: source.slug, name: categoryName(slug), courses: [] }
-      categories.set(slug, found)
-    }
-    return found
-  }
+// ─── Estado del catálogo ──────────────────────────────────────────────────────
 
-  const course = (categorySlug: string, id: string, row?: IndexRow) => {
-    let found = courses.get(id)
-    if (!found) {
-      found = {
-        id,
-        platformSlug: source.slug,
-        categorySlug,
-        title: row?.title ?? id,
-        status: row?.status ?? '',
-        startDate: row?.startDate ?? '',
-        repoUrl: row?.repoUrl ?? null,
-        sections: [],
-        modules: [],
-        notes: [],
-      }
-      courses.set(id, found)
-      category(categorySlug).courses.push(found)
-    }
-    return found
-  }
+// Enlaces vivos de ES modules: quien importa `platforms` o `catalog` ve el valor actual.
+export let platforms: Platform[] = []
+/** Todas las categorías de todas las plataformas. */
+export let catalog: Category[] = []
 
-  // 1. Fichas desde los _index.md de cada categoría.
-  for (const [path, markdown] of Object.entries(source.indexFiles)) {
-    const match = CATEGORY_INDEX.exec(path)
-    if (!match) continue
-    category(match[1])
-    for (const row of parseIndex(markdown)) course(match[1], row.id, row)
-  }
+let version = 0
+const listeners = new Set<() => void>()
 
-  // 2. Secciones, módulos y notas; un curso con contenido pero sin fila en el índice también aparece.
-  const courseFiles = function* (files: Files) {
-    for (const [path, markdown] of Object.entries(files)) {
-      const match = COURSE_FILE.exec(path)
-      if (match) yield { categorySlug: match[1], courseId: match[2], slug: match[4], markdown }
-    }
-  }
-  for (const { categorySlug, courseId, slug, markdown } of courseFiles(source.sectionFiles)) {
-    course(categorySlug, courseId).sections.push({
-      slug,
-      number: leadingNumber(slug),
-      title: headingTitle(markdown, 'Sección') ?? slug,
-      chapters: parseChapters(markdown),
-    })
-  }
-  for (const { categorySlug, courseId, slug, markdown } of courseFiles(source.moduleFiles)) {
-    course(categorySlug, courseId).modules.push({
-      slug,
-      number: leadingNumber(slug),
-      title: headingTitle(markdown, 'Capítulo') ?? slug,
-      markdown,
-    })
-  }
-  for (const { categorySlug, courseId, slug, markdown } of courseFiles(source.noteFiles)) {
-    course(categorySlug, courseId).notes.push({
-      slug,
-      number: leadingNumber(slug),
-      title: firstHeading(markdown) ?? slug,
-      markdown,
-    })
-  }
-
-  for (const c of courses.values()) {
-    c.sections.sort(byNumber)
-    c.modules.sort(byNumber)
-    c.notes.sort((a, b) => a.number - b.number || a.title.localeCompare(b.title, 'es'))
-  }
-  return {
-    slug: source.slug,
-    name: source.name,
-    roadmap: Object.values(source.roadmapFiles).flatMap(parseRoadmap),
-    categories: [...categories.values()]
-      .map((cat) => ({ ...cat, courses: cat.courses.sort((a, b) => a.id.localeCompare(b.id)) }))
+export async function reloadCatalog(): Promise<void> {
+  const response = await request<CatalogResponse>('/catalog')
+  platforms = response.platforms.map((p) => ({
+    ...p,
+    categories: p.categories
+      .map((cat) => ({ ...cat, courses: cat.courses.map(toCourse).sort((a, b) => a.id.localeCompare(b.id)) }))
       .sort((a, b) => a.slug.localeCompare(b.slug)),
-  }
+  }))
+  catalog = platforms.flatMap((p) => p.categories)
+  version++
+  for (const listener of listeners) listener()
 }
 
-/** Texto del primer `# ` de un archivo libre (las notas no siguen el formato de capítulo). */
-const firstHeading = (markdown: string): string | null =>
-  markdown
-    .split(/\r?\n/)
-    .find((line) => /^#\s+/.test(line))
-    ?.replace(/^#\s+/, '')
-    .trim() || null
+/** Vacía el catálogo (al cerrar sesión, para que otro usuario no vea el anterior). */
+export function clearCatalog(): void {
+  platforms = []
+  catalog = []
+  version++
+  for (const listener of listeners) listener()
+}
 
-export const platforms: Platform[] = sources.map(buildPlatform)
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 
-/** Todas las categorías de todas las plataformas. */
-export const catalog: Category[] = platforms.flatMap((p) => p.categories)
+/** Número que cambia con cada carga del catálogo: suscribe el componente a las recargas. */
+export const useCatalogVersion = (): number => useSyncExternalStore(subscribe, () => version)
 
 export const findCourse = (id: string | undefined): Course | undefined =>
   catalog.flatMap((cat) => cat.courses).find((c) => c.id === id)

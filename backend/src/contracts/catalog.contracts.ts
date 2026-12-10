@@ -1,0 +1,178 @@
+/**
+ * Contratos de la fase 1: importación del contenido de los .md, la vista de
+ * compatibilidad que consume el frontend y el roadmap.
+ *
+ * La vista (`CatalogView`) tiene la misma forma que el catálogo que antes armaba
+ * el frontend con import.meta.glob (Plataforma → Categoría → Curso), así las
+ * páginas no cambian. Se arma desde las tablas del modelo nuevo (cuadernos,
+ * nodos, recursos y artefactos).
+ */
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+// ─── Vista de compatibilidad (GET /api/catalog) ────────────────────────────────
+
+export interface ChapterView {
+  number: number;
+  title: string;
+  moduleSlug: string;
+}
+
+export interface SectionView {
+  slug: string;
+  /** null si el slug no empieza con un número (el frontend lo trata como Infinity). */
+  number: number | null;
+  title: string;
+  chapters: ChapterView[];
+}
+
+export interface MarkdownDocView {
+  slug: string;
+  number: number | null;
+  title: string;
+  markdown: string;
+}
+
+export interface CourseView {
+  id: string;
+  platformSlug: string;
+  categorySlug: string;
+  title: string;
+  /** Texto como en los .md: `en curso`, `pendiente`, `pausado`, `terminado`. */
+  status: string;
+  startDate: string;
+  repoUrl: string | null;
+  sections: SectionView[];
+  modules: MarkdownDocView[];
+  notes: MarkdownDocView[];
+}
+
+export interface CategoryView {
+  slug: string;
+  platformSlug: string;
+  name: string;
+  courses: CourseView[];
+}
+
+export interface RoadmapItemView {
+  /** Id del cuaderno: identifica la fila al editar o borrar. */
+  id: string;
+  title: string;
+  shortTitle: string;
+  author: string;
+  url: string | null;
+  category: string;
+  /** `alta`, `media`, `baja` o vacío. */
+  priority: string;
+  /** `pendiente`, `en curso`, `pausado`, `terminado`. */
+  status: string;
+  /** Código del curso enlazado (`UD-002-x`) o vacío. */
+  courseId: string;
+  note: string;
+}
+
+export interface PlatformView {
+  slug: string;
+  name: string;
+  categories: CategoryView[];
+  roadmap: RoadmapItemView[];
+}
+
+export interface CatalogView {
+  platforms: PlatformView[];
+}
+
+// ─── Roadmap (POST/PUT /api/roadmap) ──────────────────────────────────────────
+
+/**
+ * Fila del roadmap tal como la envía el formulario. Los textos se validan en
+ * content-service con las mismas reglas y mensajes que tenía el plugin de Vite.
+ */
+export class RoadmapItemDto {
+  @IsString() @MaxLength(1000) title: string;
+  @IsOptional() @IsString() @MaxLength(1000) shortTitle?: string;
+  @IsOptional() @IsString() @MaxLength(1000) author?: string;
+  @IsOptional() @IsString() @MaxLength(2000) url?: string;
+  @IsOptional() @IsString() @MaxLength(1000) category?: string;
+  @IsOptional() @IsString() @MaxLength(100) priority?: string;
+  @IsOptional() @IsString() @MaxLength(100) status?: string;
+  @IsOptional() @IsString() @MaxLength(1000) courseId?: string;
+  @IsOptional() @IsString() @MaxLength(2000) note?: string;
+}
+
+// ─── Importación (POST /api/import/catalog) ───────────────────────────────────
+
+const MD_MAX = 2_000_000;
+
+export class ImportCategoryDto {
+  @IsString() @MaxLength(120) slug: string;
+  @IsString() @MaxLength(120) name: string;
+  @IsInt() @Min(0) position: number;
+}
+
+export class ImportChapterLinkDto {
+  @IsInt() @Min(0) number: number;
+  @IsString() @MaxLength(300) title: string;
+  /** Slug del módulo enlazado (`08-cap-historia-js`). */
+  @IsString() @MaxLength(200) slug: string;
+}
+
+export class ImportSectionDto {
+  @IsString() @MaxLength(200) slug: string;
+  @IsString() @MaxLength(300) title: string;
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportChapterLinkDto) chapters: ImportChapterLinkDto[];
+}
+
+/** Archivo Markdown con título ya extraído por los parsers (módulo, nota, transcripción, ficha). */
+export class ImportDocDto {
+  @IsString() @MaxLength(200) slug: string;
+  @IsString() @MaxLength(300) title: string;
+  @IsString() @MaxLength(MD_MAX) markdown: string;
+  @IsString() @MaxLength(500) originPath: string;
+}
+
+export class ImportNotebookDto {
+  @IsString() @MaxLength(120) code: string;
+  @IsString() @MaxLength(120) categorySlug: string;
+  @IsString() @MaxLength(200) title: string;
+  /** Texto de la columna Estado de `_index.md`. */
+  @IsString() @MaxLength(60) status: string;
+  @IsString() @MaxLength(30) startDate: string;
+  @IsOptional() @IsString() @MaxLength(500) repoUrl: string | null;
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportSectionDto) sections: ImportSectionDto[];
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportDocDto) modules: ImportDocDto[];
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportDocDto) transcripts: ImportDocDto[];
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportDocDto) notes: ImportDocDto[];
+  @IsOptional() @ValidateNested() @Type(() => ImportDocDto) readme: ImportDocDto | null;
+}
+
+export class ImportCatalogDto {
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportCategoryDto) categories: ImportCategoryDto[];
+  @IsArray() @ValidateNested({ each: true }) @Type(() => ImportNotebookDto) notebooks: ImportNotebookDto[];
+  @IsArray() @ValidateNested({ each: true }) @Type(() => RoadmapItemDto) roadmap: RoadmapItemDto[];
+}
+
+/** Resultado de una importación: qué se creó, qué cambió y qué quedó igual. */
+export interface ImportCounts {
+  created: number;
+  updated: number;
+  unchanged: number;
+}
+
+export interface ImportReport {
+  categories: ImportCounts;
+  notebooks: ImportCounts;
+  nodes: ImportCounts;
+  sources: ImportCounts;
+  artifacts: ImportCounts;
+  roadmap: ImportCounts;
+  warnings: string[];
+}

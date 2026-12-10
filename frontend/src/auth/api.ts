@@ -22,7 +22,7 @@ const messageFrom = (body: unknown, status: number): string => {
 }
 
 /** Llamadas al api-gateway. La sesión viaja en una cookie httpOnly (mismo origen vía proxy). */
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api${path}`, {

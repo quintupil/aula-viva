@@ -15,7 +15,17 @@ export const CONTENT_SCHEMA = 'content';
 /** Patrones de mensaje (request-response por TCP) que expone content-service. */
 export const ContentPatterns = {
   health: 'content.health',
+  catalogGet: 'content.catalog.get',
+  importCatalog: 'content.import.catalog',
+  roadmapCreate: 'content.roadmap.create',
+  roadmapUpdate: 'content.roadmap.update',
+  roadmapDelete: 'content.roadmap.delete',
 } as const;
+
+/** Todo mensaje a content-service lleva el dueño: el gateway lo toma de la sesión, nunca del cliente. */
+export interface OwnedPayload {
+  ownerId: string;
+}
 
 const labels = <const T extends string>(map: Record<T, string>) => map;
 
@@ -75,3 +85,36 @@ export const REVIEW_STATUS_LABELS = labels<ReviewStatus>({
   approved: 'Aprobado',
   discarded: 'Descartado',
 });
+
+/** Prioridad de un cuaderno (en el roadmap). */
+export const PRIORITIES = ['high', 'medium', 'low'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const PRIORITY_LABELS = labels<Priority>({ high: 'Alta', medium: 'Media', low: 'Baja' });
+
+/** Tipo de nodo de la estructura de un cuaderno. */
+export const NODE_KINDS = ['section', 'chapter', 'part', 'topic', 'page'] as const;
+export type NodeKind = (typeof NODE_KINDS)[number];
+
+/** Tipo de recurso crudo. */
+export const SOURCE_KINDS = ['transcript', 'markdown', 'pdf', 'url', 'text'] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+/** Por dónde entró un recurso. */
+export const SOURCE_CHANNELS = ['web', 'filesystem', 'migration', 'crawler'] as const;
+export type SourceChannel = (typeof SOURCE_CHANNELS)[number];
+
+/** Tipo de artefacto (contenido generado o escrito a mano). */
+export const ARTIFACT_KINDS = [
+  'formatted_transcript',
+  'summary',
+  'overview',
+  'study_guide',
+  'guiding_questions',
+  'glossary',
+  'mind_map',
+  'reading_plan',
+  'lab',
+  'note',
+  'notebook_summary',
+] as const;
+export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];

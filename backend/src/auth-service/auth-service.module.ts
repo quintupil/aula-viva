@@ -5,6 +5,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { AUTH_SCHEMA, initAuthDataSource } from './database/auth-data-source.js';
 import { HealthController } from './health.controller.js';
 import { CreateUsers1764072000000 } from './migrations/1764072000000-create-users.js';
 import { ReindexUsersAfterPgvectorImage1796852160296 } from './migrations/1796852160296-reindex-users-after-pgvector-image.js';
@@ -24,12 +25,21 @@ import { UsersRepository } from './users/users.repository.js';
         username: config.getOrThrow<string>('POSTGRES_USER'),
         password: config.getOrThrow<string>('POSTGRES_PASSWORD'),
         database: config.getOrThrow<string>('POSTGRES_DB'),
+        // Dueño del esquema `auth`: sus tablas y su historial (auth.migrations).
+        schema: AUTH_SCHEMA,
+        // Las migraciones usan nombres sin esquema ("users"): search_path los resuelve en auth.
+        extra: { options: `-c search_path=${AUTH_SCHEMA}` },
         autoLoadEntities: true,
         synchronize: false,
         // Las migraciones se importan como clases: no dependen de rutas de archivos en dist/.
         migrations: [CreateUsers1764072000000, ReindexUsersAfterPgvectorImage1796852160296],
-        migrationsRun: true,
+        // Las corre initAuthDataSource, después de crear el esquema y trasladar las tablas de public.
+        migrationsRun: false,
       }),
+      dataSourceFactory: async (options) => {
+        if (!options) throw new Error('Faltan las opciones de TypeORM de auth-service');
+        return initAuthDataSource(options);
+      },
     }),
     TypeOrmModule.forFeature([User]),
     JwtModule.registerAsync({

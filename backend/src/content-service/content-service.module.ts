@@ -3,8 +3,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CONTENT_SCHEMA } from '../contracts/content.contracts.js';
 import { initContentDataSource } from './database/content-data-source.js';
+import { CatalogController } from './catalog/catalog.controller.js';
+import { CatalogService } from './catalog/catalog.service.js';
+import { ImportService } from './catalog/import.service.js';
+import { RoadmapService } from './catalog/roadmap.service.js';
+import { CONTENT_ENTITIES } from './entities.js';
 import { HealthController } from './health.controller.js';
 import { InitContent1796852160295 } from './migrations/1796852160295-init-content.js';
+import { CreateContentTables1796857631667 } from './migrations/1796857631667-create-content-tables.js';
 
 @Module({
   imports: [
@@ -22,10 +28,10 @@ import { InitContent1796852160295 } from './migrations/1796852160295-init-conten
         // Dueño del esquema `content`: sus tablas y su propia tabla de migraciones
         // (content.migrations) no chocan con las de auth-service.
         schema: CONTENT_SCHEMA,
-        autoLoadEntities: true,
+        entities: CONTENT_ENTITIES,
         synchronize: false,
         // Las migraciones se importan como clases y se registran a mano aquí.
-        migrations: [InitContent1796852160295],
+        migrations: [InitContent1796852160295, CreateContentTables1796857631667],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
       }),
@@ -35,6 +41,7 @@ import { InitContent1796852160295 } from './migrations/1796852160295-init-conten
       },
     }),
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, CatalogController],
+  providers: [CatalogService, ImportService, RoadmapService],
 })
 export class ContentServiceModule {}

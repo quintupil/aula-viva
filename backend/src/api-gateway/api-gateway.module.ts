@@ -8,6 +8,7 @@ import { CONTENT_SERVICE } from '../contracts/content.contracts.js';
 import { AuthClient } from './auth/auth-client.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CookieAuth } from './auth/cookie-auth.provider.js';
+import { CatalogController } from './content/catalog.controller.js';
 import { ContentClient } from './content/content-client.service.js';
 import { HealthController } from './health/health.controller.js';
 
@@ -36,7 +37,7 @@ const tcpClient = (name: string, hostVar: string, portVar: string, defaultPort: 
     AuthenticationModule.forRoot({}),
     TerminusModule.forRoot({ gracefulShutdownTimeoutMs: 2000 }),
   ],
-  controllers: [AuthController, HealthController],
+  controllers: [AuthController, HealthController, CatalogController],
   providers: [AuthClient, CookieAuth, ContentClient],
 })
 export class ApiGatewayModule {}

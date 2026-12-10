@@ -29,7 +29,7 @@ doc/
 
 | Carpeta | Qué contiene | Empieza por |
 |---|---|---|
-| [as-is/](as-is/README.md) | Visor de notas de cursos de Udemy: frontend con el contenido en el bundle, backend solo para el login. | [as-is/README.md](as-is/README.md) |
+| [as-is/](as-is/README.md) | Visor de notas de cursos de Udemy hasta la fase 0: frontend con el contenido en el bundle, backend solo para el login. Los cambios de la fase 1 se resumen al inicio. | [as-is/README.md](as-is/README.md) |
 | [as-to-be/](as-to-be/README.md) | Cuadernos de estudio con el contenido en PostgreSQL: cursos de Udemy, libros en PDF, documentación oficial, estados de procesamiento, MCP para Claude Code y material de estudio. | [as-to-be/README.md](as-to-be/README.md) y luego [08-plan-de-migracion.md](as-to-be/08-plan-de-migracion.md) |
 
 Ambas carpetas usan la misma numeración para los mismos temas siempre que se puede (contexto y contenedores, modelo de datos, componentes, flujos), así se comparan lado a lado. A medida que se implementen las fases, lo construido pasa de `as-to-be/` a `as-is/`.

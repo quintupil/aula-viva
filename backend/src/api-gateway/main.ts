@@ -1,10 +1,13 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { ApiGatewayModule } from './api-gateway.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(ApiGatewayModule);
+  const app = await NestFactory.create<NestExpressApplication>(ApiGatewayModule);
+  // POST /api/import/catalog lleva el Markdown de un curso entero (el resto de las rutas, poco).
+  app.useBodyParser('json', { limit: process.env.GATEWAY_JSON_LIMIT ?? '25mb' });
 
   app.setGlobalPrefix('api');
   app.use(cookieParser());
