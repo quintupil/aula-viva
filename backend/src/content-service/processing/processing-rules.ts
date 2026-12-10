@@ -36,6 +36,9 @@ export const leaseUntil = (now: Date, seconds: number) => new Date(now.getTime()
 
 /** Lanza 400 si la tarea no produce ese tipo de artefacto. */
 export function assertOutputKind(template: TaskTemplate, kind: ArtifactKind): void {
+  // Las notas solo las escribe una persona. Guardar un artefacto del trabajo deja como no
+  // vigentes todos los del nodo con ese tipo: con `note`, ocultaría todas las notas del capítulo (D10-a).
+  if (kind === 'note') throw rpcError(400, 'Las notas las escribe una persona: ninguna tarea puede generar una nota.');
   if (!template.outputs.some((o) => o.kind === kind)) {
     const allowed = template.outputs.map((o) => o.kind).join(', ');
     throw rpcError(400, `La tarea «${template.label}» produce ${allowed}, no ${kind}.`);

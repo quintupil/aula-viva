@@ -1,9 +1,12 @@
 import { CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
 import { ContentPatterns } from '../../contracts/content.contracts.js';
 import {
   ApproveArtifactDto,
+  CHAPTER_EDITABLE_KINDS,
+  type ChapterDetail,
+  type ChapterEditableKind,
   CreateCategoryDto,
   CreateMaterialDto,
   CreateNodeDto,
@@ -17,6 +20,7 @@ import {
   type OutlineView,
   type ReviewItem,
   ReviewQueryDto,
+  SaveChapterArtifactDto,
   type SourceDetail,
   StartMaterialDto,
   UpdateMaterialDto,
@@ -27,6 +31,9 @@ import { CreateTemplateDto, type TemplateView, UpdateTemplateDto } from '../../c
 import { ContentClient } from './content-client.service.js';
 
 const P = ContentPatterns;
+
+/** `summary` o `formatted_transcript`: cualquier otro tipo en la ruta responde 400. */
+const CHAPTER_KINDS = Object.fromEntries(CHAPTER_EDITABLE_KINDS.map((k) => [k, k])) as Record<ChapterEditableKind, ChapterEditableKind>;
 
 /**
  * Edición desde la web: cuadernos, materiales y plantillas (fase 2.5), estructura,
@@ -157,6 +164,42 @@ export class StudioController {
   @HttpCode(204)
   async deleteNode(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.content.call(P.nodeDelete, user.id, { id });
+  }
+
+  // ── El capítulo como espacio de trabajo (D10) ──
+
+  /** Todo lo del capítulo para su página: síntesis, transcripción formateada, notas y recurso crudo. */
+  @Get('nodes/:id')
+  chapter(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<ChapterDetail>(P.chapterGet, user.id, { id });
+  }
+
+  /** Síntesis o transcripción formateada editadas a mano: versión nueva, aprobada. */
+  @Put('nodes/:id/artifacts/:kind')
+  saveChapterArtifact(
+    @CurrentUser() user: PublicUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(CHAPTER_KINDS)) kind: ChapterEditableKind,
+    @Body() dto: SaveChapterArtifactDto,
+  ) {
+    return this.content.call<{ id: string; version: number; action: string }>(P.chapterArtifactSave, user.id, { id, kind, dto });
+  }
+
+  /** Nota del capítulo (D10-a: varias por capítulo); el título es su primer `# `. */
+  @Post('nodes/:id/notes')
+  createChapterNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string }>(P.chapterNoteCreate, user.id, { id, dto });
+  }
+
+  @Put('nodes/:id/notes/:slug')
+  updateChapterNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string; version: number }>(P.chapterNoteUpdate, user.id, { id, slug, dto });
+  }
+
+  @Delete('nodes/:id/notes/:slug')
+  @HttpCode(204)
+  async deleteChapterNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string) {
+    await this.content.call(P.chapterNoteDelete, user.id, { id, slug });
   }
 
   // ── Transcripciones (recursos) ──

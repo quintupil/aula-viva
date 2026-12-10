@@ -131,12 +131,14 @@ function courseView(
         .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
         .map((ch) => ({ number: ch.number ?? 0, title: ch.title, moduleSlug: ch.slug ?? '' })),
     }));
+  // Síntesis: una por capítulo. Notas: solo las del material (sin nodo); las de cada capítulo
+  // (D10-a) se piden con el detalle del capítulo y no son «Recursos» del curso.
   const docs = (kind: 'summary' | 'note') =>
     artifacts
-      .filter((a) => a.materialId === material.id && a.kind === kind)
+      .filter((a) => a.materialId === material.id && a.kind === kind && (kind === 'summary' || a.nodeId === null))
       .map((a) => {
         const slug = a.slug ?? '';
-        return { slug, number: leadingNumber(slug), title: a.title, markdown: a.contentMd ?? '' };
+        return { slug, number: leadingNumber(slug), title: a.title, markdown: a.contentMd ?? '', nodeId: a.nodeId };
       });
 
   return {

@@ -24,6 +24,7 @@ import {
   type JobTask,
   MATERIAL_STATUSES,
   type MaterialStatus,
+  type ReviewStatus,
   type SourceKind,
   type SourceStatus,
 } from './content.contracts.js';
@@ -212,6 +213,52 @@ export class UpdateMaterialDto {
   @IsOptional() @IsObject() fields?: Record<string, unknown>;
   /** Mueve el material a otro cuaderno del mismo dueño. */
   @IsOptional() @IsUUID() notebookId?: string;
+}
+
+/** Artefactos de un capítulo que se editan desde su página (D10). */
+export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript'] as const;
+export type ChapterEditableKind = (typeof CHAPTER_EDITABLE_KINDS)[number];
+
+/** Versión vigente de un artefacto del capítulo. */
+export interface ChapterArtifactView {
+  id: string;
+  title: string;
+  contentMd: string;
+  version: number;
+  reviewStatus: ReviewStatus;
+  /** `user`, `claude_code` o `migration`. */
+  generatedBy: string;
+  /** Cuándo se guardó esta versión. */
+  updatedAt: string;
+}
+
+/** Nota del capítulo escrita por la persona (artefacto `note` del nodo). */
+export interface ChapterNoteView {
+  slug: string;
+  title: string;
+  contentMd: string;
+  version: number;
+  /** Cuándo se creó la nota (su primera versión). */
+  createdAt: string;
+  /** Cuándo se guardó la versión vigente. */
+  updatedAt: string;
+}
+
+/** Todo lo de un capítulo para su página: lo carga `GET /api/nodes/:id`. */
+export interface ChapterDetail {
+  node: NodeRef & { kind: string; label: string };
+  material: { id: string; code: string | null; title: string };
+  summary: ChapterArtifactView | null;
+  formattedTranscript: ChapterArtifactView | null;
+  /** Ordenadas por fecha de creación. */
+  notes: ChapterNoteView[];
+  /** Transcripción cruda (solo su estado; el texto se pide aparte con `GET /api/sources/:id`). */
+  source: { id: string; status: SourceStatus } | null;
+}
+
+/** Contenido editado de la síntesis o la transcripción formateada de un capítulo. */
+export class SaveChapterArtifactDto {
+  @IsString() @MinLength(1, { message: 'El contenido está vacío' }) @MaxLength(2_000_000) contentMd: string;
 }
 
 /** Nota de un material en Markdown: el título es su primer `# `. */

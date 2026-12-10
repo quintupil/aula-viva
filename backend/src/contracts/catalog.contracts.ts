@@ -39,6 +39,8 @@ export interface MarkdownDocView {
   number: number | null;
   title: string;
   markdown: string;
+  /** Nodo del capítulo (síntesis); null en las notas del material. */
+  nodeId: string | null;
 }
 
 /** Un material, con la forma del «curso» de la fase 1. */

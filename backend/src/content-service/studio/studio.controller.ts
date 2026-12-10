@@ -3,6 +3,7 @@ import { MessagePattern, Payload } from '@nestjs/microservices';
 import { ContentPatterns, type OwnedPayload } from '../../contracts/content.contracts.js';
 import type {
   ApproveArtifactDto,
+  ChapterEditableKind,
   CreateCategoryDto,
   CreateMaterialDto,
   CreateNodeDto,
@@ -12,12 +13,14 @@ import type {
   JobsQueryDto,
   NoteDto,
   ReviewQueryDto,
+  SaveChapterArtifactDto,
   StartMaterialDto,
   UpdateMaterialDto,
   UpdateNodeDto,
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
 import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/template.contracts.js';
+import { ChapterService } from './chapter.service.js';
 import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
 import { OutlineService } from './outline.service.js';
@@ -37,6 +40,7 @@ export class StudioController {
     private readonly queue: QueueService,
     private readonly review: ReviewService,
     private readonly notes: NoteService,
+    private readonly chapters: ChapterService,
   ) {}
 
   @MessagePattern(ContentPatterns.categoryCreate)
@@ -74,19 +78,45 @@ export class StudioController {
     return this.notebooks.startMaterial(ownerId, id, dto);
   }
 
+  // D10: el capítulo como espacio de trabajo.
+  @MessagePattern(ContentPatterns.chapterGet)
+  chapter(@Payload() { ownerId, id }: WithId) {
+    return this.chapters.detail(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.chapterArtifactSave)
+  saveChapterArtifact(@Payload() { ownerId, id, kind, dto }: WithId & { kind: ChapterEditableKind; dto: SaveChapterArtifactDto }) {
+    return this.chapters.saveArtifact(ownerId, id, kind, dto.contentMd);
+  }
+
+  @MessagePattern(ContentPatterns.chapterNoteCreate)
+  createChapterNote(@Payload() { ownerId, id, dto }: WithId & { dto: NoteDto }) {
+    return this.notes.create(ownerId, { node: id }, dto);
+  }
+
+  @MessagePattern(ContentPatterns.chapterNoteUpdate)
+  updateChapterNote(@Payload() { ownerId, id, slug, dto }: WithId & { slug: string; dto: NoteDto }) {
+    return this.notes.update(ownerId, { node: id }, slug, dto);
+  }
+
+  @MessagePattern(ContentPatterns.chapterNoteDelete)
+  deleteChapterNote(@Payload() { ownerId, id, slug }: WithId & { slug: string }) {
+    return this.notes.remove(ownerId, { node: id }, slug);
+  }
+
   @MessagePattern(ContentPatterns.noteCreate)
   createNote(@Payload() { ownerId, id, dto }: WithId & { dto: NoteDto }) {
-    return this.notes.create(ownerId, id, dto);
+    return this.notes.create(ownerId, { material: id }, dto);
   }
 
   @MessagePattern(ContentPatterns.noteUpdate)
   updateNote(@Payload() { ownerId, id, slug, dto }: WithId & { slug: string; dto: NoteDto }) {
-    return this.notes.update(ownerId, id, slug, dto);
+    return this.notes.update(ownerId, { material: id }, slug, dto);
   }
 
   @MessagePattern(ContentPatterns.noteDelete)
   deleteNote(@Payload() { ownerId, id, slug }: WithId & { slug: string }) {
-    return this.notes.remove(ownerId, id, slug);
+    return this.notes.remove(ownerId, { material: id }, slug);
   }
 
   @MessagePattern(ContentPatterns.materialDelete)

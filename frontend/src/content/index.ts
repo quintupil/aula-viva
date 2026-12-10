@@ -49,6 +49,8 @@ export interface Module {
   number: number
   title: string
   markdown: string
+  /** Nodo del capítulo: abre su detalle (`GET /api/nodes/:id`) para editar y tomar notas. */
+  nodeId: string | null
 }
 
 /** Archivo libre de `notas/` (apuntes personales del curso). */

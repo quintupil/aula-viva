@@ -1,6 +1,6 @@
 # El capítulo como espacio de trabajo: archivos, notas y edición (propuesta)
 
-Propuesta del 2026-12-10. **Estado: en diseño.** D10-a y D10-d ya están decididas (✅); las marcadas con ❓ siguen abiertas.
+Propuesta del 2026-12-10. **Estado: iteración 1 implementada (2026-12-10); iteraciones 2 y 3 en diseño.** D10-a y D10-d ya están decididas (✅); las marcadas con ❓ siguen abiertas.
 
 ## El requerimiento
 
@@ -202,7 +202,7 @@ Una herramienta de lectura, `aula_leer_capitulo`, podría darle al agente tus no
 
 | Iteración | Alcance | Migración |
 |---|---|---|
-| **1. Notas y edición** | `nodeId` en el catálogo, `GET /api/nodes/:id`, `PUT …/artifacts/:kind`, notas del capítulo (`…/notes`), `note` prohibido como salida de tareas, la página con «Editar» y «Mis notas». | Sí: índices de `artifacts` (D10-a). |
+| **1. Notas y edición** ✅ | `nodeId` en el catálogo, `GET /api/nodes/:id`, `PUT …/artifacts/:kind`, notas del capítulo (`…/notes`), `note` prohibido como salida de tareas, la página con «Editar» y «Mis notas». | Sí: índices de `artifacts` (D10-a). |
 | **2. Adjuntos** | Tablas `files` y `attachments`, volumen, subida y descarga, bloque «Archivos y enlaces», contador en Estructura. | Sí: `content` (`files`, `attachments`). |
 | **3. Historial y pulido** | Versiones con restaurar, aviso al aprobar sobre una edición manual (D10-b), arrastrar y soltar, respaldo del volumen. | No. |
 

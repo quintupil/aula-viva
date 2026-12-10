@@ -464,7 +464,7 @@ function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: Nod
             className="flex shrink-0 items-center gap-2 text-sm font-semibold"
           >
             <span className={`inline-block text-xs text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden>
-              ▶
+              {'\u25B6\uFE0E'}
             </span>
             {nodeLabel(template, node)}:
           </button>

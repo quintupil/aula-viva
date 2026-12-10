@@ -11,6 +11,7 @@ import { CONTENT_ENTITIES } from './entities.js';
 import { HealthController } from './health.controller.js';
 import { ProcessingController } from './processing/processing.controller.js';
 import { ProcessingService } from './processing/processing.service.js';
+import { ChapterService } from './studio/chapter.service.js';
 import { NoteService } from './studio/note.service.js';
 import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
@@ -22,6 +23,7 @@ import { InitContent1796852160295 } from './migrations/1796852160295-init-conten
 import { CreateContentTables1796857631667 } from './migrations/1796857631667-create-content-tables.js';
 import { CreateProcessingJobs1796864975073 } from './migrations/1796864975073-create-processing-jobs.js';
 import { NotebooksMaterialsTemplates1796880000000 } from './migrations/1796880000000-notebooks-materials-templates.js';
+import { ChapterNotes1797100000000 } from './migrations/1797100000000-chapter-notes.js';
 
 @Module({
   imports: [
@@ -47,6 +49,7 @@ import { NotebooksMaterialsTemplates1796880000000 } from './migrations/179688000
           CreateContentTables1796857631667,
           CreateProcessingJobs1796864975073,
           NotebooksMaterialsTemplates1796880000000,
+          ChapterNotes1797100000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
@@ -68,6 +71,7 @@ import { NotebooksMaterialsTemplates1796880000000 } from './migrations/179688000
     QueueService,
     ReviewService,
     NoteService,
+    ChapterService,
     ProcessingService,
   ],
 })

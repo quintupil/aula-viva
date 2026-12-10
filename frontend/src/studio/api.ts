@@ -192,6 +192,39 @@ const query = (params: Record<string, string | undefined>) => {
 
 type Created = { id: string; code: string; notebookId: string; notebookSlug: string }
 
+// ─── El capítulo (D10) ────────────────────────────────────────────────────────
+
+export type ChapterEditableKind = 'summary' | 'formatted_transcript'
+
+export interface ChapterArtifact {
+  id: string
+  title: string
+  contentMd: string
+  version: number
+  reviewStatus: 'draft' | 'approved' | 'discarded'
+  /** `user`, `claude_code` o `migration`. */
+  generatedBy: string
+  updatedAt: string
+}
+
+export interface ChapterNote {
+  slug: string
+  title: string
+  contentMd: string
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ChapterDetail {
+  node: { id: string; number: number | null; title: string; kind: string; label: string }
+  material: { id: string; code: string | null; title: string }
+  summary: ChapterArtifact | null
+  formattedTranscript: ChapterArtifact | null
+  notes: ChapterNote[]
+  source: { id: string; status: SourceStatus } | null
+}
+
 export const studioApi = {
   createCategory: (name: string) => request<{ id: string; slug: string; name: string }>('/categories', json('POST', { name })),
 
@@ -224,6 +257,18 @@ export const studioApi = {
     request<{ slug: string; title: string }>(`/materials/${materialId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
   deleteNote: (materialId: string, slug: string) =>
     request<void>(`/materials/${materialId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
+
+  /** El capítulo como espacio de trabajo (D10): síntesis, transcripción formateada y notas. */
+  chapter: (nodeId: string) => request<ChapterDetail>(`/nodes/${nodeId}`),
+  /** Guarda la síntesis o la transcripción formateada editadas: versión nueva, aprobada. */
+  saveChapterArtifact: (nodeId: string, kind: ChapterEditableKind, contentMd: string) =>
+    request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}`, json('PUT', { contentMd })),
+  createChapterNote: (nodeId: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/nodes/${nodeId}/notes`, json('POST', { contentMd })),
+  updateChapterNote: (nodeId: string, slug: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
+  deleteChapterNote: (nodeId: string, slug: string) =>
+    request<void>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
 
   templates: () => request<TemplateView[]>('/material-templates'),
   createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),

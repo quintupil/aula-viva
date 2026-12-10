@@ -279,6 +279,7 @@ erDiagram
 | `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts` | `content` | ✅ fase 1 | `1796852160295-init-content` (extensión `vector`), `1796857631667-create-content-tables` |
 | `processing_jobs` (+ `artifacts.job_id`) | `content` | ✅ fase 2 | `1796864975073-create-processing-jobs` |
 | `material_templates`, `materials` | `content` | ✅ fase 2.5 | `1796880000000-notebooks-materials-templates` |
+| (índices de `artifacts` para varias notas por capítulo, D10-a) | `content` | ✅ D10, iteración 1 | `1797100000000-chapter-notes` |
 | `files`, `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
@@ -335,7 +336,8 @@ Claves naturales (hacen idempotente la importación de los `.md`):
 
 Versiones y trabajos:
 
-- `artifacts (node_id, kind) WHERE is_current`: **único parcial**, una sola versión vigente de cada tipo por nodo.
+- `artifacts (node_id, kind) WHERE is_current AND kind <> 'note'`: **único parcial**, una sola versión vigente de cada tipo por nodo (síntesis, transcripción formateada).
+- `artifacts (node_id, slug) WHERE is_current AND kind = 'note'`: **único parcial**, varias notas por capítulo, una vigente por slug (D10-a). `CHK_artifacts_node_note_slug` exige slug en una nota de capítulo.
 - Para los artefactos sin nodo (notas, ficha): `(material_id, kind, slug) WHERE is_current` y, para los del cuaderno, `(notebook_id, kind, slug) WHERE is_current`.
 - `CHK_artifacts_owner`: `num_nonnulls(material_id, notebook_id) = 1`; un artefacto es del material o del cuaderno.
 - `processing_jobs (source_id) WHERE status IN ('queued', 'claimed')`: **único parcial**, un solo trabajo activo por recurso.

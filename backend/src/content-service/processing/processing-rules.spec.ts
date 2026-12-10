@@ -46,6 +46,18 @@ describe('processing-rules', () => {
     expect(() => assertOutputKind(template, 'note')).toThrow(RpcException);
   });
 
+  it('ninguna tarea puede generar una nota, aunque su plantilla la declare', () => {
+    const base = taskTemplate('format_and_summarize')!;
+    const template = { ...base, outputs: [...base.outputs, { ...base.outputs[0], kind: 'note' as const }] };
+    expect(() => assertOutputKind(template, 'note')).toThrow(RpcException);
+  });
+
+  it('el catálogo no declara notas como salida de ninguna tarea', () => {
+    for (const task of AGENT_TASKS) {
+      expect(taskTemplate(task)!.outputs.map((o) => o.kind)).not.toContain('note');
+    }
+  });
+
   it('el catálogo cubre las tareas que encolan las plantillas del sistema', () => {
     expect([...AGENT_TASKS].sort()).toEqual(['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page']);
     expect(taskTemplate('generate_quiz')).toBeUndefined();

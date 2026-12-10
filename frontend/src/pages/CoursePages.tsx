@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Markdown } from '../components/Markdown'
+import { ChapterWorkspace } from './studio/ChapterWorkspace'
 import { BackLink, Breadcrumbs, Card, EmptyState, NotFound, StatusBadge } from '../components/ui'
 import {
   categoryName,
@@ -229,7 +230,7 @@ function CourseSections({ course }: { course: Course }) {
                   className="shrink-0 rounded px-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <span className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden>
-                    ▶
+                    {'\u25B6\uFE0E'}
                   </span>
                 </button>
                 <Link
@@ -461,9 +462,13 @@ export function ModulePage() {
           { label: `Capítulo ${module.number}` },
         ]}
       />
-      <Card className="p-6 sm:p-10">
-        <Markdown markdown={module.markdown} courseId={course.id} />
-      </Card>
+      {module.nodeId ? (
+        <ChapterWorkspace key={module.nodeId} nodeId={module.nodeId} courseId={course.id} />
+      ) : (
+        <Card className="p-6 sm:p-10">
+          <Markdown markdown={module.markdown} courseId={course.id} />
+        </Card>
+      )}
       <nav aria-label="Capítulos" className="mt-6 grid gap-4 sm:grid-cols-2">
         {prev ? (
           <Link to={`${coursePath(course)}/modulos/${prev.slug}`} className="group">
