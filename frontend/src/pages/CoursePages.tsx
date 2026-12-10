@@ -233,7 +233,7 @@ export function CoursePage() {
               ['Inicio', course.startDate || '—'],
               ['Secciones', String(course.sections.length)],
               ['Capítulos', String(course.modules.length)],
-              ['Notas', String(course.notes.length)],
+              ['Recursos', String(course.notes.length)],
             ].map(([label, value]) => (
               <tr key={label}>
                 <th className="w-40 bg-slate-50 px-4 py-2.5 text-left font-medium text-slate-500 dark:bg-slate-800/50">
@@ -275,13 +275,13 @@ export function CoursePage() {
       </Card>
 
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Notas</h2>
+        <h2 className="text-lg font-semibold">Recursos</h2>
         <Link to={`${coursePath(course)}/notas/nueva`} className={secondaryLink}>
-          + Nueva nota
+          + Nuevo recurso
         </Link>
       </div>
       {course.notes.length === 0 ? (
-        <p className="mb-10 text-sm text-slate-500">Este material todavía no tiene notas. Escribe una con «+ Nueva nota».</p>
+        <p className="mb-10 text-sm text-slate-500">Este material todavía no tiene recursos. Agrega uno con «+ Nuevo recurso».</p>
       ) : (
         <>
           <div className="mb-10 grid gap-3 sm:grid-cols-2">
@@ -289,7 +289,7 @@ export function CoursePage() {
               <Link key={note.slug} to={`${coursePath(course)}/notas/${note.slug}`} className="group block">
                 <Card className="p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
                   <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                    📝 {note.title}
+                    📎 {note.title}
                   </span>
                 </Card>
               </Link>
@@ -444,7 +444,7 @@ export function NotePage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!course || !note) return <NotFound what="Nota" />
+  if (!course || !note) return <NotFound what="Recurso" />
 
   const remove = async () => {
     setBusy(true)
@@ -461,7 +461,7 @@ export function NotePage() {
 
   return (
     <div>
-      <Breadcrumbs items={[...courseCrumbs(course), { label: 'Notas' }, { label: note.title }]} />
+      <Breadcrumbs items={[...courseCrumbs(course), { label: 'Recursos' }, { label: note.title }]} />
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         {confirmDelete ? (
           <>
@@ -476,10 +476,10 @@ export function NotePage() {
         ) : (
           <>
             <Link to={`${coursePath(course)}/notas/${note.slug}/editar`} className={secondaryLink}>
-              Editar nota
+              Editar recurso
             </Link>
             <button type="button" className={dangerButton} onClick={() => setConfirmDelete(true)}>
-              Borrar nota
+              Borrar recurso
             </button>
           </>
         )}

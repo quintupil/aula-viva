@@ -80,13 +80,13 @@ export class NoteService {
 
 const titleOf = (markdown: string) => {
   const title = noteTitle(markdown);
-  if (!title) throw rpcError(400, 'La nota necesita un título: una línea que empiece con «# ».');
+  if (!title) throw rpcError(400, 'El recurso necesita un título: una línea que empiece con «# ».');
   return title;
 };
 
 async function currentNote(m: EntityManager, ownerId: string, materialId: string, slug: string): Promise<Artifact> {
   const material = await ownedMaterial(m, ownerId, materialId);
   const note = await m.findOne(Artifact, { where: { materialId: material.id, kind: 'note', nodeId: IsNull(), slug, isCurrent: true } });
-  if (!note) throw rpcError(404, 'No se encontró la nota.');
+  if (!note) throw rpcError(404, 'No se encontró el recurso.');
   return note;
 }

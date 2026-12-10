@@ -216,7 +216,7 @@ export class UpdateMaterialDto {
 
 /** Nota de un material en Markdown: el título es su primer `# `. */
 export class NoteDto {
-  @IsString() @MinLength(1, { message: 'La nota está vacía' }) @MaxLength(200_000) contentMd: string;
+  @IsString() @MinLength(1, { message: 'El recurso está vacío' }) @MaxLength(200_000) contentMd: string;
 }
 
 /** Empezar un material planificado (sin código): recibe su código `<PREFIJO>-NNN-<nombre-corto>`. */
