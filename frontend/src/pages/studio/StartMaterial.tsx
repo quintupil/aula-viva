@@ -4,6 +4,20 @@ import { reloadCatalog } from '../../content'
 import { errorMessage, studioApi } from '../../studio/api'
 import { inputClass, smallButton } from '../../studio/ui'
 
+/** Palabras que no aportan al código (`UD-NNN-<nombre>`). */
+const STOP_WORDS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'o', 'en', 'para', 'con', 'a', 'un', 'una', 'the', 'and', 'of', 'for', 'to', 'in', 'with', 'espanol', 'english'])
+
+/** Sugiere un nombre corto en forma de slug, de hasta 4 palabras: `Claude Code: Guía completa…` → `claude-code-guia-completa`. */
+const suggestShortName = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !STOP_WORDS.has(w))
+    .slice(0, 4)
+    .join('-')
+
 /**
  * «Empezar» un material planificado: pide el nombre corto (forma el código `UD-NNN-<nombre>`),
  * le asigna su código y abre su estructura. Es el mismo material; la fila del roadmap queda enlazada.
@@ -24,7 +38,7 @@ export function StartMaterial({
 
   if (shortName === null) {
     return (
-      <button type="button" className={`${smallButton} whitespace-nowrap text-indigo-700 dark:text-indigo-300`} title="Darle su código y empezar a cargar su estructura" onClick={() => setShortName(defaultShortName)}>
+      <button type="button" className={`${smallButton} whitespace-nowrap text-indigo-700 dark:text-indigo-300`} title="Darle su código y empezar a cargar su estructura" onClick={() => setShortName(suggestShortName(defaultShortName))}>
         ▶ Empezar
       </button>
     )

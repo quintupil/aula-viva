@@ -34,7 +34,7 @@ stateDiagram-v2
 ## Ciclo de vida
 
 1. **Planificar.** Agregar una fila crea un material `planned` sin código, con la **plantilla** elegida (por omisión, Curso de Udemy), en el **cuaderno** elegido. Si no eliges uno, se crea un cuaderno con el nombre que indiques (o el del material) y la categoría de la fila. El material se ve en la ficha de su cuaderno, en la sección **Planificados**.
-2. **Empezar.** `POST /api/materials/:id/start` con el nombre corto asigna el código `<PREFIJO>-NNN-<slug>` de su plantilla, pasa el material a `in_progress` con inicio hoy y deja la fila enlazada (Avance) en estado «en curso». Es el mismo material: conserva su id, su cuaderno y su lugar en el roadmap.
+2. **Empezar.** `POST /api/materials/:id/start` con el nombre corto asigna el código `<PREFIJO>-NNN-<slug>` de su plantilla, pasa el material a `in_progress` con inicio hoy y deja la fila enlazada (Avance) en estado «en curso». La URL y el autor de la fila completan los campos vacíos de la plantilla (el primer campo `url`, p. ej. `courseUrl`, y `instructor`/`author`). Es el mismo material: conserva su id, su cuaderno y su lugar en el roadmap.
 3. **Enlazar un material que ya existe.** Como hasta ahora: la columna Avance acepta el código de cualquier material (de cualquier plantilla). Si la fila tenía un material planificado, ese material se borra.
 4. **Quitar del roadmap.** Un material planificado se borra; **su cuaderno queda**, porque es un cuaderno real. Un material con código solo sale del roadmap.
 
@@ -46,7 +46,8 @@ stateDiagram-v2
 | Cuaderno de la fila | `notebookId` (existente) o `notebookTitle` (crea uno, con la categoría de la fila). Al editar una fila planificada, otro `notebookId` la **mueve**. Con código, el cuaderno se cambia desde «Editar material». |
 | Categoría de la fila | Es un dato de la fila (sirve para filtrar). Ya no se escribe en el cuaderno, que puede tener otros materiales; solo se usa al crear un cuaderno nuevo. |
 | Duplicados | Igual que antes: no puede haber dos filas con el mismo nombre o la misma URL (409). |
-| Empezar | Solo un material sin código (409 si ya lo tiene). Se pide el nombre corto; si falta, se usa el nombre corto de la fila. |
+| Empezar | Solo un material sin código (409 si ya lo tiene). Se pide el nombre corto; el campo viene relleno con una sugerencia en forma de slug (hasta 4 palabras, sin tildes ni palabras vacías como «de», «para», «Español») a partir del nombre corto de la fila o, si no hay, del título. Si el servidor lo recibe vacío, usa el nombre corto de la fila. |
+| Campos al empezar | `roadmapFieldValues` (`template-rules.ts`) copia la URL y el autor de la fila a los campos vacíos de la plantilla; nunca pisa un valor. La ficha del material usa la misma regla como respaldo, así que un material empezado antes de este cambio también muestra la URL. |
 | Cuadernos visibles | Todos, también los vacíos y los que solo tienen materiales planificados. |
 
 ## Vista y API
@@ -54,7 +55,8 @@ stateDiagram-v2
 | Cambio | Detalle |
 |---|---|
 | `RoadmapItemView` | Suma `templateKey`, `notebookId`, `notebookSlug` y `notebookTitle`. `id` sigue siendo el del material. |
-| `NotebookView` | Suma `planned`: los materiales sin código del cuaderno (`id`, `title`, `templateKey`, `url`, `priority`). |
+| `NotebookView` | Suma `planned`: los materiales sin código del cuaderno (`id`, `title`, `shortTitle`, `templateKey`, `url`, `priority`). `shortTitle` sugiere el nombre corto al empezar. |
+| `CourseView` | Suma `fields`: los campos de la plantilla con valor (`label`, `type`, `value`), que la ficha del material muestra (los `url` como enlace). |
 | `RoadmapItemDto` | Suma `templateKey`, `notebookId` y `notebookTitle`, opcionales. |
 | `POST /api/materials/:id/start` | Nuevo. Cuerpo `{ shortName? }`; responde `{ id, code, notebookId, notebookSlug }`. |
 | Ruta | El roadmap pasa a `/roadmap`; `/cursos/<plataforma>/roadmap` redirige. |

@@ -11,6 +11,7 @@ import type {
 import type { MaterialStatus } from '../../contracts/content.contracts.js';
 import { Artifact, Category, Material, type MaterialTemplate, Notebook, OutlineNode } from '../entities.js';
 import { templateViews, visibleTemplates } from '../studio/template.service.js';
+import { roadmapFieldValues } from '../studio/template-rules.js';
 import { leadingNumber } from './catalog-rules.js';
 
 const STATUS_TEXT: Record<MaterialStatus, string> = {
@@ -70,6 +71,7 @@ export class CatalogService {
       notebook.planned.push({
         id: material.id,
         title: material.title,
+        shortTitle: material.metadata.roadmap?.shortTitle || material.shortTitle || '',
         templateKey: template.key,
         url: material.metadata.roadmap?.url || null,
         priority: material.metadata.roadmap?.priority ?? '',
@@ -148,8 +150,17 @@ function courseView(
     status: material.metadata.statusText ?? STATUS_TEXT[material.status],
     startDate: material.startedAt ?? material.metadata.startDateText ?? '',
     repoUrl: material.repoUrl,
+    fields: fieldViews(material, template),
     sections,
     modules: docs('summary'),
     notes: docs('note'),
   };
+}
+
+/** Campos de la plantilla con valor. Si falta la URL o el autor, se usan los del roadmap. */
+function fieldViews(material: Material, template: MaterialTemplate) {
+  const values = { ...material.metadata, ...roadmapFieldValues(template.fields, material.metadata, material.metadata.roadmap) };
+  return template.fields
+    .map((f) => ({ label: f.label, type: f.type, value: values[f.key] == null ? '' : String(values[f.key]) }))
+    .filter((f) => f.value !== '');
 }

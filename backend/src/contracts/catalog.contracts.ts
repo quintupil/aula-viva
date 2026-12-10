@@ -58,9 +58,18 @@ export interface CourseView {
   status: string;
   startDate: string;
   repoUrl: string | null;
+  /** Campos de la plantilla con valor (`URL del curso en Udemy`, `Instructor`...), en su orden. */
+  fields: MaterialFieldView[];
   sections: SectionView[];
   modules: MarkdownDocView[];
   notes: MarkdownDocView[];
+}
+
+export interface MaterialFieldView {
+  label: string;
+  /** `text`, `url`, `number` o `date`: el frontend enlaza los `url`. */
+  type: string;
+  value: string;
 }
 
 export interface CategoryView {
@@ -84,6 +93,8 @@ export interface NotebookView {
 export interface PlannedMaterialView {
   id: string;
   title: string;
+  /** Nombre corto del roadmap (o del material); sugiere el código al empezarlo. */
+  shortTitle: string;
   templateKey: string;
   url: string | null;
   priority: string;

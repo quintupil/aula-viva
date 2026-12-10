@@ -238,6 +238,22 @@ export function CoursePage() {
                 <td className="px-4 py-2.5">{value}</td>
               </tr>
             ))}
+            {(course.fields ?? []).map((field) => (
+              <tr key={field.label}>
+                <th className="bg-slate-50 px-4 py-2.5 text-left font-medium text-slate-500 dark:bg-slate-800/50">
+                  {field.label}
+                </th>
+                <td className="px-4 py-2.5 break-all">
+                  {field.type === 'url' ? (
+                    <a href={field.value} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline dark:text-indigo-400">
+                      {field.value} ↗
+                    </a>
+                  ) : (
+                    field.value
+                  )}
+                </td>
+              </tr>
+            ))}
             {course.repoUrl && (
               <tr>
                 <th className="bg-slate-50 px-4 py-2.5 text-left font-medium text-slate-500 dark:bg-slate-800/50">

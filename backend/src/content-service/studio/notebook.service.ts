@@ -13,7 +13,7 @@ import { rpcError } from '../catalog/catalog-rules.js';
 import { Category, Material, type MaterialMetadata, Notebook } from '../entities.js';
 import { ownedMaterial, ownedNotebook, templateOf } from './ownership.js';
 import { templateByKey } from './template.service.js';
-import { cleanFields, freeSlugAmong, nextMaterialCode, RESERVED_FIELD_KEYS } from './template-rules.js';
+import { cleanFields, freeSlugAmong, nextMaterialCode, RESERVED_FIELD_KEYS, roadmapFieldValues } from './template-rules.js';
 import { slugify } from './text-rules.js';
 
 /** Categoría por slug; null si no se indica. */
@@ -176,7 +176,8 @@ export class NotebookService {
   /**
    * Empieza un material planificado: le asigna su código `<PREFIJO>-NNN-<nombre-corto>`, lo
    * pasa a «en curso» con inicio hoy y, si está en el roadmap, deja la fila «en curso» (ahora
-   * enlazada, porque el material ya tiene código). Es el mismo material: conserva id y cuaderno.
+   * enlazada, porque el material ya tiene código). La URL y el autor del roadmap completan los
+   * campos vacíos de la plantilla. Es el mismo material: conserva id y cuaderno.
    */
   startMaterial(ownerId: string, id: string, dto: StartMaterialDto) {
     return this.dataSource.transaction(async (m) => {
@@ -190,7 +191,9 @@ export class NotebookService {
       material.status = 'in_progress';
       material.startedAt = new Date().toISOString().slice(0, 10);
       if (material.metadata.roadmap) {
-        material.metadata = { ...material.metadata, roadmap: { ...material.metadata.roadmap, status: 'en curso' } };
+        // La URL y el autor del roadmap pasan a los campos de la plantilla (p. ej. `courseUrl`, `instructor`).
+        const fromRoadmap = roadmapFieldValues(template.fields, material.metadata, material.metadata.roadmap);
+        material.metadata = { ...material.metadata, ...fromRoadmap, roadmap: { ...material.metadata.roadmap, status: 'en curso' } };
       }
       await m.save(material);
       const notebook = await m.findOneByOrFail(Notebook, { id: material.notebookId });

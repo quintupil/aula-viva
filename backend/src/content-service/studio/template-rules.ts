@@ -136,3 +136,25 @@ export function freeSlugAmong(base: string, taken: Set<string>): string {
   for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
   return slug;
 }
+
+/** Claves de campo que reciben el autor del roadmap. */
+const AUTHOR_FIELD_KEYS = ['instructor', 'author', 'autor'];
+
+/**
+ * Campos de la plantilla que el roadmap puede completar: el primer campo `url` recibe la URL
+ * y el de autor (`instructor`, `author`) el autor. Solo devuelve los que están vacíos en `values`.
+ */
+export function roadmapFieldValues(
+  fields: TemplateField[],
+  values: Record<string, unknown>,
+  roadmap: { url?: string; author?: string } | undefined,
+): Record<string, string> {
+  if (!roadmap) return {};
+  const empty = (key: string) => values[key] === undefined || values[key] === null || values[key] === '';
+  const result: Record<string, string> = {};
+  const urlField = fields.find((f) => f.type === 'url');
+  if (urlField && roadmap.url && empty(urlField.key)) result[urlField.key] = roadmap.url;
+  const authorField = fields.find((f) => f.type === 'text' && AUTHOR_FIELD_KEYS.includes(f.key));
+  if (authorField && roadmap.author && empty(authorField.key)) result[authorField.key] = roadmap.author;
+  return result;
+}

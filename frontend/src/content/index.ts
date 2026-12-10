@@ -31,6 +31,7 @@ export interface RoadmapEntry extends RoadmapItem {
 export interface PlannedMaterial {
   id: string
   title: string
+  shortTitle: string
   templateKey: string
   url: string | null
   priority: string
@@ -74,6 +75,8 @@ export interface Course {
   status: string
   startDate: string
   repoUrl: string | null
+  /** Campos de la plantilla con valor (`URL del curso en Udemy`, `Instructor`...). */
+  fields: { label: string; type: string; value: string }[]
   sections: Section[]
   modules: Module[]
   notes: Note[]

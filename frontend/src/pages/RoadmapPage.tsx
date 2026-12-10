@@ -785,7 +785,7 @@ export function RoadmapPage() {
                       {item.courseId ? (
                         <Progress courseId={item.courseId} />
                       ) : (
-                        <StartMaterial materialId={item.id} templateKey={item.templateKey} defaultShortName={item.shortTitle} />
+                        <StartMaterial materialId={item.id} templateKey={item.templateKey} defaultShortName={item.shortTitle || item.title} />
                       )}
                     </td>
                     <td className="px-4 py-3">

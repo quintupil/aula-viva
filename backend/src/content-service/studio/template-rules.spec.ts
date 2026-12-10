@@ -4,6 +4,7 @@ import {
   cleanFields,
   nextMaterialCode,
   parentError,
+  roadmapFieldValues,
   type TemplateShape,
   templateChangeErrors,
   templateErrors,
@@ -102,5 +103,26 @@ describe('estructura y códigos', () => {
   it('numera el código por prefijo', () => {
     expect(nextMaterialCode('UD', ['UD-001-a', 'UD-002-b', 'LB-009-c', null], 'Docker K8s')).toBe('UD-003-docker-k8s');
     expect(nextMaterialCode('LB', [], 'AWS in Action')).toBe('LB-001-aws-in-action');
+  });
+});
+
+describe('roadmapFieldValues', () => {
+  const fields = [
+    { key: 'courseUrl', label: 'URL del curso en Udemy', type: 'url' as const },
+    { key: 'instructor', label: 'Instructor', type: 'text' as const },
+  ];
+  const roadmap = { url: 'https://www.udemy.com/course/x/', author: 'Ana' };
+
+  it('completa la URL y el autor vacíos con los del roadmap', () => {
+    expect(roadmapFieldValues(fields, {}, roadmap)).toEqual({ courseUrl: roadmap.url, instructor: 'Ana' });
+  });
+
+  it('no pisa valores que ya tiene el material', () => {
+    expect(roadmapFieldValues(fields, { courseUrl: 'https://otra/', instructor: 'Luis' }, roadmap)).toEqual({});
+  });
+
+  it('sin roadmap o sin campos que calcen no devuelve nada', () => {
+    expect(roadmapFieldValues(fields, {}, undefined)).toEqual({});
+    expect(roadmapFieldValues([{ key: 'isbn', label: 'ISBN', type: 'text' }], {}, roadmap)).toEqual({});
   });
 });

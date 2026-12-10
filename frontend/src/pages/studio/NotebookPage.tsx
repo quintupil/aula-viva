@@ -272,7 +272,7 @@ function Planned({ notebook }: { notebook: Notebook }) {
                     </a>
                   )}
                 </span>
-                <StartMaterial materialId={p.id} templateKey={p.templateKey} defaultShortName="" />
+                <StartMaterial materialId={p.id} templateKey={p.templateKey} defaultShortName={p.shortTitle || p.title} />
               </li>
             ))}
           </ul>
