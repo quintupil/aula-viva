@@ -1,9 +1,11 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Card, EmptyState } from '../components/ui'
-import { type Course, coursePath, findCourse, findTemplate, type RoadmapEntry } from '../content'
+import { request } from '../auth/api'
+import { type Course, coursePath, findCourse, findTemplate, reloadCatalog, roadmap, type RoadmapEntry } from '../content'
 import {
   type ChapterStage,
+  errorMessage,
   formatDuration,
   type MaterialProgress,
   type ProgressChapter,
@@ -348,6 +350,85 @@ function KpiRow({ entries, progress }: { entries: RoadmapEntry[]; progress: Mate
   )
 }
 
+// ---------- Empezados fuera del roadmap ----------
+
+/** Valor de un campo de la plantilla por su tipo (`url`) o por su etiqueta. */
+const fieldValue = (course: Course, test: (f: Course['fields'][number]) => boolean) => course.fields.find(test)?.value ?? ''
+
+/**
+ * Materiales empezados (con código) que no están en el roadmap: el visor no los muestra en los
+ * grupos, así que se avisa aquí con su avance y se ofrece agregarlos (fila con Avance = su código).
+ */
+function OutsideRoadmap({ byCode }: { byCode: Map<string, MaterialProgress> }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const inRoadmap = new Set(roadmap.map((e) => e.courseId).filter(Boolean))
+  const outside = [...byCode.values()]
+    .filter((p) => !inRoadmap.has(p.code))
+    .map((p) => ({ progress: p, course: findCourse(p.code) }))
+    .filter((x): x is { progress: MaterialProgress; course: Course } => x.course !== undefined)
+  if (outside.length === 0) return null
+
+  const add = async (course: Course) => {
+    setBusy(course.id)
+    setError(null)
+    try {
+      await request('/roadmap', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: course.title,
+          courseId: course.id,
+          status: 'en curso',
+          url: fieldValue(course, (f) => f.type === 'url') || undefined,
+          author: fieldValue(course, (f) => /instructor|autor/i.test(f.label)) || undefined,
+        }),
+      })
+      await reloadCatalog()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Card className="mb-6 border-amber-300 px-5 py-4 dark:border-amber-800">
+      <p className="text-sm font-medium">
+        ⚠ {outside.length === 1 ? '1 material empezado no está' : `${outside.length} materiales empezados no están`} en el roadmap
+      </p>
+      <p className="mt-0.5 text-xs text-slate-500">Su avance y sus horas no cuentan en los indicadores ni en los grupos hasta que lo agregues.</p>
+      {error && (
+        <div className="mt-2">
+          <Notice kind="error">{error}</Notice>
+        </div>
+      )}
+      <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+        {outside.map(({ progress, course }) => (
+          <li key={course.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <span className="min-w-0">
+              <Link to={coursePath(course)} className="font-medium hover:text-indigo-600 hover:underline dark:hover:text-indigo-400">
+                {findTemplate(course.platformSlug)?.icon} {course.title}
+              </Link>
+              <span className="ml-2 text-xs text-slate-500">
+                {progress.stages.read} de {progress.chapters} leídos
+                {progress.readingSeconds > 0 && ` · ⏱ ${formatDuration(progress.readingSeconds)}`}
+              </span>
+            </span>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void add(course)}
+              className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              {busy === course.id ? 'Agregando…' : '+ Agregar al roadmap'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 // ---------- El tablero ----------
 
 const GROUPS: { status: string; label: string; open: boolean }[] = [
@@ -381,11 +462,18 @@ export function ProgressBoard({ entries }: { entries: RoadmapEntry[] }) {
 
   if (error) return <Notice kind="error">{error}</Notice>
   if (!byCode) return <p className="text-sm text-slate-500">Cargando el avance…</p>
-  if (entries.length === 0) return <EmptyState>Ningún material coincide con el filtro.</EmptyState>
+  if (entries.length === 0)
+    return (
+      <>
+        <OutsideRoadmap byCode={byCode} />
+        <EmptyState>Ningún material coincide con el filtro.</EmptyState>
+      </>
+    )
 
   const progress = entries.map((e) => byCode.get(e.courseId)).filter((p): p is MaterialProgress => p !== undefined)
   return (
     <div>
+      <OutsideRoadmap byCode={byCode} />
       <KpiRow entries={entries} progress={progress} />
       <div className="mb-3">
         <StageLegend />

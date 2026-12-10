@@ -60,6 +60,11 @@ describe('ritmo y estimación', () => {
     expect(pacePerWeek([daysAgo(40)], now)).toBeNull();
   });
 
+  it('con menos de 3 lecturas en el período no hay ritmo (ni estimación)', () => {
+    expect(pacePerWeek([daysAgo(1), daysAgo(2)], now)).toBeNull();
+    expect(weeksLeft(447, pacePerWeek([daysAgo(1)], now))).toBeNull();
+  });
+
   it('las semanas que faltan se redondean hacia arriba', () => {
     expect(weeksLeft(10, 3)).toBe(4);
     expect(weeksLeft(0, 3)).toBeNull();

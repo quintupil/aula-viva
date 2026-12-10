@@ -69,7 +69,8 @@ Accesibilidad: cada barra tiene su texto al lado, y la cuadrícula tiene `aria-l
 - **Etapa de cada capítulo** (la más avanzada): sintetizado (síntesis vigente no descartada) › por revisar (borrador o recurso `processed`) › en cola (`pending` / `processing`) › con error (`failed`) › sin procesar.
 - **Avance %:** leídos / capítulos (D11-a). Lo sintetizado se ve como una segunda capa en la barra.
 - **Siguiente:** el primer capítulo, en el orden del temario, que no está sintetizado.
-- **Ritmo:** capítulos marcados como leídos por semana en las últimas 4 semanas (D11-a). Sin lecturas en ese período: no se estima.
+- **Ritmo:** capítulos marcados como leídos por semana en las últimas 4 semanas (D11-a). Con menos de 3 lecturas en ese período no se estima: con una sola, la estimación daría cientos de semanas.
+- **Fuera del roadmap:** un material empezado que no está en el roadmap no entra en los grupos ni en los indicadores; el visor lo avisa arriba, con su avance, y ofrece «+ Agregar al roadmap» (una fila con Avance = su código).
 - **Lectura:** horas de las últimas 4 semanas, con barritas por semana de las últimas 12 (el indicador que reemplazó a «Capítulos sintetizados»).
 - **Días:** se agrupan en la zona horaria del navegador (`?tz=`), para que una lectura de noche no caiga en el día siguiente.
 - **Última actividad:** la fecha más reciente entre síntesis, notas, adjuntos y textos cargados del material.

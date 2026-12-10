@@ -65,11 +65,17 @@ export function chapterStage(input: {
 /** Período del ritmo: las últimas 4 semanas. */
 export const PACE_DAYS = 28;
 
-/** Capítulos leídos por semana en las últimas 4 semanas (un decimal); null si no leíste ninguno. */
+/** Lecturas mínimas en el período para estimar: con una o dos, el ritmo no dice nada todavía. */
+export const PACE_MIN_READS = 3;
+
+/**
+ * Capítulos leídos por semana en las últimas 4 semanas (un decimal); null con menos de
+ * `PACE_MIN_READS` lecturas en ese período.
+ */
 export function pacePerWeek(readDates: Date[], now: Date): number | null {
   const since = now.getTime() - PACE_DAYS * 86_400_000;
   const count = readDates.filter((d) => d.getTime() >= since && d.getTime() <= now.getTime()).length;
-  return count === 0 ? null : Math.round((count / (PACE_DAYS / 7)) * 10) / 10;
+  return count < PACE_MIN_READS ? null : Math.round((count / (PACE_DAYS / 7)) * 10) / 10;
 }
 
 /** Semanas que faltan a ese ritmo, redondeadas hacia arriba; null sin ritmo o sin nada pendiente. */
