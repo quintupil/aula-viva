@@ -244,8 +244,27 @@ export interface Attachment {
   createdAt: string
 }
 
-/** Tamaño máximo por archivo (D10-d); el servidor responde 413 si se supera. */
-export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
+/** Tamaño legible: 512 KB, 3.4 MB, 500 MB. */
+export const formatBytes = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  const mb = bytes / 1024 / 1024
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`
+}
+
+let limitsRequest: Promise<{ maxBytes: number }> | null = null
+
+/**
+ * Tamaño máximo por archivo que acepta el servidor (`FILES_MAX_BYTES`). Se pide una vez por
+ * sesión de la página; si falla, se vuelve a pedir la próxima vez.
+ */
+export function attachmentLimits(): Promise<{ maxBytes: number }> {
+  limitsRequest ??= request<{ maxBytes: number }>('/attachments/limits').catch((error: unknown) => {
+    limitsRequest = null
+    throw error
+  })
+  return limitsRequest
+}
 
 /** Dónde cuelga un adjunto: un capítulo o el material entero. */
 export type AttachmentScope = { node: string } | { material: string }
@@ -278,7 +297,7 @@ export function uploadAttachment(
     }
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as Attachment)
-      else if (xhr.status === 413) reject(new ApiError(413, 'El archivo supera los 100 MB.'))
+      else if (xhr.status === 413) reject(new ApiError(413, 'El archivo supera el tamaño máximo permitido.'))
       else reject(new ApiError(xhr.status, messageFrom(xhr.response, xhr.status)))
     }
     xhr.onerror = () => reject(new ApiError(0, 'No se pudo conectar con el servidor'))

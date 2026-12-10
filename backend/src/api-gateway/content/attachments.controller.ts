@@ -36,7 +36,7 @@ import { FileJanitor } from './file-janitor.service.js';
 
 const P = ContentPatterns;
 
-/** Límite por archivo (D10-d: cualquier tipo, hasta 100 MB). Más grande: 413, sin guardar nada. */
+/** Límite por archivo (D10-d: cualquier tipo, hasta 500 MB). Más grande: 413, sin guardar nada. */
 const MAX_BYTES = filesMaxBytes(process.env.FILES_MAX_BYTES);
 
 /** Subida en streaming al disco por omisión de `@nestjs/storage`; la clave la arma el gateway. */
@@ -60,6 +60,12 @@ export class AttachmentsController {
     private readonly disk: StorageDisk,
     private readonly janitor: FileJanitor,
   ) {}
+
+  /** El tamaño máximo por archivo, para que la interfaz avise antes de subir (`FILES_MAX_BYTES`). */
+  @Get('attachments/limits')
+  limits(): { maxBytes: number } {
+    return { maxBytes: MAX_BYTES };
+  }
 
   /** Archivos y enlaces de un capítulo o del material (D10, iteración 3: también del material). */
   @Get('nodes/:id/attachments')

@@ -168,7 +168,7 @@ Scopes de los tokens de API: las rutas GET usan `content:read` y el resto `conte
   4. Las URL firmadas (`signedUpload`, `signedUrl`) quedan para cuando se use S3.
 - **Volumen:** `files` en `docker-compose.yml`, montado **solo en el api-gateway** (`/data/files`). Fuera de Docker: `FILES_DIR` en `.env` (por omisión, `./data/files`, que se agrega al `.gitignore`).
 - **Subida:** `multipart/form-data` con `FileInterceptor` de `@nestjs/platform-express` (multer) y el motor `uploadToDisk`, que escribe en el volumen sin guardar el archivo en memoria. Si content-service rechaza el adjunto (por ejemplo, el capítulo no es del usuario), el gateway borra el archivo recién escrito.
-- ✅ **D10-d (decidida el 2026-12-10): se acepta cualquier tipo de archivo, hasta 100 MB** (`FILES_MAX_BYTES`, configurable). El límite se aplica en multer (`limits.fileSize`), así que un archivo más grande se corta mientras se sube y responde 413. El límite del proxy de Vite y el de un futuro reverse proxy tienen que ser iguales o mayores.
+- ✅ **D10-d (decidida el 2026-12-10): se acepta cualquier tipo de archivo, hasta 500 MB** (`FILES_MAX_BYTES`, configurable; eran 100 MB y se subió el mismo día). La interfaz pide el límite al servidor (`GET /api/attachments/limits`) y avisa antes de subir. El límite se aplica en multer (`limits.fileSize`), así que un archivo más grande se corta mientras se sube y responde 413. El límite del proxy de Vite y el de un futuro reverse proxy tienen que ser iguales o mayores.
 - **Seguridad, más estricta por aceptar cualquier tipo:**
   - En disco, el archivo se llama `{2 primeros caracteres}/{file_id}`, sin extensión. El nombre original solo se guarda como dato (`files.filename`), limpio de rutas (`../`) y caracteres de control.
   - El `mime_type` que manda el navegador no se usa para decidir nada: se guarda como dato.
@@ -244,7 +244,7 @@ Cada iteración se puede entregar y usar por separado. La 1 no depende del almac
 | Id | Pregunta | Estado |
 |---|---|---|
 | D10-a | ¿Una nota o varias por capítulo? | ✅ Varias, cada una con título propio (2026-12-10). |
-| D10-d | ¿Lista de tipos permitidos o cualquier tipo hasta 100 MB? | ✅ Cualquier tipo, hasta 100 MB; descarga siempre como adjunto (2026-12-10). |
+| D10-d | ¿Lista de tipos permitidos o cualquier tipo hasta 100 MB? | ✅ Cualquier tipo, hasta 500 MB (eran 100 MB); descarga siempre como adjunto (2026-12-10). |
 | D10-b | ¿Advertir al aprobar un reproceso sobre una síntesis editada a mano? | ✅ Sí, en Revisión; y `aula migrar` conserva lo editado o procesado en la app (2026-12-10). |
 | D10-c | ¿`@nestjs/storage` o `FileStorage` propio? | ✅ `@nestjs/storage`, con `sha256` nulo por ahora (2026-12-10). |
 | D10-e | ¿Unificar «Recursos» (notas del material) con «Mis notas» y «Archivos»? | ✅ «Notas» 📝 y «Archivos y enlaces» 📎 en los dos niveles; «recurso» solo para el texto que se procesa (2026-12-10). |

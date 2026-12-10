@@ -16,8 +16,11 @@ export const newStorageKey = () => storageKeyFor(randomUUID());
 /** El id del archivo a partir de su clave (la última parte). */
 export const fileIdOf = (storageKey: string) => storageKey.slice(storageKey.lastIndexOf('/') + 1);
 
-/** 100 MB por archivo (D10-d). Se lee al cargar el módulo: el límite de multer es estático. */
-export const DEFAULT_FILES_MAX_BYTES = 100 * 1024 * 1024;
+/**
+ * 500 MB por archivo (D10-d; eran 100 MB hasta el 2026-12-10). Se lee al cargar el módulo: el
+ * límite de multer es estático. El frontend lo pide con `GET /api/attachments/limits`.
+ */
+export const DEFAULT_FILES_MAX_BYTES = 500 * 1024 * 1024;
 
 export function filesMaxBytes(value: string | undefined): number {
   const n = Number(value);

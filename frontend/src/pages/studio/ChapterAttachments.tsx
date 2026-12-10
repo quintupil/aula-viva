@@ -4,18 +4,14 @@ import {
   type Attachment,
   type AttachmentScope,
   attachmentDownloadUrl,
+  attachmentLimits,
   errorMessage,
-  MAX_ATTACHMENT_BYTES,
+  formatBytes,
   studioApi,
   uploadAttachment,
 } from '../../studio/api'
 import { dangerButton, inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
 
-const formatSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
 
 const iconFor = (a: Attachment) => {
   if (a.kind === 'link') return '🔗'
@@ -33,7 +29,7 @@ interface Upload {
 }
 
 /**
- * Archivos y enlaces de un capítulo o del material (D10, iteraciones 2 y 3): cualquier tipo de archivo hasta 100 MB
+ * Archivos y enlaces de un capítulo o del material (D10, iteraciones 2 y 3): cualquier tipo de archivo hasta el límite del servidor (500 MB por omisión)
  * (D10-d), subido con barra de progreso, y enlaces externos. Los PDF y las imágenes se pueden
  * abrir en el navegador; el resto se descarga.
  */
@@ -55,12 +51,24 @@ export function ChapterAttachments({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  // Límite del servidor; mientras no llega (o si falla), el servidor igual responde 413.
+  const [maxBytes, setMaxBytes] = useState<number | null>(null)
+
+  useEffect(() => {
+    let active = true
+    attachmentLimits()
+      .then(({ maxBytes }) => active && setMaxBytes(maxBytes))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
 
   const upload = async (files: FileList | File[]) => {
     setError(null)
     for (const file of Array.from(files)) {
-      if (file.size > MAX_ATTACHMENT_BYTES) {
-        setError(`«${file.name}» supera los 100 MB.`)
+      if (maxBytes !== null && file.size > maxBytes) {
+        setError(`«${file.name}» pesa ${formatBytes(file.size)} y el máximo es ${formatBytes(maxBytes)}.`)
         continue
       }
       const { promise, abort } = uploadAttachment(scope, file, (progress) =>
@@ -176,7 +184,7 @@ export function ChapterAttachments({
       >
         {attachments.length === 0 ? (
           <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700">
-            Arrastra aquí un PDF, un ZIP o cualquier archivo (hasta 100 MB), o agrega un enlace.
+            Arrastra aquí un PDF, un ZIP o cualquier archivo{maxBytes !== null && ` (hasta ${formatBytes(maxBytes)})`}, o agrega un enlace.
           </p>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -228,7 +236,7 @@ export function ChapterAttachments({
                         <span className="font-medium">{a.title}</span>
                       )}
                       <span className="ml-2 text-xs text-slate-400">
-                        {a.kind === 'link' ? a.url : `${a.file?.filename} · ${formatSize(a.file?.sizeBytes ?? 0)}`}
+                        {a.kind === 'link' ? a.url : `${a.file?.filename} · ${formatBytes(a.file?.sizeBytes ?? 0)}`}
                       </span>
                     </span>
                     <span className="flex items-center gap-1">

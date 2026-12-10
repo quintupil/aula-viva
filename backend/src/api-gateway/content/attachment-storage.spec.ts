@@ -12,7 +12,8 @@ describe('attachment-storage', () => {
     expect(storageKeyFor(fileIdOf(key))).toBe(key);
   });
 
-  it('el límite es 100 MB salvo que FILES_MAX_BYTES diga otro número válido', () => {
+  it('el límite es 500 MB salvo que FILES_MAX_BYTES diga otro número válido', () => {
+    expect(DEFAULT_FILES_MAX_BYTES).toBe(500 * 1024 * 1024);
     expect(filesMaxBytes(undefined)).toBe(DEFAULT_FILES_MAX_BYTES);
     expect(filesMaxBytes('abc')).toBe(DEFAULT_FILES_MAX_BYTES);
     expect(filesMaxBytes('-5')).toBe(DEFAULT_FILES_MAX_BYTES);

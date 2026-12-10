@@ -81,7 +81,7 @@ services:
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
       # D10: archivos adjuntos (solo el gateway los ve; content-service guarda los metadatos)
       FILES_DIR: /data/files
-      FILES_MAX_BYTES: ${FILES_MAX_BYTES:-104857600}
+      FILES_MAX_BYTES: ${FILES_MAX_BYTES:-524288000}
     volumes:
       - files:/data/files
     ports:
