@@ -38,7 +38,7 @@ const numberOfFile = (name: string) => {
 }
 
 /**
- * Estructura y recursos de un material (`/cursos/:plataforma/:id/estructura`), con los niveles
+ * Estructura y transcripciones de un material (`/cursos/:plataforma/:id/estructura`), con los niveles
  * de su plantilla: pegar el temario (si la plantilla lo admite), agregar o editar nodos y
  * cargar el texto de los nodos que aceptan recursos. Lo cargado queda **pendiente**.
  */
@@ -98,7 +98,7 @@ export function StructurePage() {
       />
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Estructura y recursos</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Estructura y transcripciones</h1>
           <p className="mt-1 text-sm text-slate-500">
             {template ? `${template.icon ?? ''} ${template.name} · ` : ''}
             {course.title}
