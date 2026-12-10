@@ -1,4 +1,5 @@
-import { Link, Navigate, useParams } from 'react-router'
+import { useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Markdown } from '../components/Markdown'
 import { BackLink, Breadcrumbs, Card, EmptyState, NotFound, StatusBadge } from '../components/ui'
 import {
@@ -16,8 +17,11 @@ import {
   platformPath,
   type Platform,
   sectionOfModule,
+  reloadCatalog,
   useCatalogVersion,
 } from '../content'
+import { errorMessage, studioApi } from '../studio/api'
+import { dangerButton, Notice } from '../studio/ui'
 
 const templateNameOf = (course: Course) => findTemplate(course.platformSlug)?.name ?? course.platformSlug
 
@@ -436,16 +440,55 @@ export function NotePage() {
   const { plataformaId, cursoId, notaId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
   const note = course?.notes.find((n) => n.slug === notaId)
+  const navigate = useNavigate()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   if (!course || !note) return <NotFound what="Nota" />
+
+  const remove = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await studioApi.deleteNote(course.materialId, note.slug)
+      await reloadCatalog()
+      navigate(coursePath(course))
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
 
   return (
     <div>
       <Breadcrumbs items={[...courseCrumbs(course), { label: 'Notas' }, { label: note.title }]} />
-      <div className="mb-4 flex justify-end">
-        <Link to={`${coursePath(course)}/notas/${note.slug}/editar`} className={secondaryLink}>
-          Editar nota
-        </Link>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+        {confirmDelete ? (
+          <>
+            <span className="text-sm">¿Borrar «{note.title}»?</span>
+            <button type="button" disabled={busy} className={dangerButton} onClick={() => void remove()}>
+              Sí, borrar
+            </button>
+            <button type="button" className={secondaryLink} onClick={() => setConfirmDelete(false)}>
+              No
+            </button>
+          </>
+        ) : (
+          <>
+            <Link to={`${coursePath(course)}/notas/${note.slug}/editar`} className={secondaryLink}>
+              Editar nota
+            </Link>
+            <button type="button" className={dangerButton} onClick={() => setConfirmDelete(true)}>
+              Borrar nota
+            </button>
+          </>
+        )}
       </div>
+      {error && (
+        <div className="mb-4">
+          <Notice kind="error">{error}</Notice>
+        </div>
+      )}
       <Card className="p-6 sm:p-10">
         <Markdown markdown={note.markdown} courseId={course.id} />
       </Card>
