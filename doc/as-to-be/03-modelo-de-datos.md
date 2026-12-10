@@ -2,96 +2,212 @@
 
 Dos esquemas en la misma base:
 
-- **`auth`**: lo que ya existe (`users`) más los tokens de API. Desde la fase 1, `users` y el historial de migraciones de auth-service están en `auth` (antes estaban en `public`).
-- **`content`**: todo el dominio de cuadernos. Existe desde la fase 0 (lo crea `content-service` al arrancar).
+- **`auth`**: `users` y `api_tokens`. Desde la fase 1, `users` y el historial de migraciones de auth-service están en `auth` (antes estaban en `public`).
+- **`content`**: todo el dominio de cuadernos y materiales. Lo crea `content-service` al arrancar, con su propia tabla `content.migrations`.
 
-> **Decisión D9 (fase 2.6):** el roadmap son materiales de cualquier plantilla con `roadmap_position`, cada uno en un cuaderno real; uno planificado no tiene código hasta que se empieza (`POST /api/materials/:id/start`). Ver [10-roadmap.md](10-roadmap.md).
->
-> **Decisión D8 (fase 2.5):** el cuaderno pasa a ser el tema y aparecen `materials` y `material_templates`. Lo que este documento dice del cuaderno (tipo, código, estado, estructura, recursos) pasa al **material**. El modelo vigente está en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
+La fuente de verdad son las migraciones (`backend/src/auth-service/migrations/` y `backend/src/content-service/migrations/`). Este documento las resume, y las marca así:
 
-**Decisión D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. En los demás documentos, los estados se nombran por su etiqueta ("Pendiente", "Planificado"); aquí está la correspondencia con el valor real. Los enums ya definidos están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
+- ✅ La tabla ya existe (se indica la fase).
+- 🔜 La tabla es de una fase futura: es el diseño objetivo y puede cambiar.
+
+Decisiones que dan forma al modelo:
+
+- **D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. Los enums están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
+- **D8 (fase 2.5):** el cuaderno es el **tema** y el **material** (curso, libro, documentación) es dueño de la estructura, los recursos, los trabajos y los artefactos. Las plantillas de material son datos. Detalle en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
+- **D9 (fase 2.6):** el roadmap son materiales de cualquier plantilla con `roadmap_position`, cada uno en un cuaderno real. Un material planificado no tiene código hasta que se empieza (`POST /api/materials/:id/start`). Ver [10-roadmap.md](10-roadmap.md).
 
 ## Diagrama entidad-relación
+
+### Vigente (fases 1 a 3)
 
 ```mermaid
 erDiagram
     users ||--o{ api_tokens : "tiene"
     users ||--o{ categories : "es dueño"
     users ||--o{ notebooks : "es dueño"
+    users |o--o{ material_templates : "es dueño (null: sistema)"
     categories |o--o{ notebooks : "agrupa"
-    notebooks ||--o{ outline_nodes : "estructura"
+    notebooks ||--o{ materials : "contiene"
+    material_templates ||--o{ materials : "define"
+    materials ||--o{ outline_nodes : "estructura"
     outline_nodes |o--o{ outline_nodes : "padre de"
-    notebooks ||--o{ sources : "contiene"
+    materials ||--o{ sources : "contiene"
     outline_nodes |o--o{ sources : "recurso de"
-    files |o--o{ sources : "archivo de"
     sources |o--o{ sources : "deriva en"
-    notebooks ||--o{ processing_jobs : "encola"
+    materials ||--o{ processing_jobs : "encola"
     sources |o--o{ processing_jobs : "se procesa en"
-    notebooks ||--o{ artifacts : "contiene"
-    outline_nodes |o--o{ artifacts : "material de"
+    outline_nodes |o--o{ processing_jobs : "nodo de"
+    materials |o--o{ artifacts : "material de"
+    notebooks |o--o{ artifacts : "transversal"
+    outline_nodes |o--o{ artifacts : "artefacto de"
     sources |o--o{ artifacts : "generado desde"
     processing_jobs |o--o{ artifacts : "produce"
-    artifacts |o--o{ flashcards : "origen de"
-    notebooks ||--o{ flashcards : "contiene"
-    flashcards ||--o{ review_logs : "se repasa en"
-    notebooks ||--o{ quiz_questions : "contiene"
-    quiz_questions ||--o{ quiz_attempts : "se responde en"
-    sources |o--o{ chunks : "se fragmenta en"
-    artifacts |o--o{ chunks : "se fragmenta en"
 
     users {
         uuid id PK
-        varchar email UK
+        varchar email UK "trim + minúsculas"
         varchar name
-        varchar password_hash
+        varchar password_hash "scrypt"
         timestamptz created_at
     }
     api_tokens {
         uuid id PK
         uuid user_id FK
-        varchar name "ej. claude-code, cli"
+        varchar name "ej. claude-code"
+        varchar key_id UK "el id de aula_id_secreto"
         varchar token_hash UK "nunca el token en claro"
-        text_array scopes "content:read, jobs:process…"
+        text_array scopes "content:read, content:write, jobs:process"
+        timestamptz created_at
         timestamptz last_used_at
         timestamptz expires_at
     }
     categories {
         uuid id PK
-        uuid owner_id FK
-        varchar slug
+        uuid owner_id "users.id (otro esquema, sin FK)"
+        varchar slug "único por dueño"
         varchar name
         int position
+        timestamptz created_at
+        timestamptz updated_at
     }
     notebooks {
         uuid id PK
-        uuid owner_id FK
+        uuid owner_id
         uuid category_id FK
-        varchar code UK "ej. UD-002-sh-claude-code-01"
-        notebook_type type "udemy, book, docs, free"
+        varchar slug "único por dueño; /cuadernos/:slug"
+        varchar title
+        text description
+        int position
+        jsonb metadata
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    material_templates {
+        uuid id PK
+        uuid owner_id "null: plantilla del sistema"
+        varchar key "único por dueño; va en la URL"
+        varchar name
+        text description
+        varchar icon
+        varchar code_prefix "UD, LB…"
+        varchar outline_import "null o udemy"
+        jsonb levels "1 a 4 niveles"
+        jsonb fields "campos de la ficha"
+        int position
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    materials {
+        uuid id PK
+        uuid owner_id "copia del dueño del cuaderno"
+        uuid notebook_id FK
+        uuid template_id FK
+        varchar code "único por dueño; null si es planificado"
         varchar title
         varchar short_title
         text description
-        notebook_status status "planned, in_progress, paused, completed, archived"
-        priority priority "high, medium, low"
+        varchar status "planned, in_progress, paused, completed, archived"
+        varchar priority "high, medium, low"
         date started_at
         varchar repo_url
-        jsonb metadata "específico del tipo"
+        jsonb metadata "campos de la plantilla + textos de la migración"
         int roadmap_position "null si no está en el roadmap"
+        int position "orden dentro del cuaderno"
         timestamptz created_at
         timestamptz updated_at
     }
     outline_nodes {
         uuid id PK
-        uuid notebook_id FK
+        uuid material_id FK
         uuid parent_id FK "null en la raíz"
-        node_kind kind "section, chapter, part, topic, page"
+        varchar kind "clave de un nivel de la plantilla"
+        varchar slug "clave natural de la importación"
         int number "número visible: Sección 3"
         varchar title
         int position "orden entre hermanos"
         int page_start "libros"
         int page_end "libros"
         varchar url "documentación"
+        timestamptz created_at
+        timestamptz updated_at
     }
+    sources {
+        uuid id PK
+        uuid material_id FK
+        uuid node_id FK "null: recurso del material entero"
+        uuid parent_source_id FK "ej. capítulo extraído del PDF"
+        varchar kind "transcript, markdown, pdf, url, text"
+        varchar channel "web, filesystem, migration, crawler"
+        varchar title
+        text raw_text "crudo, nunca se pisa"
+        varchar url
+        varchar origin_path "clave natural del canal filesystem"
+        char checksum "sha256 del contenido"
+        varchar status "pending … discarded"
+        text status_reason "motivo del error o del descarte"
+        timestamptz fetched_at "snapshot de URL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    processing_jobs {
+        uuid id PK
+        uuid material_id FK
+        uuid source_id FK
+        uuid node_id FK
+        varchar task "job_task"
+        varchar processor "claude_code, worker_local, worker_api"
+        varchar status "queued, claimed, completed, failed, cancelled"
+        int priority
+        int attempts
+        int max_attempts "3 por omisión"
+        varchar locked_by "quién lo tomó"
+        timestamptz lease_until "JOB_LEASE_SECONDS, 900"
+        jsonb payload "parámetros de la tarea"
+        text error
+        timestamptz created_at
+        timestamptz started_at
+        timestamptz finished_at
+    }
+    artifacts {
+        uuid id PK
+        uuid material_id FK "exactamente uno de los dos"
+        uuid notebook_id FK "exactamente uno de los dos"
+        uuid node_id FK
+        uuid source_id FK
+        uuid job_id FK
+        varchar kind "artifact_kind"
+        varchar slug "notas y artefactos sin nodo"
+        varchar title
+        text content_md
+        jsonb content_json "mapa mental, plan de lectura…"
+        int version
+        boolean is_current "una versión vigente"
+        varchar review_status "draft, approved, discarded"
+        varchar generated_by "user, migration, claude_code"
+        jsonb source_refs "páginas, URLs, minutos citados"
+        varchar origin_path "archivo .md de la migración"
+        char checksum "detecta cambios al reimportar"
+        timestamptz created_at
+    }
+```
+
+`owner_id` apunta a `auth.users`, pero está en otro esquema y lo administra otro servicio, así que no hay FK: el aislamiento lo garantiza `content-service`, que filtra todas las consultas por `owner_id`.
+
+### Fases futuras 🔜
+
+Archivos (PDF), repaso espaciado, pruebas y RAG. Cuelgan del material o del cuaderno, igual que los artefactos.
+
+```mermaid
+erDiagram
+    files |o--o{ sources : "archivo de"
+    materials ||--o{ flashcards : "contiene"
+    artifacts |o--o{ flashcards : "origen de"
+    flashcards ||--o{ review_logs : "se repasa en"
+    materials ||--o{ quiz_questions : "contiene"
+    quiz_questions ||--o{ quiz_attempts : "se responde en"
+    sources |o--o{ chunks : "se fragmenta en"
+    artifacts |o--o{ chunks : "se fragmenta en"
+
     files {
         uuid id PK
         varchar storage_key UK
@@ -101,63 +217,9 @@ erDiagram
         char sha256
         timestamptz created_at
     }
-    sources {
-        uuid id PK
-        uuid notebook_id FK
-        uuid node_id FK "null: recurso del cuaderno entero"
-        uuid parent_source_id FK "ej. capítulo extraído del PDF"
-        uuid file_id FK
-        source_kind kind "transcript, markdown, pdf, url, text"
-        source_channel channel "web, filesystem, migration, crawler"
-        varchar title
-        text raw_text "crudo, nunca se pisa"
-        varchar url
-        varchar origin_path "clave natural del canal filesystem"
-        char checksum "sha256 del contenido"
-        source_status status "pending, processing, processed, approved, failed, discarded"
-        text status_reason "motivo del error o del descarte"
-        timestamptz fetched_at "snapshot de URL"
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    processing_jobs {
-        uuid id PK
-        uuid notebook_id FK
-        uuid source_id FK
-        job_task task
-        job_processor processor "claude_code, worker_api, worker_local"
-        job_status status "queued, claimed, completed, failed, cancelled"
-        int priority
-        int attempts
-        int max_attempts
-        varchar locked_by "quién lo tomó"
-        timestamptz lease_until
-        jsonb payload "parámetros de la tarea"
-        text error
-        timestamptz created_at
-        timestamptz started_at
-        timestamptz finished_at
-    }
-    artifacts {
-        uuid id PK
-        uuid notebook_id FK
-        uuid node_id FK
-        uuid source_id FK
-        uuid job_id FK
-        artifact_kind kind
-        varchar title
-        text content_md
-        jsonb content_json "mapa mental, plan de lectura…"
-        int version
-        boolean is_current "una versión vigente por nodo y tipo"
-        review_status review_status "draft, approved, discarded"
-        varchar generated_by "human, claude-code, id del modelo"
-        jsonb source_refs "páginas, URLs, minutos citados"
-        timestamptz created_at
-    }
     flashcards {
         uuid id PK
-        uuid notebook_id FK
+        uuid material_id FK
         uuid node_id FK
         uuid artifact_id FK
         text front
@@ -168,7 +230,7 @@ erDiagram
         real difficulty "FSRS"
         int reps
         int lapses
-        card_state state "new, learning, review, relearning"
+        varchar state "new, learning, review, relearning"
         boolean suspended
     }
     review_logs {
@@ -180,9 +242,9 @@ erDiagram
     }
     quiz_questions {
         uuid id PK
-        uuid notebook_id FK
+        uuid material_id FK
         uuid node_id FK
-        question_type type "multiple_choice, true_false, open"
+        varchar type "multiple_choice, true_false, open"
         text prompt
         jsonb options
         jsonb answer
@@ -198,7 +260,7 @@ erDiagram
     }
     chunks {
         uuid id PK
-        uuid notebook_id FK
+        uuid material_id FK
         uuid source_id FK
         uuid artifact_id FK
         int position
@@ -208,49 +270,88 @@ erDiagram
     }
 ```
 
+## Tablas
+
+| Tabla | Esquema | Estado | Migración |
+|---|---|---|---|
+| `users` | `auth` | ✅ antes de la fase 1 | `1764072000000-create-users` (+ `1796852160296-reindex-users-after-pgvector-image`) |
+| `api_tokens` | `auth` | ✅ fase 3 | `1797000000000-create-api-tokens` |
+| `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts` | `content` | ✅ fase 1 | `1796852160295-init-content` (extensión `vector`), `1796857631667-create-content-tables` |
+| `processing_jobs` (+ `artifacts.job_id`) | `content` | ✅ fase 2 | `1796864975073-create-processing-jobs` |
+| `material_templates`, `materials` | `content` | ✅ fase 2.5 | `1796880000000-notebooks-materials-templates` |
+| `files`, `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
+
+La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
+
 ## Notas del modelo
 
-### `notebooks.metadata` por tipo
+### `materials.metadata`
 
-Lo específico de cada tipo va en `jsonb`, validado con un DTO por tipo en el `content-service`. Así no hacen falta tablas por tipo:
+Lo específico de cada tipo de material va en `jsonb`. Las claves las define la plantilla (`material_templates.fields`, con tipo `text`, `url`, `number` o `date`), y `content-service` valida tipos y obligatorios y rechaza claves desconocidas. Así no hacen falta tablas por tipo.
 
-| Tipo | Campos de `metadata` |
-|---|---|
-| `udemy` | `courseUrl`, `instructor`, `totalHours`, `language`, `certificateUrl` |
-| `book` | `author`, `publisher`, `year`, `isbn`, `totalPages`, `edition`, `readingGoal` (para qué lo leo) |
-| `docs` | `baseUrl`, `llmsTxtUrl`, `sitemapUrl`, `docVersion`, `includePatterns`, `excludePatterns` |
-| `free` | sin campos fijos |
+Hay tres claves reservadas, que guardan los textos originales de los `.md` para que la app muestre exactamente lo mismo: `statusText` (columna Estado de `_index.md`), `startDateText` (Inicio que no es una fecha) y `roadmap` (la fila del roadmap, con sus textos tal cual).
 
-Desde la fase 1, además, `metadata` guarda los textos originales de los `.md` para que la app muestre exactamente lo mismo: `statusText` (columna Estado de `_index.md`), `startDateText` (Inicio que no es una fecha) y `roadmap` (la fila del roadmap, con sus textos tal cual).
+### `material_templates.levels`
 
-### Enums principales
+Cada nivel tiene `kind` (`[a-z][a-z0-9_]*`, único en la plantilla), `label`, `plural`, `numbered`, y opcionalmente `sources` (recursos que acepta) y `tasks` (la primera se encola al cargar un recurso). `outline_nodes.kind` guarda la clave del nivel. Las reglas están en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
 
-| Enum | Valor → etiqueta en la interfaz | En código |
-|---|---|---|
-| `notebook_type` | `udemy` Curso de Udemy · `book` Libro · `docs` Documentación oficial · `free` Cuaderno libre | ✅ `NOTEBOOK_TYPES` |
-| `notebook_status` | `planned` Planificado · `in_progress` En curso · `paused` Pausado · `completed` Terminado · `archived` Archivado | ✅ `NOTEBOOK_STATUSES` |
-| `source_status` | `pending` Pendiente de proceso · `processing` Procesando · `processed` Procesado, por revisar · `approved` Aprobado · `failed` Error · `discarded` Descartado | ✅ `SOURCE_STATUSES` |
-| `job_status` | `queued` En cola · `claimed` Tomado · `completed` Completado · `failed` Fallido · `cancelled` Cancelado | ✅ `JOB_STATUSES` |
-| `job_processor` | `claude_code` · `worker_local` · `worker_api` | ✅ `JOB_PROCESSORS` |
-| `review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | ✅ `REVIEW_STATUSES` |
-| `priority` | `high` Alta · `medium` Media · `low` Baja | ✅ `PRIORITIES` |
-| `node_kind` | `section` Sección · `chapter` Capítulo · `part` Parte · `topic` Tema · `page` Página | ✅ `NODE_KINDS` |
-| `source_kind` | `transcript` Transcripción · `markdown` · `pdf` · `url` · `text` Texto | ✅ `SOURCE_KINDS` |
-| `source_channel` | `web` · `filesystem` · `migration` Migración · `crawler` | ✅ `SOURCE_CHANNELS` |
-| `job_task` | `format_and_summarize` (lo que hace hoy la skill), `extract_pdf_outline`, `extract_pdf_text`, `summarize_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes` | fase 2 en adelante |
-| `artifact_kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha del cuaderno · `notebook_summary` Resumen del cuaderno | ✅ `ARTIFACT_KINDS` (en la fase 1 se usan `summary`, `note` y `overview`) |
+Las plantillas del sistema (`owner_id` nulo, de solo lectura) son `udemy`, `book`, `docs` y `free`; las inserta la migración de la fase 2.5.
+
+### `api_tokens`
+
+El token completo es `aula_<key_id>_<secreto>` y se muestra una sola vez al crearlo. auth-service busca por `key_id` y compara el hash del secreto (`token_hash`). Los scopes se comprueban por ruta en el gateway (`api-token-scopes.ts`): `jobs:process` para `/mcp`, `content:read` para GET y `content:write` para el resto.
+
+### Enums
+
+Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Postgres: agregar un valor es reemplazar el `CHECK` en una migración nueva, sin reescribir la tabla.
+
+| Enum | Columna | Valor → etiqueta en la interfaz | En código |
+|---|---|---|---|
+| `material_status` | `materials.status` | `planned` Planificado · `in_progress` En curso · `paused` Pausado · `completed` Terminado · `archived` Archivado | `MATERIAL_STATUSES` |
+| `priority` | `materials.priority` | `high` Alta · `medium` Media · `low` Baja | `PRIORITIES` |
+| `source_status` | `sources.status` | `pending` Pendiente de proceso · `processing` Procesando · `processed` Procesado, por revisar · `approved` Aprobado · `failed` Error · `discarded` Descartado | `SOURCE_STATUSES` |
+| `source_kind` | `sources.kind` | `transcript` Transcripción · `markdown` · `pdf` · `url` · `text` Texto | `SOURCE_KINDS` |
+| `source_channel` | `sources.channel` | `web` · `filesystem` · `migration` Migración · `crawler` | `SOURCE_CHANNELS` |
+| `job_status` | `processing_jobs.status` | `queued` En cola · `claimed` Tomado · `completed` Completado · `failed` Fallido · `cancelled` Cancelado | `JOB_STATUSES` |
+| `job_processor` | `processing_jobs.processor` | `claude_code` · `worker_local` · `worker_api` | `JOB_PROCESSORS` |
+| `job_task` | `processing_jobs.task` | `format_and_summarize` (la única con catálogo hoy, en `task-catalog.ts`), `extract_pdf_outline`, `extract_pdf_text`, `summarize_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes` | `JOB_TASKS` |
+| `review_status` | `artifacts.review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | `REVIEW_STATUSES` |
+| `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota (en la interfaz, «Recurso») · `overview` Ficha · `notebook_summary` Resumen del cuaderno | `ARTIFACT_KINDS` |
+
+Ya no son enums:
+
+- **`outline_nodes.kind`**: su `CHECK` solo valida el formato (`^[a-z][a-z0-9_]{0,19}$`); los valores válidos los define la plantilla del material. `NODE_KINDS` queda como referencia de los niveles de las plantillas del sistema.
+- **`notebooks.type`**: lo reemplazó la plantilla del material (`materials.template_id`). `NOTEBOOK_TYPES` solo lo usa la migración de la fase 2.5.
 
 ### Índices y restricciones importantes
 
-- `sources (notebook_id, origin_path)` **único** cuando `origin_path` no es nulo: reimportar el mismo archivo actualiza en vez de duplicar.
-- `sources (notebook_id, checksum)` índice: detectar contenido idéntico subido dos veces.
-- `artifacts (node_id, kind) WHERE is_current` **único parcial**: una sola versión vigente de cada tipo por nodo. Para los artefactos sin nodo (notas, ficha), lo mismo con `(notebook_id, kind, slug)`.
-- `notebooks (owner_id, code)` y `categories (owner_id, slug)` **únicos**, y `outline_nodes (notebook_id, kind, slug)` **único** cuando hay slug: son las claves naturales de la importación.
-- Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Postgres: agregar un valor es reemplazar el `CHECK`, sin reescribir la tabla.
-- `processing_jobs (status, processor, priority, created_at)`: para tomar el siguiente trabajo rápido.
-- `outline_nodes (notebook_id, parent_id, position)`: el orden del árbol.
-- `chunks` con índice HNSW sobre `embedding` cuando llegue la fase RAG.
-- Todas las consultas del `content-service` filtran por `owner_id` (aislamiento por usuario).
+Claves naturales (hacen idempotente la importación de los `.md`):
+
+- `categories (owner_id, slug)` y `notebooks (owner_id, slug)`: **únicos**.
+- `materials (owner_id, code)`: **único** cuando `code` no es nulo (un material planificado no tiene código).
+- `material_templates (COALESCE(owner_id, '0000…'), key)`: **único**; las plantillas del sistema comparten un mismo espacio de claves.
+- `outline_nodes (material_id, kind, slug)`: **único** cuando hay slug.
+- `sources (material_id, origin_path)`: **único** cuando `origin_path` no es nulo; reimportar el mismo archivo actualiza en vez de duplicar.
+
+Versiones y trabajos:
+
+- `artifacts (node_id, kind) WHERE is_current`: **único parcial**, una sola versión vigente de cada tipo por nodo.
+- Para los artefactos sin nodo (notas, ficha): `(material_id, kind, slug) WHERE is_current` y, para los del cuaderno, `(notebook_id, kind, slug) WHERE is_current`.
+- `CHK_artifacts_owner`: `num_nonnulls(material_id, notebook_id) = 1`; un artefacto es del material o del cuaderno.
+- `processing_jobs (source_id) WHERE status IN ('queued', 'claimed')`: **único parcial**, un solo trabajo activo por recurso.
+- `CHK_processing_jobs_attempts`: `0 <= attempts <= max_attempts`.
+
+Consultas frecuentes:
+
+- `processing_jobs (status, processor, priority DESC, created_at)`: tomar el siguiente trabajo (`FOR UPDATE SKIP LOCKED`).
+- `processing_jobs (material_id, created_at DESC)`: la cola de un material.
+- `outline_nodes (material_id, parent_id, position)`: el orden del árbol.
+- `materials (notebook_id, position)` y `materials (owner_id, roadmap_position) WHERE roadmap_position IS NOT NULL`: los materiales de un cuaderno y el roadmap.
+- `sources (material_id, checksum)` y `sources (status)`: contenido repetido y recursos pendientes.
+- `api_tokens (user_id, created_at)`: la lista de tokens en **Mi cuenta**.
+- 🔜 `chunks` con índice HNSW sobre `embedding` cuando llegue la fase RAG.
+
+Borrados: borrar un cuaderno borra sus materiales y, en cascada, su estructura, recursos, trabajos y artefactos. Una plantilla en uso no se puede borrar (`ON DELETE RESTRICT`).
 
 ## Máquinas de estado
 
