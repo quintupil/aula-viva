@@ -10,6 +10,7 @@ import { AuthController } from './auth/auth.controller.js';
 import { CookieAuth } from './auth/cookie-auth.provider.js';
 import { CatalogController } from './content/catalog.controller.js';
 import { ContentClient } from './content/content-client.service.js';
+import { StudioController } from './content/studio.controller.js';
 import { HealthController } from './health/health.controller.js';
 
 /** ClientProxy TCP hacia un microservicio, con host y puerto desde la configuración. */
@@ -37,7 +38,7 @@ const tcpClient = (name: string, hostVar: string, portVar: string, defaultPort: 
     AuthenticationModule.forRoot({}),
     TerminusModule.forRoot({ gracefulShutdownTimeoutMs: 2000 }),
   ],
-  controllers: [AuthController, HealthController, CatalogController],
+  controllers: [AuthController, HealthController, CatalogController, StudioController],
   providers: [AuthClient, CookieAuth, ContentClient],
 })
 export class ApiGatewayModule {}

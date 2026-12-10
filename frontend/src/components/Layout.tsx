@@ -83,6 +83,12 @@ function Sidebar() {
       >
         Inicio
       </NavLink>
+      <NavLink to="/cola" className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
+        ⏳ Cola de trabajos
+      </NavLink>
+      <NavLink to="/revision" className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
+        ✅ Revisión
+      </NavLink>
       {platforms.map((platform) => (
         <details
           key={platform.slug}
@@ -174,7 +180,9 @@ export function Layout() {
           </Link>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          <span className="hidden text-slate-600 sm:inline dark:text-slate-300">{user?.name}</span>
+          <Link to="/cuenta" title="Mi cuenta" className="hidden text-slate-600 hover:text-indigo-600 hover:underline sm:inline dark:text-slate-300 dark:hover:text-indigo-400">
+            {user?.name}
+          </Link>
           <button
             type="button"
             onClick={() => void logout()}

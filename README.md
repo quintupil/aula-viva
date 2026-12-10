@@ -72,9 +72,19 @@ Los servicios leen `../.env`. Ojo: si los contenedores también están corriendo
 | `backend/` | `npx vitest run src/auth-service/auth.service.spec.ts` | Una sola prueba |
 | `frontend/` | `npm run dev` / `npm run build` / `npm run lint` | Servidor de desarrollo, build de producción y lint |
 | raíz de las notas | `node app-doc-curso/frontend/scripts/migrar-contenido.ts [--dry-run]` | Cargar o actualizar los `.md` en la base (variables `AULA_EMAIL`, `AULA_PASSWORD`, `AULA_API_URL`) |
+| cualquiera | `node frontend/scripts/importar-transcripciones.ts --curso <ID> <carpeta> [--dry-run]` | Subir las transcripciones (`.txt`, `.md`, `.vtt`, `.srt`) de una carpeta; cada archivo va al capítulo cuyo número inicia su nombre. Mismas variables. |
 | raíz | `docker compose logs -f api-gateway auth-service content-service` | Ver los logs de los servicios |
 | raíz | `curl localhost:3000/api/ready` | Comprobar que cada microservicio y su base de datos responden (503 si alguno falla). `/api/health` solo indica que el gateway está vivo. |
 | raíz | `docker compose down` (`-v` borra también la base de datos) | Detener todo |
+
+## Armar un curso desde la web (fase 2)
+
+1. **+ Nuevo curso** (inicio o página de la plataforma): nombre, nombre corto (forma el código `UD-NNN-...`), categoría (se puede crear ahí mismo), estado y URLs.
+2. **Estructura y transcripciones** (`/cursos/udemy/<ID>/estructura`): pega el temario de Udemy, revisa la vista previa e impórtalo; o agrega secciones y capítulos a mano. Los títulos se editan con un clic.
+3. Carga la transcripción de cada capítulo (pegada o desde un archivo), o sube varios archivos a la vez. Cada una queda **Pendiente** con un trabajo **En cola**.
+4. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
+5. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
+6. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
 
 ## Cómo se lee el contenido
 

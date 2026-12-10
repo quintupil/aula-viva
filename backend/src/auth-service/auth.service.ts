@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { RpcException } from '@nestjs/microservices';
 import type {
   AuthResult,
+  ChangePasswordPayload,
   LoginDto,
   PublicUser,
   RegisterDto,
@@ -39,6 +40,21 @@ export class AuthService {
       await this.users.updatePasswordHash(found.user.id, await this.passwordHasher.hash(dto.password));
     }
     return this.issue(found.user);
+  }
+
+  /**
+   * Cambia la contraseña tras comprobar la actual. Las sesiones abiertas siguen valiendo hasta
+   * que vence su token (SESSION_TTL_SECONDS).
+   */
+  async changePassword({ userId, currentPassword, newPassword }: ChangePasswordPayload): Promise<{ ok: true }> {
+    const found = await this.users.findCredentialsById(userId);
+    const valid = await this.passwordHasher.verify(currentPassword, found?.passwordHash);
+    if (!valid || !found) throw unauthorized('La contraseña actual no es correcta');
+    if (currentPassword === newPassword) {
+      throw new RpcException({ statusCode: 400, message: 'La contraseña nueva debe ser distinta de la actual' } satisfies RpcErrorPayload);
+    }
+    await this.users.updatePasswordHash(userId, await this.passwordHasher.hash(newPassword));
+    return { ok: true };
   }
 
   /** Valida el token y carga el usuario actual (si se borró, la sesión deja de valer al instante). */

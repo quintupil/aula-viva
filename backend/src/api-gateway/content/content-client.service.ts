@@ -44,6 +44,11 @@ export class ContentClient {
     return this.send<{ ok: true }>(ContentPatterns.roadmapDelete, { ownerId, id });
   }
 
+  /** Mensaje de la fase 2 con el dueño de la sesión. */
+  call<T>(pattern: string, ownerId: string, payload: object = {}): Promise<T> {
+    return this.send<T>(pattern, { ownerId, ...payload });
+  }
+
   private send<T>(pattern: string, payload: unknown, timeoutMs?: number): Promise<T> {
     return sendRpc<T>(this.client, pattern, payload, { serviceName: 'contenido', logger: this.logger, timeoutMs });
   }

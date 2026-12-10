@@ -101,6 +101,7 @@ export class CatalogService {
 
     return {
       id: notebook.code ?? '',
+      notebookId: notebook.id,
       platformSlug: PLATFORM.slug,
       categorySlug,
       title: notebook.title,

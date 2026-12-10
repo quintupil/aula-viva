@@ -72,6 +72,8 @@ El frontend no tiene pruebas. Para comprobarlo, usa `npm run build` (incluye el 
 - `vite.config.ts` solo tiene el proxy de `/api` (a `API_URL`).
 - Rutas: todas las de un curso cuelgan de `/cursos/:plataforma/:id` (las antiguas sin plataforma redirigen). Las notas están en `/cursos/:plataforma/:id/notas/:slug` y el roadmap en `/cursos/udemy/roadmap`. `ProtectedRoute` y `GuestRoute` (`src/auth/`) separan las páginas privadas del login y el registro.
 - El contenido ya no va en el bundle: la API lo entrega solo con sesión y cada usuario ve lo que importó.
+- Fase 2 (edición desde la web): las pantallas están en `src/pages/studio/` y sus llamadas en `src/studio/api.ts`. Rutas: `/cursos/:plataforma/nuevo`, `/cursos/:plataforma/:id/editar`, `/cursos/:plataforma/:id/estructura`, `/cola`, `/revision` y `/cuenta`. Las pantallas de edición usan `Course.notebookId` y llaman a `reloadCatalog()` después de cambiar el árbol.
+- `scripts/importar-transcripciones.ts` (`aula importar`) sube una carpeta de transcripciones a un curso. Comparte el inicio de sesión con `aula migrar` en `scripts/aula-api.ts`.
 
 ## Backend: NestJS 12 en ESM
 
@@ -84,7 +86,7 @@ El frontend no tiene pruebas. Para comprobarlo, usa `npm run build` (incluye el 
 
   El `Dockerfile` construye una imagen por servicio con `ARG APP`.
 - `src/contracts/auth.contracts.ts` lo comparten el gateway y auth-service:
-  - los patrones de mensaje `auth.register`, `auth.login`, `auth.verify` y `auth.health`;
+  - los patrones de mensaje `auth.register`, `auth.login`, `auth.verify`, `auth.changePassword` y `auth.health`;
   - el token `AUTH_SERVICE`;
   - `PublicUser`;
   - los DTOs, con class-validator;
@@ -97,6 +99,7 @@ El frontend no tiene pruebas. Para comprobarlo, usa `npm run build` (incluye el 
 - auth-service usa TypeORM y Postgres con `synchronize: false`, en el esquema `auth` (`search_path=auth`, así las migraciones sin esquema caen ahí). `initAuthDataSource` crea el esquema, traslada `public.migrations` y `public.users` de una base anterior a la fase 1 y luego corre las migraciones (`migrationsRun: false`). Las migraciones se registran a mano en `auth-service.module.ts`. Las contraseñas se hashean con scrypt.
 - content-service es dueño del esquema `content` (`schema: 'content'` en TypeORM, con su propia tabla `content.migrations`). TypeORM no crea el esquema, así que `initContentDataSource` (`dataSourceFactory`) lo crea antes de correr las migraciones; por eso usa `migrationsRun: false`. Las migraciones también se registran a mano, en `content-service.module.ts`.
 - content-service, `catalog/`: `ImportService` (importación idempotente por claves naturales; un artefacto que cambió se guarda como versión nueva), `CatalogService` (arma `CatalogView`) y `RoadmapService` (fila con Avance = el cuaderno del curso; sin Avance = cuaderno `planned` sin código). Las reglas puras están en `catalog-rules.ts`. Los enums son `varchar` + `CHECK`, y los textos originales de los `.md` se guardan en `notebooks.metadata` para mostrar exactamente lo mismo.
+- content-service, `studio/` (fase 2): `OutlineService` (categorías, cuadernos, árbol y temario pegado), `QueueService` (transcripciones y `processing_jobs`) y `ReviewService` (aprobar o descartar borradores). Las transiciones de estado válidas están en `state-rules.ts` (409 si no se permite) y la limpieza de `.vtt`/`.srt` y el parser del temario en `text-rules.ts`. Hay un solo trabajo activo por recurso (índice único parcial); cancelar un trabajo descarta su recurso. Las rutas REST están en `api-gateway/content/studio.controller.ts` y los DTOs en `contracts/studio.contracts.ts`.
 - PostgreSQL usa la imagen `pgvector/pgvector:pg17`: la primera migración de content-service ejecuta `CREATE EXTENSION vector`, así que una imagen sin pgvector falla al arrancar.
 - Convenciones ESM: los imports relativos terminan en `.js`, se usa `import.meta.dirname` en lugar de `__dirname`, y los mocks se crean con `vi.fn()`. Las pruebas son `*.spec.ts` junto al código. `@nestjs/observe` se quitó a propósito.
 - Los servicios leen `../.env` cuando corren fuera de Docker. En Docker, las variables vienen de `docker-compose.yml`; auth-service y content-service no publican puertos y solo se alcanzan dentro de la red de Docker.

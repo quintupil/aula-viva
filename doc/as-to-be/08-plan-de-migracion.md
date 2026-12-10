@@ -17,7 +17,7 @@ flowchart LR
 |---|---|---|
 | **0. Decisiones y esqueleto** ✅ | Resolver las decisiones abiertas (abajo). `content-service` vacío con su módulo, contratos y la primera migración. Imagen de Postgres con pgvector. | `docker compose up` levanta los 4 servicios; las pruebas pasan. **Cumplido el 2026-12-09** (ver [resultado de la fase 0](#resultado-de-la-fase-0)). |
 | **1. Contenido a la base de datos** ✅ | Tablas `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts`. Comando `aula migrar` que reutiliza `parse.ts`. API de lectura. Frontend leyendo de la API (fuera `import.meta.glob`). Roadmap como cuadernos `planned` (Planificado). Mover `users` del esquema `public` al esquema `auth`. Redirección de las rutas viejas. | La app muestra **exactamente** lo mismo que hoy, pero desde la base de datos. Ejecutar la migración dos veces no duplica nada. **Cumplido el 2026-12-09** (ver [resultado de la fase 1](#resultado-de-la-fase-1)). |
-| **2. Estructura web + Udemy + estados** | Crear y editar cuadernos y su árbol. Importar el temario pegado. Pantalla de carga de transcripciones (pegar o subir `.txt`, `.md`, `.vtt`, `.srt`). `processing_jobs` y estados. Comando `aula importar`. Pantalla de cola. Revisión y aprobación de artefactos. | Puedes armar un curso nuevo de cero en la web, subir sus transcripciones y verlas en estado Pendiente (`pending`). También desde la CLI. |
+| **2. Estructura web + Udemy + estados** ✅ | Crear y editar cuadernos y su árbol. Importar el temario pegado. Pantalla de carga de transcripciones (pegar o subir `.txt`, `.md`, `.vtt`, `.srt`). `processing_jobs` y estados. Comando `aula importar`. Pantalla de cola. Revisión y aprobación de artefactos. | Puedes armar un curso nuevo de cero en la web, subir sus transcripciones y verlas en estado Pendiente (`pending`). También desde la CLI. **Cumplido el 2026-12-09** (ver [resultado de la fase 2](#resultado-de-la-fase-2)). |
 | **3. MCP + skill** | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. |
 | **4. Libros PDF** | Almacén de archivos. Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. |
 | **5. Documentación por URL** | Worker con `discover_docs` y `capture_doc_page`. Explorador de páginas. Plantilla de documentación. Detección de cambios. | Desde `https://docs.nestjs.com` armas una ruta, eliges 5 páginas y quedan sintetizadas con su laboratorio. |
@@ -175,6 +175,41 @@ Decisiones de la fase 1:
 - **Una fila del roadmap por curso.** La importación reconoce la fila de un curso por su Avance aunque se haya renombrado en la web; si no tiene Avance, la reconoce por el título.
 - **El traslado de `users` a `auth` no es una migración de TypeORM**, porque TypeORM busca su tabla de migraciones antes de correr ninguna. Lo hace `initAuthDataSource` antes de migrar, y es idempotente.
 - **`_roadmap.md` ya no se escribe.** La fuente de verdad del roadmap es la base; el texto de cabecera del archivo no se importa. Exportar a `.md` queda para `aula exportar`.
+
+## Resultado de la fase 2
+
+Terminada el 2026-12-09.
+
+| Entregable | Dónde |
+|---|---|
+| Tabla `processing_jobs` (un solo trabajo activo por recurso, columnas de lease reservadas para la fase 3), `artifacts.job_id` y trabajos en cola para los recursos pendientes que ya existían | `content-service/migrations/1796864975073-create-processing-jobs.ts` |
+| Crear y editar categorías, cuadernos y su árbol; importar el temario pegado (con vista previa) | `content-service/studio/outline.service.ts` |
+| Cargar transcripciones (limpia `.vtt` y `.srt`, idempotente por checksum), cola, reintentar, cancelar, reprocesar y descartar | `content-service/studio/queue.service.ts`, `state-rules.ts`, `text-rules.ts` |
+| Revisión: aprobar tal cual o editado (versión nueva), descartar (vuelve la versión anterior) | `content-service/studio/review.service.ts` |
+| Rutas REST de la fase 2 | `api-gateway/content/studio.controller.ts`, `contracts/studio.contracts.ts` |
+| Cambio de contraseña (`PATCH /api/auth/password`) | `auth-service`, `api-gateway/auth/` |
+| Script `aula importar` | `frontend/scripts/importar-transcripciones.ts` (y `aula-api.ts`, compartido con `aula migrar`) |
+| Pantallas: nuevo y editar curso, estructura y transcripciones, cola, revisión, mi cuenta | `frontend/src/pages/studio/`, `frontend/src/studio/` |
+| Pruebas: 29 (antes 21) | `*.spec.ts` |
+
+Verificado con Docker en un proyecto aislado, actualizando desde la fase 1 con las notas reales migradas (solo lectura):
+
+- **Actualización**: la migración corre sin tocar el catálogo. Los 17 recursos reales ya tienen síntesis, así que la cola parte vacía.
+- **Curso de cero**: categoría nueva (`04-contenedores`), curso `UD-003-docker-k8s`, temario pegado con duraciones y «Vista previa» (2 secciones, 4 capítulos); importarlo de nuevo no duplica nada.
+- **Transcripciones**: un `.vtt` queda sin marcas de tiempo ni líneas repetidas, en estado Pendiente y con su trabajo En cola. Cargar lo mismo otra vez no cambia nada. Cargar en una sección responde 400, y borrar un capítulo con transcripción, 409.
+- **Estados**: cancelar (el recurso queda descartado), cancelar dos veces (409), reintentar, descartar y reprocesar.
+- **CLI**: `--dry-run`, luego 2 cargadas y 1 omitida (sin capítulo); la segunda corrida informa 2 sin cambios.
+- **Revisión**, con borradores insertados a mano para simular la fase 3: editar y aprobar crea la versión 2 (`generatedBy: user`) y aprueba el recurso; descartar el último borrador deja el recurso descartado, listo para reprocesar.
+- **Contraseña**: la actual incorrecta da 401; la nueva corta o igual a la actual, 400; el cambio, 204; después solo sirve la nueva.
+- **Interfaz**: carga de una transcripción pegada, cola, edición del curso y revisión, en el navegador.
+
+Decisiones de la fase 2:
+
+- **Un trabajo activo por recurso**, con un índice único parcial. Cargar una transcripción nueva reutiliza el trabajo en cola en vez de duplicarlo.
+- **Cancelar un trabajo descarta su recurso**, y descartar un recurso cancela su trabajo: así la cola y los estados no se contradicen.
+- **El slug de un nodo no cambia al renombrarlo**, para no romper los enlaces.
+- **Un módulo del catálogo sigue siendo un capítulo con síntesis**, igual que en la fase 1. Los capítulos sin síntesis se ven en «Estructura y transcripciones».
+- **`aula migrar` respeta la cola**: un recurso pendiente que llega por los `.md` queda en cola, y uno que llega ya procesado cancela su trabajo.
 
 ## Riesgos
 

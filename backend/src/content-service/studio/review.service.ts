@@ -1,0 +1,138 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, type EntityManager, In, IsNull, LessThan } from 'typeorm';
+import type { ReviewItem } from '../../contracts/studio.contracts.js';
+import { rpcError, sha256 } from '../catalog/catalog-rules.js';
+import { Artifact, Notebook, OutlineNode, Source } from '../entities.js';
+import { assertSourceMove } from './state-rules.js';
+
+/**
+ * Revisión de lo generado: los artefactos en borrador (`draft`) se aprueban, con o sin
+ * edición, o se descartan. Cuando todos los artefactos vigentes de un recurso quedan
+ * aprobados, el recurso pasa a `approved`.
+ */
+@Injectable()
+export class ReviewService {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  async list(ownerId: string, notebookId?: string): Promise<ReviewItem[]> {
+    const m = this.dataSource.manager;
+    const notebooks = await m.find(Notebook, {
+      where: notebookId ? { ownerId, id: notebookId } : { ownerId },
+      select: { id: true, code: true, title: true },
+    });
+    if (notebooks.length === 0) return [];
+    const drafts = await m.find(Artifact, {
+      where: { notebookId: In(notebooks.map((n) => n.id)), reviewStatus: 'draft', isCurrent: true },
+      order: { createdAt: 'ASC' },
+    });
+    const nodeIds = [...new Set(drafts.map((a) => a.nodeId).filter((id): id is string => id !== null))];
+    const nodes = nodeIds.length ? await m.find(OutlineNode, { where: { id: In(nodeIds) } }) : [];
+    const notebookById = new Map(notebooks.map((n) => [n.id, n]));
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    return drafts.map((a) => {
+      const notebook = notebookById.get(a.notebookId)!;
+      const node = a.nodeId ? nodeById.get(a.nodeId) : undefined;
+      return {
+        id: a.id,
+        kind: a.kind,
+        title: a.title,
+        version: a.version,
+        generatedBy: a.generatedBy,
+        contentMd: a.contentMd ?? '',
+        createdAt: a.createdAt.toISOString(),
+        notebook: { id: notebook.id, code: notebook.code, title: notebook.title },
+        node: node ? { id: node.id, number: node.number, title: node.title } : null,
+      };
+    });
+  }
+
+  approve(ownerId: string, id: string, contentMd?: string) {
+    return this.dataSource.transaction(async (m) => {
+      const artifact = await this.ownedDraft(m, ownerId, id);
+      let approved = artifact;
+      if (contentMd !== undefined && contentMd !== artifact.contentMd) {
+        // Editar = versión nueva; la generada queda en el historial.
+        await m.update(Artifact, { id: artifact.id }, { isCurrent: false });
+        approved = await m.save(
+          m.create(Artifact, {
+            notebookId: artifact.notebookId,
+            nodeId: artifact.nodeId,
+            sourceId: artifact.sourceId,
+            jobId: artifact.jobId,
+            kind: artifact.kind,
+            slug: artifact.slug,
+            title: artifact.title,
+            contentMd,
+            contentJson: artifact.contentJson,
+            version: artifact.version + 1,
+            isCurrent: true,
+            reviewStatus: 'approved',
+            generatedBy: 'user',
+            sourceRefs: artifact.sourceRefs,
+            originPath: artifact.originPath,
+            checksum: sha256(contentMd),
+          }),
+        );
+      } else {
+        await m.update(Artifact, { id: artifact.id }, { reviewStatus: 'approved' });
+      }
+      await this.settleSource(m, artifact.sourceId);
+      return { id: approved.id, version: approved.version };
+    });
+  }
+
+  /** Descarta el borrador; si había una versión anterior, vuelve a ser la vigente. */
+  discard(ownerId: string, id: string) {
+    return this.dataSource.transaction(async (m) => {
+      const artifact = await this.ownedDraft(m, ownerId, id);
+      await m.update(Artifact, { id: artifact.id }, { reviewStatus: 'discarded', isCurrent: false });
+      const previous = await m.findOne(Artifact, {
+        where: {
+          notebookId: artifact.notebookId,
+          kind: artifact.kind,
+          nodeId: artifact.nodeId ?? IsNull(),
+          ...(artifact.nodeId ? {} : { slug: artifact.slug ?? IsNull() }),
+          version: LessThan(artifact.version),
+        },
+        order: { version: 'DESC' },
+      });
+      if (previous && previous.reviewStatus !== 'discarded') {
+        await m.update(Artifact, { id: previous.id }, { isCurrent: true });
+      }
+      await this.settleSource(m, artifact.sourceId);
+      return { ok: true };
+    });
+  }
+
+  private async ownedDraft(m: EntityManager, ownerId: string, id: string): Promise<Artifact> {
+    const artifact = await m.findOne(Artifact, { where: { id } });
+    const notebook = artifact && (await m.findOne(Notebook, { where: { id: artifact.notebookId, ownerId } }));
+    if (!artifact || !notebook) throw rpcError(404, 'No se encontró el artefacto.');
+    if (!artifact.isCurrent || artifact.reviewStatus !== 'draft') {
+      throw rpcError(409, 'Solo se revisa la versión vigente de un artefacto en borrador.');
+    }
+    return artifact;
+  }
+
+  /**
+   * Cierra la revisión de una fuente procesada cuando ya no le quedan borradores vigentes:
+   * queda aprobada si conserva algún artefacto aprobado; si se descartó todo, queda descartada
+   * (desde ahí se puede reprocesar).
+   */
+  private async settleSource(m: EntityManager, sourceId: string | null) {
+    if (!sourceId) return;
+    const source = await m.findOne(Source, { where: { id: sourceId } });
+    if (!source || source.status !== 'processed') return;
+    const drafts = await m.count(Artifact, { where: { sourceId, isCurrent: true, reviewStatus: 'draft' } });
+    if (drafts > 0) return;
+    const approved = await m.count(Artifact, { where: { sourceId, isCurrent: true, reviewStatus: 'approved' } });
+    const next = approved > 0 ? 'approved' : 'discarded';
+    assertSourceMove(source.status, next);
+    await m.update(
+      Source,
+      { id: source.id },
+      { status: next, statusReason: next === 'discarded' ? 'Se descartó lo generado; usa Reprocesar para pedirlo otra vez.' : null },
+    );
+  }
+}

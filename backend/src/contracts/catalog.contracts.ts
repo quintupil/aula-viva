@@ -42,7 +42,10 @@ export interface MarkdownDocView {
 }
 
 export interface CourseView {
+  /** Código del curso (`UD-002-x`): es el identificador de las rutas del frontend. */
   id: string;
+  /** Id del cuaderno, para las rutas de edición (fase 2). */
+  notebookId: string;
   platformSlug: string;
   categorySlug: string;
   title: string;

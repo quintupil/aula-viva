@@ -32,6 +32,7 @@ describe('AuthService', () => {
     users = {
       create: vi.fn(),
       findCredentials: vi.fn(),
+      findCredentialsById: vi.fn(),
       findById: vi.fn(),
       updatePasswordHash: vi.fn(),
     };
@@ -78,5 +79,20 @@ describe('AuthService', () => {
     const token = await jwt.signAsync({ sub: user.id });
     users.findById.mockResolvedValue(null);
     expect(await rpcError(service.verify(token))).toMatchObject({ statusCode: 401 });
+  });
+
+  it('cambia la contraseña solo si la actual es correcta', async () => {
+    users.findCredentialsById.mockResolvedValue({ user, passwordHash: await hasher.hash('secreta123') });
+
+    expect(await rpcError(service.changePassword({ userId: user.id, currentPassword: 'otra', newPassword: 'nueva-clave-1' }))).toEqual({
+      statusCode: 401,
+      message: 'La contraseña actual no es correcta',
+    });
+    expect(users.updatePasswordHash).not.toHaveBeenCalled();
+
+    await service.changePassword({ userId: user.id, currentPassword: 'secreta123', newPassword: 'nueva-clave-1' });
+    const [id, hash] = users.updatePasswordHash.mock.calls[0];
+    expect(id).toBe(user.id);
+    expect(await hasher.verify('nueva-clave-1', hash)).toBe(true);
   });
 });

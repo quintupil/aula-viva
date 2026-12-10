@@ -41,7 +41,10 @@ export interface Note {
 }
 
 export interface Course {
+  /** Código del curso (`UD-002-x`): identifica el curso en las rutas. */
   id: string
+  /** Id del cuaderno en la base: lo usan las pantallas de edición. */
+  notebookId: string
   platformSlug: string
   categorySlug: string
   title: string

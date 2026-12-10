@@ -20,6 +20,26 @@ export const ContentPatterns = {
   roadmapCreate: 'content.roadmap.create',
   roadmapUpdate: 'content.roadmap.update',
   roadmapDelete: 'content.roadmap.delete',
+  // Fase 2: cuadernos, estructura, recursos, cola y revisión.
+  categoryCreate: 'content.category.create',
+  notebookCreate: 'content.notebook.create',
+  notebookUpdate: 'content.notebook.update',
+  notebookDelete: 'content.notebook.delete',
+  outlineGet: 'content.outline.get',
+  outlineImport: 'content.outline.import',
+  nodeCreate: 'content.node.create',
+  nodeUpdate: 'content.node.update',
+  nodeDelete: 'content.node.delete',
+  transcriptIngest: 'content.transcript.ingest',
+  sourceGet: 'content.source.get',
+  sourceReprocess: 'content.source.reprocess',
+  sourceDiscard: 'content.source.discard',
+  jobsList: 'content.jobs.list',
+  jobRetry: 'content.job.retry',
+  jobCancel: 'content.job.cancel',
+  reviewList: 'content.review.list',
+  artifactApprove: 'content.artifact.approve',
+  artifactDiscard: 'content.artifact.discard',
 } as const;
 
 /** Todo mensaje a content-service lleva el dueño: el gateway lo toma de la sesión, nunca del cliente. */
@@ -118,3 +138,34 @@ export const ARTIFACT_KINDS = [
   'notebook_summary',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+/** Tarea de un trabajo de la cola. En la fase 2 solo se encola `format_and_summarize`. */
+export const JOB_TASKS = [
+  'format_and_summarize',
+  'extract_pdf_outline',
+  'extract_pdf_text',
+  'summarize_book_chapter',
+  'discover_docs',
+  'capture_doc_page',
+  'summarize_doc_page',
+  'generate_study_guide',
+  'generate_flashcards',
+  'generate_quiz',
+  'chunk_and_embed',
+  'detect_doc_changes',
+] as const;
+export type JobTask = (typeof JOB_TASKS)[number];
+export const JOB_TASK_LABELS = labels<JobTask>({
+  format_and_summarize: 'Formatear y sintetizar',
+  extract_pdf_outline: 'Extraer índice del PDF',
+  extract_pdf_text: 'Extraer texto del PDF',
+  summarize_book_chapter: 'Sintetizar capítulo del libro',
+  discover_docs: 'Descubrir páginas',
+  capture_doc_page: 'Capturar página',
+  summarize_doc_page: 'Sintetizar página',
+  generate_study_guide: 'Generar guía de estudio',
+  generate_flashcards: 'Generar flashcards',
+  generate_quiz: 'Generar prueba',
+  chunk_and_embed: 'Indexar para búsqueda',
+  detect_doc_changes: 'Detectar cambios',
+});

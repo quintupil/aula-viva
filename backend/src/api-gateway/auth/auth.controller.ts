@@ -1,8 +1,8 @@
 import { CurrentUser, Public } from '@nestjs/authentication';
-import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Response } from 'express';
-import { type AuthResult, LoginDto, type PublicUser, RegisterDto } from '../../contracts/auth.contracts.js';
+import { type AuthResult, ChangePasswordDto, LoginDto, type PublicUser, RegisterDto } from '../../contracts/auth.contracts.js';
 import { AuthClient } from './auth-client.service.js';
 import { SESSION_COOKIE } from './cookie-auth.provider.js';
 
@@ -47,6 +47,16 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: PublicUser) {
     return { user };
+  }
+
+  @Patch('password')
+  @HttpCode(204)
+  async changePassword(@CurrentUser() user: PublicUser, @Body() dto: ChangePasswordDto) {
+    await this.authClient.changePassword({
+      userId: user.id,
+      currentPassword: dto.currentPassword,
+      newPassword: dto.newPassword,
+    });
   }
 
   private startSession({ accessToken, user }: AuthResult, res: Response) {

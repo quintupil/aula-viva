@@ -11,6 +11,7 @@ import type {
 import type { ArtifactKind } from '../../contracts/content.contracts.js';
 import { Artifact, Category, Notebook, type NotebookMetadata, OutlineNode, Source } from '../entities.js';
 import { isoDate, leadingNumber, sha256, stableJson, statusFromText, toRoadmapRow } from './catalog-rules.js';
+import { cancelQueuedJob, enqueueSummary } from '../studio/queue.service.js';
 import { roadmapEntries, writeRoadmapEntry } from './roadmap.service.js';
 
 type Outcome = keyof ImportCounts;
@@ -171,6 +172,9 @@ export class ImportService {
       });
       if (!existingSource || sourceChanged) await m.save(source);
       report.sources[!existingSource ? 'created' : sourceChanged ? 'updated' : 'unchanged']++;
+      // Pendiente = con trabajo en cola. Si la síntesis ya llegó por archivos, el trabajo sobra.
+      if (source.status === 'pending') await enqueueSummary(m, source);
+      else if (source.status === 'processed') await cancelQueuedJob(m, source.id, 'La síntesis llegó por la migración de archivos');
       sourceBySlug.set(doc.slug, source);
     }
 

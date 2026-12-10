@@ -10,6 +10,7 @@ export const AuthPatterns = {
   login: 'auth.login',
   verify: 'auth.verify',
   health: 'auth.health',
+  changePassword: 'auth.changePassword',
 } as const;
 
 /** Usuario sin datos sensibles: lo único que sale de auth-service. */
@@ -65,6 +66,21 @@ export class LoginDto {
   @IsString({ message: 'La contraseña es obligatoria' })
   @MaxLength(1024, { message: 'La contraseña es demasiado larga' })
   password: string;
+}
+
+export class ChangePasswordDto {
+  @IsString({ message: 'Escribe tu contraseña actual' })
+  @MaxLength(1024, { message: 'La contraseña es demasiado larga' })
+  currentPassword: string;
+
+  @IsString({ message: 'La contraseña nueva es obligatoria' })
+  @MinLength(8, { message: 'La contraseña nueva debe tener al menos 8 caracteres' })
+  @MaxLength(128, { message: 'La contraseña nueva no puede superar los 128 caracteres' })
+  newPassword: string;
+}
+
+export interface ChangePasswordPayload extends ChangePasswordDto {
+  userId: string;
 }
 
 export interface VerifyTokenPayload {

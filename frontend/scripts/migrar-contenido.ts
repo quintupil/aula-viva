@@ -30,9 +30,9 @@ import {
   parseIndex,
   parseRoadmap,
 } from '../src/content/parse.ts'
+import { API_URL, login } from './aula-api.ts'
 
 const NOTES_ROOT = path.resolve(process.env.AULA_NOTES_ROOT ?? path.join(import.meta.dirname, '../../..'))
-const API_URL = (process.env.AULA_API_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
 const CATEGORY_DIR = /^\d\d-/
 
 interface Doc {
@@ -175,31 +175,6 @@ function readCatalog() {
   return { categories, notebooks: [...notebooks.values()], roadmap, warnings }
 }
 
-async function login(): Promise<string> {
-  const email = process.env.AULA_EMAIL
-  const password = process.env.AULA_PASSWORD
-  if (!email || !password) throw new Error('Define AULA_EMAIL y AULA_PASSWORD (o usa --dry-run).')
-  const response = await fetch(`${API_URL}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  })
-  if (!response.ok) throw new Error(`No se pudo iniciar sesión (${response.status}): ${await response.text()}`)
-  const cookie = response.headers.getSetCookie().find((c) => c.startsWith('access_token='))
-  if (!cookie) throw new Error('El login no devolvió la cookie de sesión.')
-  return cookie.split(';')[0]
-}
-
-async function send(cookie: string, body: object): Promise<Report> {
-  const response = await fetch(`${API_URL}/api/import/catalog`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', cookie },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) throw new Error(`La importación falló (${response.status}): ${await response.text()}`)
-  return (await response.json()) as Report
-}
-
 const KEYS = ['categories', 'notebooks', 'nodes', 'sources', 'artifacts', 'roadmap'] as const
 const LABELS: Record<(typeof KEYS)[number], string> = {
   categories: 'Categorías',
@@ -229,13 +204,14 @@ async function main() {
     return
   }
 
-  const cookie = await login()
+  const session = await login()
+  const send = (body: object) => session.request<Report>('POST', '/import/catalog', body)
   // Una transacción por llamada: categorías, luego un curso por llamada, al final el roadmap
   // (sus filas enlazan cursos que ya tienen que existir).
   const empty = { categories: [], notebooks: [], roadmap: [] }
-  const reports = [await send(cookie, { ...empty, categories: catalog.categories })]
-  for (const nb of catalog.notebooks) reports.push(await send(cookie, { ...empty, notebooks: [nb] }))
-  if (catalog.roadmap.length) reports.push(await send(cookie, { ...empty, roadmap: catalog.roadmap }))
+  const reports = [await send({ ...empty, categories: catalog.categories })]
+  for (const nb of catalog.notebooks) reports.push(await send({ ...empty, notebooks: [nb] }))
+  if (catalog.roadmap.length) reports.push(await send({ ...empty, roadmap: catalog.roadmap }))
 
   console.log(`\nImportado en ${API_URL}:`)
   for (const key of KEYS) {

@@ -6,6 +6,9 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import type {
   ArtifactKind,
+  JobProcessor,
+  JobStatus,
+  JobTask,
   NodeKind,
   NotebookStatus,
   NotebookType,
@@ -119,6 +122,7 @@ export class Artifact {
   @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
   @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
   @Column({ name: 'source_id', type: 'uuid', nullable: true }) sourceId: string | null;
+  @Column({ name: 'job_id', type: 'uuid', nullable: true }) jobId: string | null;
   @Column({ type: 'varchar', length: 30 }) kind: ArtifactKind;
   @Column({ type: 'varchar', length: 200, nullable: true }) slug: string | null;
   @Column({ type: 'varchar', length: 300 }) title: string;
@@ -134,4 +138,25 @@ export class Artifact {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
 }
 
-export const CONTENT_ENTITIES = [Category, Notebook, OutlineNode, Source, Artifact];
+@Entity('processing_jobs')
+export class ProcessingJob {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'notebook_id', type: 'uuid' }) notebookId: string;
+  @Column({ name: 'source_id', type: 'uuid', nullable: true }) sourceId: string | null;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ type: 'varchar', length: 40 }) task: JobTask;
+  @Column({ type: 'varchar', length: 20 }) processor: JobProcessor;
+  @Column({ type: 'varchar', length: 20, default: 'queued' }) status: JobStatus;
+  @Column({ type: 'integer', default: 0 }) priority: number;
+  @Column({ type: 'integer', default: 0 }) attempts: number;
+  @Column({ name: 'max_attempts', type: 'integer', default: 3 }) maxAttempts: number;
+  @Column({ name: 'locked_by', type: 'varchar', length: 120, nullable: true }) lockedBy: string | null;
+  @Column({ name: 'lease_until', type: 'timestamptz', nullable: true }) leaseUntil: Date | null;
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) payload: Record<string, unknown>;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @Column({ name: 'started_at', type: 'timestamptz', nullable: true }) startedAt: Date | null;
+  @Column({ name: 'finished_at', type: 'timestamptz', nullable: true }) finishedAt: Date | null;
+}
+
+export const CONTENT_ENTITIES = [Category, Notebook, OutlineNode, Source, Artifact, ProcessingJob];

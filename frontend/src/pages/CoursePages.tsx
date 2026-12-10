@@ -85,8 +85,15 @@ export function HomePage() {
   return (
     <div className="space-y-12">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Mis cursos</h1>
-        <p className="mt-1 text-slate-500 dark:text-slate-400">Cursos organizados por plataforma y categoría.</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Mis cursos</h1>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">Cursos organizados por plataforma y categoría.</p>
+          </div>
+          <Link to={`${platformPath('udemy')}/nuevo`} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+            + Nuevo curso
+          </Link>
+        </div>
       </header>
       {platforms.map((platform) => (
         <section key={platform.slug} aria-labelledby={`plat-${platform.slug}`}>
@@ -114,7 +121,12 @@ export function PlatformPage() {
   return (
     <div>
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: platform.name }]} />
-      <h1 className="mb-8 text-2xl font-bold tracking-tight">{platform.name}</h1>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">{platform.name}</h1>
+        <Link to={`${platformPath(platform.slug)}/nuevo`} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+          + Nuevo curso
+        </Link>
+      </div>
       <PlatformCategories platform={platform} headingLevel="h2" />
     </div>
   )
@@ -134,6 +146,14 @@ export function CoursePage() {
           <StatusBadge status={course.status} />
         </div>
         <p className="mt-1 font-mono text-sm text-slate-500">{course.id}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link to={`${coursePath(course)}/estructura`} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+            Estructura y transcripciones
+          </Link>
+          <Link to={`${coursePath(course)}/editar`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+            Editar curso
+          </Link>
+        </div>
       </header>
 
       <Card className="mb-10 overflow-hidden">

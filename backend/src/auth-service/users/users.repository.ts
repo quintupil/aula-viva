@@ -48,6 +48,15 @@ export class UsersRepository {
     return user ? { user: toPublicUser(user), passwordHash: user.passwordHash } : null;
   }
 
+  async findCredentialsById(id: string): Promise<{ user: PublicUser; passwordHash: string } | null> {
+    const user = await this.users
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.id = :id', { id })
+      .getOne();
+    return user ? { user: toPublicUser(user), passwordHash: user.passwordHash } : null;
+  }
+
   async findById(id: string): Promise<PublicUser | null> {
     const user = await this.users.findOneBy({ id });
     return user ? toPublicUser(user) : null;

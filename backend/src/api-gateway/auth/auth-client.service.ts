@@ -4,6 +4,7 @@ import {
   AUTH_SERVICE,
   AuthPatterns,
   type AuthResult,
+  type ChangePasswordPayload,
   type LoginDto,
   type PublicUser,
   type RegisterDto,
@@ -29,6 +30,10 @@ export class AuthClient {
 
   verify(token: string) {
     return this.send<PublicUser>(AuthPatterns.verify, { token } satisfies VerifyTokenPayload);
+  }
+
+  changePassword(payload: ChangePasswordPayload) {
+    return this.send<{ ok: true }>(AuthPatterns.changePassword, payload);
   }
 
   health() {
