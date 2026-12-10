@@ -17,6 +17,7 @@ import { RoadmapPage } from './pages/RoadmapPage'
 import { AccountPage } from './pages/studio/AccountPage'
 import { MaterialFormPage } from './pages/studio/MaterialFormPage'
 import { NewNotebookPage, NotebookPage } from './pages/studio/NotebookPage'
+import { NoteFormPage } from './pages/studio/NoteFormPage'
 import { TemplatesPage } from './pages/studio/TemplatesPage'
 import { QueuePage } from './pages/studio/QueuePage'
 import { ReviewPage } from './pages/studio/ReviewPage'
@@ -66,7 +67,10 @@ const router = createBrowserRouter([
       { path: 'cursos/:plataformaId/:cursoId/estructura', element: <StructurePage /> },
       { path: 'cursos/:plataformaId/:cursoId/secciones/:secId', element: <SectionPage /> },
       { path: 'cursos/:plataformaId/:cursoId/modulos/:modId', element: <ModulePage /> },
+      // `nueva` es un segmento fijo: gana a :notaId (el backend no usa ese slug).
+      { path: 'cursos/:plataformaId/:cursoId/notas/nueva', element: <NoteFormPage /> },
       { path: 'cursos/:plataformaId/:cursoId/notas/:notaId', element: <NotePage /> },
+      { path: 'cursos/:plataformaId/:cursoId/notas/:notaId/editar', element: <NoteFormPage /> },
       { path: 'cola', element: <QueuePage /> },
       { path: 'revision', element: <ReviewPage /> },
       { path: 'cuenta', element: <AccountPage /> },

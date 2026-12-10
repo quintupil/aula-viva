@@ -9,6 +9,7 @@ import { ImportService } from './catalog/import.service.js';
 import { RoadmapService } from './catalog/roadmap.service.js';
 import { CONTENT_ENTITIES } from './entities.js';
 import { HealthController } from './health.controller.js';
+import { NoteService } from './studio/note.service.js';
 import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
 import { QueueService } from './studio/queue.service.js';
@@ -64,6 +65,7 @@ import { NotebooksMaterialsTemplates1796880000000 } from './migrations/179688000
     OutlineService,
     QueueService,
     ReviewService,
+    NoteService,
   ],
 })
 export class ContentServiceModule {}

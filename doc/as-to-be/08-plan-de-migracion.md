@@ -277,6 +277,7 @@ Ajustes posteriores (2026-12-10), sin migración de esquema:
 |---|---|
 | El nombre corto de «Empezar» viene relleno con una sugerencia en forma de slug (también desde la ficha del cuaderno, que antes lo dejaba vacío); los planificados del catálogo traen `shortTitle` | `pages/studio/StartMaterial.tsx`, `NotebookPage.tsx`, `RoadmapPage.tsx`, `catalog/catalog.service.ts` |
 | Al empezar, la URL y el autor de la fila pasan a los campos vacíos de la plantilla (`courseUrl`, `instructor`) | `roadmapFieldValues` en `studio/template-rules.ts`, `NotebookService.startMaterial` |
+| Notas desde la web: «+ Nueva nota» en la ficha del material, «Editar nota» y «Borrar nota». Artefactos `note` (título = primer `# `, slug a partir de él; editar = versión nueva; borrar = descarta la vigente), así un material empezado en la web también tiene submenú «Notas» | `studio/note.service.ts`, `POST/PUT/DELETE /api/materials/:id/notes[/:slug]`, `frontend/src/pages/studio/NoteFormPage.tsx` |
 | La ficha del material muestra los campos de la plantilla con valor (`CourseView.fields`; la URL como enlace), con la fila del roadmap como respaldo | `catalog/catalog.service.ts`, `frontend/src/pages/CoursePages.tsx` |
 
 ## Riesgos

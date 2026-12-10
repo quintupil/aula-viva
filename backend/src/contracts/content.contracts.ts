@@ -30,6 +30,10 @@ export const ContentPatterns = {
   materialUpdate: 'content.material.update',
   materialDelete: 'content.material.delete',
   materialStart: 'content.material.start',
+  // Notas de un material escritas desde la web (artefactos `note`).
+  noteCreate: 'content.note.create',
+  noteUpdate: 'content.note.update',
+  noteDelete: 'content.note.delete',
   templatesList: 'content.templates.list',
   templateCreate: 'content.template.create',
   templateUpdate: 'content.template.update',

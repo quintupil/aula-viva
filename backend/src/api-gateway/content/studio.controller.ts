@@ -1,5 +1,5 @@
 import { CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
 import { ContentPatterns } from '../../contracts/content.contracts.js';
 import {
@@ -12,6 +12,7 @@ import {
   IngestTranscriptDto,
   type JobView,
   JobsQueryDto,
+  NoteDto,
   type OutlineImportResult,
   type OutlineView,
   type ReviewItem,
@@ -83,6 +84,26 @@ export class StudioController {
   @HttpCode(204)
   async deleteMaterial(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.content.call(P.materialDelete, user.id, { id });
+  }
+
+  // ── Notas de un material ──
+
+  /** Crea una nota en Markdown; el título es su primer `# ` y el slug sale de él. */
+  @Post('materials/:id/notes')
+  createNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string }>(P.noteCreate, user.id, { id, dto });
+  }
+
+  /** Reemplaza el contenido de una nota (versión nueva); el slug no cambia. */
+  @Put('materials/:id/notes/:slug')
+  updateNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string; version: number }>(P.noteUpdate, user.id, { id, slug, dto });
+  }
+
+  @Delete('materials/:id/notes/:slug')
+  @HttpCode(204)
+  async deleteNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string) {
+    await this.content.call(P.noteDelete, user.id, { id, slug });
   }
 
   // ── Plantillas de material ──

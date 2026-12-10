@@ -270,9 +270,16 @@ export function CoursePage() {
         </table>
       </Card>
 
-      {course.notes.length > 0 && (
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Notas</h2>
+        <Link to={`${coursePath(course)}/notas/nueva`} className={secondaryLink}>
+          + Nueva nota
+        </Link>
+      </div>
+      {course.notes.length === 0 ? (
+        <p className="mb-10 text-sm text-slate-500">Este material todavía no tiene notas. Escribe una con «+ Nueva nota».</p>
+      ) : (
         <>
-          <h2 className="mb-4 text-lg font-semibold">Notas</h2>
           <div className="mb-10 grid gap-3 sm:grid-cols-2">
             {course.notes.map((note) => (
               <Link key={note.slug} to={`${coursePath(course)}/notas/${note.slug}`} className="group block">
@@ -434,6 +441,11 @@ export function NotePage() {
   return (
     <div>
       <Breadcrumbs items={[...courseCrumbs(course), { label: 'Notas' }, { label: note.title }]} />
+      <div className="mb-4 flex justify-end">
+        <Link to={`${coursePath(course)}/notas/${note.slug}/editar`} className={secondaryLink}>
+          Editar nota
+        </Link>
+      </div>
       <Card className="p-6 sm:p-10">
         <Markdown markdown={note.markdown} courseId={course.id} />
       </Card>

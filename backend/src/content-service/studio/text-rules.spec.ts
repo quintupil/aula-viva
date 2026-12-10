@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canMoveJob, canMoveSource } from './state-rules.js';
-import { cleanTranscript, nodeSlug, parseTemario, slugify, transcriptFormat } from './text-rules.js';
+import { cleanTranscript, nodeSlug, noteTitle, parseTemario, slugify, transcriptFormat } from './text-rules.js';
 
 describe('slugify / nodeSlug', () => {
   it('quita tildes y signos, y antepone el número con dos dígitos', () => {
@@ -92,5 +92,16 @@ describe('state-rules', () => {
     expect(canMoveSource('approved', 'discarded')).toBe(false);
     expect(canMoveJob('failed', 'queued')).toBe(true);
     expect(canMoveJob('completed', 'queued')).toBe(false);
+  });
+});
+
+describe('noteTitle', () => {
+  it('toma el primer encabezado # y quita los # de cierre', () => {
+    expect(noteTitle('Intro\n\n# Comandos útiles #\n\n## Otro')).toBe('Comandos útiles');
+  });
+
+  it('ignora los encabezados ## y devuelve null si no hay #', () => {
+    expect(noteTitle('## Solo subtítulo\ntexto')).toBeNull();
+    expect(noteTitle('')).toBeNull();
   });
 });

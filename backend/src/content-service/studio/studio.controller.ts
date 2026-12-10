@@ -10,6 +10,7 @@ import type {
   ImportOutlineDto,
   IngestTranscriptDto,
   JobsQueryDto,
+  NoteDto,
   ReviewQueryDto,
   StartMaterialDto,
   UpdateMaterialDto,
@@ -17,6 +18,7 @@ import type {
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
 import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/template.contracts.js';
+import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
 import { OutlineService } from './outline.service.js';
 import { TemplateService } from './template.service.js';
@@ -34,6 +36,7 @@ export class StudioController {
     private readonly outline: OutlineService,
     private readonly queue: QueueService,
     private readonly review: ReviewService,
+    private readonly notes: NoteService,
   ) {}
 
   @MessagePattern(ContentPatterns.categoryCreate)
@@ -69,6 +72,21 @@ export class StudioController {
   @MessagePattern(ContentPatterns.materialStart)
   startMaterial(@Payload() { ownerId, id, dto }: WithId & { dto: StartMaterialDto }) {
     return this.notebooks.startMaterial(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.noteCreate)
+  createNote(@Payload() { ownerId, id, dto }: WithId & { dto: NoteDto }) {
+    return this.notes.create(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.noteUpdate)
+  updateNote(@Payload() { ownerId, id, slug, dto }: WithId & { slug: string; dto: NoteDto }) {
+    return this.notes.update(ownerId, id, slug, dto);
+  }
+
+  @MessagePattern(ContentPatterns.noteDelete)
+  deleteNote(@Payload() { ownerId, id, slug }: WithId & { slug: string }) {
+    return this.notes.remove(ownerId, id, slug);
   }
 
   @MessagePattern(ContentPatterns.materialDelete)

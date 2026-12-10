@@ -143,3 +143,12 @@ export function parseTemario(text: string): Temario {
   }
   return { sections, orphanChapters, ignoredLines };
 }
+
+/** Título de una nota: su primer encabezado `# ` (la misma regla que los archivos de `notas/`). */
+export const noteTitle = (markdown: string): string | null => {
+  const match = /^#[ \t]+(.+?)[ \t#]*$/m.exec(markdown);
+  return match ? match[1].trim().slice(0, 300) || null : null;
+};
+
+/** Segmentos de ruta que una nota no puede usar como slug (`/notas/nueva`). */
+export const RESERVED_NOTE_SLUGS = ['nueva'];

@@ -90,6 +90,7 @@ Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **material
 7. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
 8. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
 9. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
+10. **Notas** (ficha del material): **+ Nueva nota** abre un editor Markdown con vista previa; el primer `# ` es el título y la nota aparece en el submenú «Notas» del material. Cada nota tiene **Editar nota** (versión nueva) y **Borrar nota**. Las notas de `notas/*.md` que trae la migración se editan igual.
 
 ## Cómo se lee el contenido
 

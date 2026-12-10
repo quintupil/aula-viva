@@ -217,6 +217,14 @@ export const studioApi = {
   startMaterial: (id: string, shortName?: string) =>
     request<Created>(`/materials/${id}/start`, json('POST', shortName ? { shortName } : {})),
 
+  /** Notas de un material en Markdown: el título es su primer `# `. */
+  createNote: (materialId: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/materials/${materialId}/notes`, json('POST', { contentMd })),
+  updateNote: (materialId: string, slug: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/materials/${materialId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
+  deleteNote: (materialId: string, slug: string) =>
+    request<void>(`/materials/${materialId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
+
   templates: () => request<TemplateView[]>('/material-templates'),
   createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),
   updateTemplate: (id: string, form: Partial<TemplateForm>) => {
