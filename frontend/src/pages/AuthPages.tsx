@@ -10,7 +10,7 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: Rea
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="w-full max-w-sm">
-        <p className="mb-6 text-center text-lg font-semibold">📚 Mis cursos</p>
+        <p className="mb-6 text-center text-lg font-semibold">📚 Mis cuadernos</p>
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h1 className="text-xl font-semibold">{title}</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>

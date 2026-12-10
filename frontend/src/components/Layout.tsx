@@ -69,7 +69,7 @@ function Sidebar() {
   const activeCategory = activeCourse && `${activeCourse.platformSlug}/${activeCourse.categorySlug}`
 
   return (
-    <nav aria-label="Cursos por plataforma y categoría" className="space-y-1 p-4">
+    <nav aria-label="Cuadernos por plataforma y categoría" className="space-y-1 p-4">
       <NavLink
         to="/"
         end
@@ -134,7 +134,7 @@ function Sidebar() {
                 </summary>
                 <ul className="mt-1 ml-3 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700">
                   {category.courses.length === 0 && (
-                    <li className="px-3 py-1.5 text-xs text-slate-400">Sin cursos todavía</li>
+                    <li className="px-3 py-1.5 text-xs text-slate-400">Sin cuadernos todavía</li>
                   )}
                   {category.courses.map((course) => (
                     <CourseItem key={course.id} course={course} />
@@ -176,7 +176,7 @@ export function Layout() {
             </svg>
           </button>
           <Link to="/" className="font-semibold tracking-tight">
-            📚 Mis cursos
+            📚 Mis cuadernos
           </Link>
         </div>
         <div className="flex items-center gap-3 text-sm">

@@ -70,8 +70,8 @@ export function QueuePage() {
             </option>
           ))}
         </select>
-        <select aria-label="Curso" value={notebookId ?? ''} onChange={(e) => setFilter('curso', e.target.value)} className={`${inputClass} w-auto`}>
-          <option value="">Todos los cursos</option>
+        <select aria-label="Cuaderno" value={notebookId ?? ''} onChange={(e) => setFilter('curso', e.target.value)} className={`${inputClass} w-auto`}>
+          <option value="">Todos los cuadernos</option>
           {courses.map((c) => (
             <option key={c.notebookId} value={c.notebookId}>
               {c.title}

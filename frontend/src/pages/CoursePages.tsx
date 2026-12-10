@@ -67,7 +67,7 @@ function PlatformCategories({ platform, headingLevel }: { platform: Platform; he
             {category.name}
           </Heading>
           {category.courses.length === 0 ? (
-            <EmptyState>Aún no hay cursos en esta categoría.</EmptyState>
+            <EmptyState>Aún no hay cuadernos en esta categoría.</EmptyState>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               {category.courses.map((course) => (
@@ -87,11 +87,11 @@ export function HomePage() {
       <header>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Mis cursos</h1>
-            <p className="mt-1 text-slate-500 dark:text-slate-400">Cursos organizados por plataforma y categoría.</p>
+            <h1 className="text-2xl font-bold tracking-tight">Mis cuadernos</h1>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">Cuadernos organizados por plataforma y categoría.</p>
           </div>
           <Link to={`${platformPath('udemy')}/nuevo`} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
-            + Nuevo curso
+            + Nuevo curso de Udemy
           </Link>
         </div>
       </header>
@@ -124,7 +124,7 @@ export function PlatformPage() {
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">{platform.name}</h1>
         <Link to={`${platformPath(platform.slug)}/nuevo`} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
-          + Nuevo curso
+          + Nuevo curso de Udemy
         </Link>
       </div>
       <PlatformCategories platform={platform} headingLevel="h2" />
@@ -135,7 +135,7 @@ export function PlatformPage() {
 export function CoursePage() {
   const { plataformaId, cursoId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
-  if (!course) return <NotFound what="Curso" />
+  if (!course) return <NotFound what="Cuaderno" />
 
   return (
     <div>
@@ -145,13 +145,18 @@ export function CoursePage() {
           <h1 className="text-2xl font-bold tracking-tight">{course.title}</h1>
           <StatusBadge status={course.status} />
         </div>
-        <p className="mt-1 font-mono text-sm text-slate-500">{course.id}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+            Cuaderno · Curso de Udemy
+          </span>
+          <span className="font-mono">{course.id}</span>
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link to={`${coursePath(course)}/estructura`} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
             Estructura y transcripciones
           </Link>
           <Link to={`${coursePath(course)}/editar`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
-            Editar curso
+            Editar cuaderno
           </Link>
         </div>
       </header>
@@ -210,7 +215,7 @@ export function CoursePage() {
 
       <h2 className="mb-4 text-lg font-semibold">Secciones</h2>
       {course.sections.length === 0 ? (
-        <EmptyState>Este curso todavía no tiene secciones procesadas.</EmptyState>
+        <EmptyState>Este cuaderno todavía no tiene secciones procesadas.</EmptyState>
       ) : (
         <div className="space-y-4">
           {course.sections.map((section) => (
@@ -255,7 +260,7 @@ export function SectionPage() {
       <Breadcrumbs
         items={[...courseCrumbs(course), { label: `Sección ${section.number}` }]}
       />
-      <BackLink to={coursePath(course)} label="Volver al curso" className="mb-4" />
+      <BackLink to={coursePath(course)} label="Volver al cuaderno" className="mb-4" />
       <h1 className="mb-6 text-2xl font-bold tracking-tight">
         Sección {section.number}: {section.title}
       </h1>
@@ -288,7 +293,7 @@ export function SectionPage() {
           ))}
         </ol>
       )}
-      <BackLink to={coursePath(course)} label="Volver al curso" className="mt-8" />
+      <BackLink to={coursePath(course)} label="Volver al cuaderno" className="mt-8" />
     </div>
   )
 }
@@ -366,6 +371,6 @@ export function NotePage() {
 export function LegacyCourseRedirect() {
   const { cursoId, '*': rest = '' } = useParams()
   const course = findCourse(cursoId)
-  if (!course) return <NotFound what="Curso" />
+  if (!course) return <NotFound what="Cuaderno" />
   return <Navigate to={`${coursePath(course)}/${rest}`} replace />
 }

@@ -65,7 +65,7 @@ export function StructurePage() {
     }
   }
 
-  if (!platform || !course) return <NotFound what="Curso" />
+  if (!platform || !course) return <NotFound what="Cuaderno" />
 
   const chapters = outline ? [...outline.sections.flatMap((s) => s.chapters), ...outline.looseChapters] : []
   const pending = chapters.filter((c) => c.source?.status === 'pending').length
@@ -90,7 +90,7 @@ export function StructurePage() {
         </div>
         <span className="flex gap-2">
           <Link to={`${coursePath(course)}/editar`} className={secondaryButton}>
-            Editar curso
+            Editar cuaderno
           </Link>
           <Link to={`/cola?curso=${course.notebookId}`} className={secondaryButton}>
             Ver cola
@@ -112,7 +112,7 @@ export function StructurePage() {
           <BulkUpload chapters={chapters} onDone={run} />
           <AddNodes outline={outline} onDone={run} />
           {outline.sections.length === 0 && outline.looseChapters.length === 0 ? (
-            <EmptyState>El curso no tiene secciones ni capítulos. Pega el temario o agrégalos a mano.</EmptyState>
+            <EmptyState>El cuaderno no tiene secciones ni capítulos. Pega el temario o agrégalos a mano.</EmptyState>
           ) : (
             <>
               {outline.sections.map((section) => (

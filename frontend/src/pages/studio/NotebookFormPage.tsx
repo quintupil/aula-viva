@@ -55,7 +55,7 @@ export function NotebookFormPage() {
     }
   }, [course])
 
-  if (!platform || (editing && !course)) return <NotFound what={editing ? 'Curso' : 'Plataforma'} />
+  if (!platform || (editing && !course)) return <NotFound what={editing ? 'Cuaderno' : 'Plataforma'} />
 
   const set = (key: keyof NotebookForm) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))
@@ -108,21 +108,24 @@ export function NotebookFormPage() {
         items={[
           { label: 'Inicio', to: '/' },
           { label: platform.name, to: platformPath(platform.slug) },
-          ...(course ? [{ label: course.title, to: coursePath(course) }, { label: 'Editar' }] : [{ label: 'Nuevo curso' }]),
+          ...(course ? [{ label: course.title, to: coursePath(course) }, { label: 'Editar' }] : [{ label: 'Nuevo curso de Udemy' }]),
         ]}
       />
-      <h1 className="mb-6 text-2xl font-bold tracking-tight">{course ? `Editar «${course.title}»` : 'Nuevo curso'}</h1>
+      <h1 className="mb-6 text-2xl font-bold tracking-tight">{course ? `Editar «${course.title}»` : 'Nuevo curso de Udemy'}</h1>
+      <p className="-mt-4 mb-6 text-sm text-slate-500">
+        {course ? 'Cuaderno de tipo curso de Udemy.' : 'Crea un cuaderno de tipo curso de Udemy: se organiza en secciones y capítulos, con una transcripción por capítulo.'}
+      </p>
 
       {!loaded ? (
         status.kind === 'error' ? <Notice kind="error">{status.message}</Notice> : <p className="text-sm text-slate-500">Cargando…</p>
       ) : (
         <Card className="p-5">
           <form onSubmit={(e) => void submit(e)} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nombre del curso *" wide>
+            <Field label="Nombre *" wide>
               <input required minLength={2} maxLength={200} value={form.title} onChange={set('title')} className={inputClass} placeholder="Docker y Kubernetes: guía práctica" />
             </Field>
             {!course && (
-              <Field label="Nombre corto *" hint="Forma el código del curso: UD-003-docker-k8s.">
+              <Field label="Nombre corto *" hint="Forma el código del cuaderno: UD-003-docker-k8s.">
                 <input required minLength={2} maxLength={60} value={form.shortName} onChange={set('shortName')} className={inputClass} placeholder="docker-k8s" />
               </Field>
             )}
@@ -173,14 +176,14 @@ export function NotebookFormPage() {
             </Field>
             <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
               <button type="submit" disabled={status.kind === 'saving'} className={primaryButton}>
-                {course ? 'Guardar cambios' : 'Crear curso'}
+                {course ? 'Guardar cambios' : 'Crear cuaderno'}
               </button>
               <button type="button" className={secondaryButton} onClick={() => navigate(-1)}>
                 Cancelar
               </button>
               {course && confirmCode === null && (
                 <button type="button" className={`${dangerButton} ml-auto`} onClick={() => setConfirmCode('')}>
-                  Borrar curso
+                  Borrar cuaderno
                 </button>
               )}
             </div>
@@ -191,7 +194,7 @@ export function NotebookFormPage() {
                   <code className="font-mono">{course.id}</code> para confirmar.
                 </p>
                 <span className="flex gap-2">
-                  <input value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} className={inputClass} aria-label="Código del curso" />
+                  <input value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} className={inputClass} aria-label="Código del cuaderno" />
                   <button type="button" disabled={confirmCode !== course.id} className={dangerButton} onClick={() => void remove()}>
                     Borrar definitivamente
                   </button>

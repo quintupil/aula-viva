@@ -79,7 +79,7 @@ Los servicios leen `../.env`. Ojo: si los contenedores también están corriendo
 
 ## Armar un curso desde la web (fase 2)
 
-1. **+ Nuevo curso** (inicio o página de la plataforma): nombre, nombre corto (forma el código `UD-NNN-...`), categoría (se puede crear ahí mismo), estado y URLs.
+1. **+ Nuevo curso de Udemy** (inicio o página de la plataforma): crea un cuaderno de tipo curso de Udemy. Pide nombre, nombre corto (forma el código `UD-NNN-...`), categoría (se puede crear ahí mismo), estado y URLs.
 2. **Estructura y transcripciones** (`/cursos/udemy/<ID>/estructura`): pega el temario de Udemy, revisa la vista previa e impórtalo; o agrega secciones y capítulos a mano. Los títulos se editan con un clic.
 3. Carga la transcripción de cada capítulo (pegada o desde un archivo), o sube varios archivos a la vez. Cada una queda **Pendiente** con un trabajo **En cola**.
 4. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
