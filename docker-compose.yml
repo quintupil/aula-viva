@@ -79,6 +79,11 @@ services:
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-3600}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # D10: archivos adjuntos (solo el gateway los ve; content-service guarda los metadatos)
+      FILES_DIR: /data/files
+      FILES_MAX_BYTES: ${FILES_MAX_BYTES:-104857600}
+    volumes:
+      - files:/data/files
     ports:
       - "${GATEWAY_HOST_PORT:-3000}:3000"
     depends_on:
@@ -87,3 +92,4 @@ services:
 
 volumes:
   pgdata:
+  files:

@@ -1,6 +1,6 @@
 # El capítulo como espacio de trabajo: archivos, notas y edición (propuesta)
 
-Propuesta del 2026-12-10. **Estado: iteración 1 implementada (2026-12-10); iteraciones 2 y 3 en diseño.** D10-a y D10-d ya están decididas (✅); las marcadas con ❓ siguen abiertas.
+Propuesta del 2026-12-10. **Estado: iteraciones 1 y 2 implementadas (2026-12-10); iteración 3 en diseño.** D10-a, D10-c y D10-d ya están decididas (✅); las marcadas con ❓ siguen abiertas.
 
 ## El requerimiento
 
@@ -37,12 +37,12 @@ flowchart LR
     ui -- "PUT síntesis / transcripción / nota" --> gw
     ui -- "POST multipart (archivo)" --> gw
     ui -- "GET …/download" --> gw
-    gw["api-gateway"] -- "bytes" --> vol[("volumen files<br/>FileStorage")]
+    gw["api-gateway"] -- "bytes" --> vol[("volumen files<br/>@nestjs/storage")]
     gw -- "TCP: metadatos" --> cs["content-service"]
     cs --> db[("content.files<br/>content.attachments<br/>content.artifacts")]
 ```
 
-Los bytes **no** pasan por TCP. El gateway guarda el archivo en el volumen (`FileStorage`) y le envía a content-service solo los metadatos (nombre, tipo, tamaño, sha256, `storage_key`). La descarga hace el camino inverso: content-service confirma que el archivo es del usuario y devuelve su `storage_key`, y el gateway lo lee del volumen y lo envía como *stream*.
+Los bytes **no** pasan por TCP. El gateway guarda el archivo en el volumen (`@nestjs/storage`, D10-c) y le envía a content-service solo los metadatos (nombre, tipo, tamaño, `storage_key`). La descarga hace el camino inverso: content-service confirma que el archivo es del usuario y devuelve su `storage_key`, y el gateway lo lee del volumen y lo envía como *stream*.
 
 ### Modelo de datos
 
@@ -55,11 +55,11 @@ erDiagram
     files {
         uuid id PK
         uuid owner_id
-        varchar storage_key UK "owner_id/material_id/file_id"
+        varchar storage_key UK "owner_id/file_id"
         varchar filename "nombre original"
         varchar mime_type
         bigint size_bytes
-        char sha256
+        char sha256 "null por ahora (D10-c)"
         timestamptz created_at
     }
     attachments {
@@ -78,7 +78,7 @@ erDiagram
     }
 ```
 
-- **`files`** es la tabla que ya planificaba ADR-06, sin cambios salvo la clave: `storage_key` usa `material_id`, no `notebook_id` (D8 movió todo al material), así que mover un material de cuaderno no obliga a mover archivos.
+- **`files`** es la tabla que ya planificaba ADR-06, con dos cambios. La clave es `{owner_id}/{file_id}`, sin el cuaderno ni el material: el archivo se escribe mientras llega la subida, antes de saber a qué material pertenece el capítulo, y así mover un material no obliga a mover archivos. Y `sha256` queda nulo por ahora (ver D10-c).
 - **`attachments`** es nueva. Separa *el archivo* (bytes, hash) de *su uso* (en qué capítulo, con qué título y en qué orden). Así, el mismo archivo puede adjuntarse en dos capítulos sin duplicarse, y renombrar el adjunto no toca el archivo.
 - **¿Por qué no `sources`?** Un `source` es texto **para procesar**: tiene estado (`pending` → `processed`) y genera trabajos en la cola. Un `.zip` de código no se procesa. Mezclarlos ensuciaría la cola y las máquinas de estado. Si un día quieres que el agente lea un PDF adjunto, el adjunto podrá crear un `source` de tipo `pdf` con el mismo `file_id` (la columna `sources.file_id` ya estaba prevista).
 - `CHECK`: `kind = 'file'` exige `file_id`; `kind = 'link'` exige `url`.
@@ -137,10 +137,11 @@ Regla: si la síntesis vigente es un **borrador** de un trabajo, editarla desde 
 | `PUT /api/nodes/:id/notes/:slug` | Versión nueva de la nota (no cambia el slug). |
 | `DELETE /api/nodes/:id/notes/:slug` | Descarta la vigente (queda en el historial). |
 | `GET /api/nodes/:id/artifacts/:kind/versions` | Historial (❓ segunda iteración). |
-| `POST /api/nodes/:id/attachments` | `multipart/form-data` con `file` (y `title` opcional), o JSON `{ kind: 'link', url, title }`. |
+| `POST /api/nodes/:id/attachments` | `multipart/form-data` con `file` (y `title` opcional). 413 si supera el límite, sin guardar nada. |
+| `POST /api/nodes/:id/links` | JSON `{ url, title? }`; solo `http://` y `https://`. |
 | `PATCH /api/attachments/:id` | Título, descripción, posición. |
 | `DELETE /api/attachments/:id` | Quita el adjunto (y el archivo, si nadie más lo usa). |
-| `GET /api/attachments/:id/download` | Descarga con `Content-Disposition: attachment` y el nombre original. Los PDF y las imágenes pueden abrirse en línea (`?inline=1`). |
+| `GET /api/attachments/:id/download` | Descarga con `Content-Disposition: attachment` y el nombre original. Los PDF y las imágenes pueden abrirse en línea (`?inline=1`). Admite `Range` (206) e `If-None-Match` (304). |
 
 Mensajes TCP nuevos en `content.contracts.ts`: `content.nodes.detail`, `content.nodes.saveArtifact`, `content.nodes.notes.create|update|delete`, `content.attachments.create|update|delete|resolve`. Las notas del capítulo reutilizan `NoteService` con el alcance como parámetro (material o nodo), no un servicio aparte. Todos llevan `ownerId`, que el gateway toma de la sesión.
 
@@ -148,15 +149,26 @@ Scopes de los tokens de API: las rutas GET usan `content:read` y el resto `conte
 
 ### Almacenamiento de archivos
 
-- **Implementación:** antes de escribir `FileStorage` a mano, evaluar `@nestjs/storage`, el paquete oficial para archivos (local y S3) que recomienda `backend/AGENTS.md`. Cumple el mismo objetivo de ADR-06: cambiar de volumen a S3 sin tocar los casos de uso. ❓ **D10-c** (se decide al implementar, después de revisar su API).
+- ✅ **D10-c (decidida el 2026-12-10): `@nestjs/storage`**, el paquete oficial de Nest para archivos, en lugar de un `FileStorage` propio. Cumple lo que buscaba ADR-06 (cambiar de volumen a S3 sin tocar los casos de uso) y ya resuelve lo delicado:
+  - `uploadToDisk`, un motor de multer que escribe en streaming y no guarda nada si se supera `limits.fileSize` (413);
+  - detección del tipo por los primeros bytes (sin confiar en el navegador); lo que no reconoce queda como `application/octet-stream`;
+  - `serveFile`: adjunto por omisión, `nosniff`, HTML y SVG siempre como adjunto, `Range` (206) y `ETag`/304;
+  - validación de claves (`..`, `\`, caracteres de control) y `InMemoryDisk` para las pruebas;
+  - `S3Disk` sin el SDK de AWS, para cuando haga falta.
+
+  Ajustes que trae la decisión:
+  1. `files.sha256` queda **nulo** por ahora: `uploadToDisk` no lo calcula y no se necesita para nada imprescindible. Si un día hace falta (duplicados), se calcula en el mismo stream con un motor propio.
+  2. Los errores de `@nestjs/storage` (`StorageError`) no son excepciones HTTP: el gateway los traduce (archivo no encontrado → 404).
+  3. La interfaz sube con `XMLHttpRequest` para mostrar el progreso (`fetch` no informa el avance de una subida).
+  4. Las URL firmadas (`signedUpload`, `signedUrl`) quedan para cuando se use S3.
 - **Volumen:** `files` en `docker-compose.yml`, montado **solo en el api-gateway** (`/data/files`). Fuera de Docker: `FILES_DIR` en `.env` (por omisión, `./data/files`, que se agrega al `.gitignore`).
-- **Subida:** `multipart/form-data` con `FileInterceptor` de `@nestjs/platform-express` (multer), que guarda en disco y no en memoria. Mientras escribe, calcula el sha256.
+- **Subida:** `multipart/form-data` con `FileInterceptor` de `@nestjs/platform-express` (multer) y el motor `uploadToDisk`, que escribe en el volumen sin guardar el archivo en memoria. Si content-service rechaza el adjunto (por ejemplo, el capítulo no es del usuario), el gateway borra el archivo recién escrito.
 - ✅ **D10-d (decidida el 2026-12-10): se acepta cualquier tipo de archivo, hasta 100 MB** (`FILES_MAX_BYTES`, configurable). El límite se aplica en multer (`limits.fileSize`), así que un archivo más grande se corta mientras se sube y responde 413. El límite del proxy de Vite y el de un futuro reverse proxy tienen que ser iguales o mayores.
 - **Seguridad, más estricta por aceptar cualquier tipo:**
-  - En disco, el archivo se llama `{file_id}` sin extensión. El nombre original solo se guarda como dato (`files.filename`), limpio de rutas (`../`) y caracteres de control.
+  - En disco, el archivo se llama `{2 primeros caracteres}/{file_id}`, sin extensión. El nombre original solo se guarda como dato (`files.filename`), limpio de rutas (`../`) y caracteres de control.
   - El `mime_type` que manda el navegador no se usa para decidir nada: se guarda como dato.
-  - **Descarga siempre como adjunto** (`Content-Disposition: attachment; filename*=UTF-8''…`) y con `Content-Type: application/octet-stream`. Así, un `.html` o un `.svg` subido no se ejecuta en el origen de la app.
-  - Solo los PDF y las imágenes rasterizadas (`png`, `jpg`, `webp`, `gif`), reconocidos por sus primeros bytes y no por la extensión, pueden abrirse en línea (`?inline=1`), con su tipo real y `Content-Security-Policy: sandbox`.
+  - **Descarga siempre como adjunto** (`Content-Disposition: attachment; filename*=UTF-8''…`). El `Content-Type` es el que se detectó por los primeros bytes; lo que no se reconoce (HTML, SVG, ZIP...) queda como `application/octet-stream`. Así, un `.html` o un `.svg` subido no se ejecuta en el origen de la app.
+  - Solo los PDF y las imágenes rasterizadas (`png`, `jpg`, `webp`, `gif`), reconocidos por sus primeros bytes y no por la extensión, pueden abrirse en línea (`?inline=1`), con su tipo real. `serveFile` manda igual como adjunto cualquier otro tipo. No se agrega `Content-Security-Policy: sandbox`: estos tipos no ejecutan código en el origen, y el sandbox puede impedir que el visor de PDF del navegador abra el archivo.
   - Siempre `X-Content-Type-Options: nosniff`. La descarga verifica el dueño. Un `.zip` nunca se descomprime en el servidor.
   - No hay antivirus: los archivos son tuyos y solo los descargas tú. Si un día se comparten cuadernos, se revisa.
 - **Respaldos:** `pg_dump` (lo que hay en `respaldos/`) **no** incluye el volumen. El procedimiento de respaldo tiene que copiar también el volumen `files` (se documenta en `07-infraestructura.md`).
@@ -203,8 +215,8 @@ Una herramienta de lectura, `aula_leer_capitulo`, podría darle al agente tus no
 | Iteración | Alcance | Migración |
 |---|---|---|
 | **1. Notas y edición** ✅ | `nodeId` en el catálogo, `GET /api/nodes/:id`, `PUT …/artifacts/:kind`, notas del capítulo (`…/notes`), `note` prohibido como salida de tareas, la página con «Editar» y «Mis notas». | Sí: índices de `artifacts` (D10-a). |
-| **2. Adjuntos** | Tablas `files` y `attachments`, volumen, subida y descarga, bloque «Archivos y enlaces», contador en Estructura. | Sí: `content` (`files`, `attachments`). |
-| **3. Historial y pulido** | Versiones con restaurar, aviso al aprobar sobre una edición manual (D10-b), arrastrar y soltar, respaldo del volumen. | No. |
+| **2. Adjuntos** ✅ | Tablas `files` y `attachments`, volumen `files`, `@nestjs/storage` (D10-c), subida con progreso (y arrastrar y soltar) y descarga, enlaces, bloque «Archivos y enlaces». Al borrar un capítulo, material o cuaderno, el gateway borra del disco los archivos que quedaron sin adjunto. | Sí: `FilesAndAttachments1797200000000`. |
+| **3. Historial y pulido** | Versiones con restaurar, aviso al aprobar sobre una edición manual (D10-b), contador 📎 en Estructura, ordenar adjuntos, adjuntos del material, respaldo del volumen. | No. |
 
 Cada iteración se puede entregar y usar por separado. La 1 no depende del almacenamiento.
 
@@ -221,5 +233,5 @@ Cada iteración se puede entregar y usar por separado. La 1 no depende del almac
 | D10-a | ¿Una nota o varias por capítulo? | ✅ Varias, cada una con título propio (2026-12-10). |
 | D10-d | ¿Lista de tipos permitidos o cualquier tipo hasta 100 MB? | ✅ Cualquier tipo, hasta 100 MB; descarga siempre como adjunto (2026-12-10). |
 | D10-b | ¿Advertir al aprobar un reproceso sobre una síntesis editada a mano? | Sí, con la versión editada en el historial. |
-| D10-c | ¿`@nestjs/storage` o `FileStorage` propio? | Evaluar `@nestjs/storage` primero. |
+| D10-c | ¿`@nestjs/storage` o `FileStorage` propio? | ✅ `@nestjs/storage`, con `sha256` nulo por ahora (2026-12-10). |
 | D10-e | ¿Unificar «Recursos» (notas del material) con «Mis notas» y «Archivos»? | Después, no en esta entrega. |

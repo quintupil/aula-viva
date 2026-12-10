@@ -11,6 +11,7 @@ import {
   studioApi,
 } from '../../studio/api'
 import { dangerButton, inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
+import { ChapterAttachments } from './ChapterAttachments'
 
 const AUTHOR: Record<string, string> = {
   user: 'editada por ti',
@@ -29,7 +30,7 @@ const formatDate = (iso: string) =>
 /**
  * La página de un capítulo como espacio de trabajo (D10, iteración 1): la síntesis y la
  * transcripción formateada se editan en el lugar (cada guardado es una versión nueva) y el
- * capítulo tiene sus propias notas, varias y con título.
+ * capítulo tiene sus propias notas, varias y con título, y sus archivos y enlaces (iteración 2).
  */
 export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseId: string }) {
   const [detail, setDetail] = useState<ChapterDetail | null>(null)
@@ -84,6 +85,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
         />
       )}
       <ChapterNotes key={nodeId} nodeId={nodeId} courseId={courseId} notes={detail.notes} onChanged={reload} />
+      <ChapterAttachments nodeId={nodeId} attachments={detail.attachments} onChanged={reload} />
     </div>
   )
 }

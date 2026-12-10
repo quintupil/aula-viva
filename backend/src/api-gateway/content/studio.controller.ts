@@ -29,6 +29,7 @@ import {
 } from '../../contracts/studio.contracts.js';
 import { CreateTemplateDto, type TemplateView, UpdateTemplateDto } from '../../contracts/template.contracts.js';
 import { ContentClient } from './content-client.service.js';
+import { FileJanitor } from './file-janitor.service.js';
 
 const P = ContentPatterns;
 
@@ -42,7 +43,10 @@ const CHAPTER_KINDS = Object.fromEntries(CHAPTER_EDITABLE_KINDS.map((k) => [k, k
  */
 @Controller()
 export class StudioController {
-  constructor(private readonly content: ContentClient) {}
+  constructor(
+    private readonly content: ContentClient,
+    private readonly janitor: FileJanitor,
+  ) {}
 
   // ── Categorías y cuadernos ──
 
@@ -65,6 +69,8 @@ export class StudioController {
   @HttpCode(204)
   async deleteNotebook(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.content.call(P.notebookDelete, user.id, { id });
+    // Sus adjuntos se borraron en cascada: sus archivos se borran del disco.
+    await this.janitor.purgeOrphans(user.id);
   }
 
   // ── Materiales ──
@@ -91,6 +97,7 @@ export class StudioController {
   @HttpCode(204)
   async deleteMaterial(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.content.call(P.materialDelete, user.id, { id });
+    await this.janitor.purgeOrphans(user.id);
   }
 
   // ── Notas de un material ──
@@ -164,6 +171,7 @@ export class StudioController {
   @HttpCode(204)
   async deleteNode(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.content.call(P.nodeDelete, user.id, { id });
+    await this.janitor.purgeOrphans(user.id);
   }
 
   // ── El capítulo como espacio de trabajo (D10) ──

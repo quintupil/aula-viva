@@ -4,6 +4,7 @@ import { ContentPatterns, type OwnedPayload } from '../../contracts/content.cont
 import type {
   ApproveArtifactDto,
   ChapterEditableKind,
+  CreateLinkDto,
   CreateCategoryDto,
   CreateMaterialDto,
   CreateNodeDto,
@@ -12,14 +13,17 @@ import type {
   IngestTranscriptDto,
   JobsQueryDto,
   NoteDto,
+  RegisterFilePayload,
   ReviewQueryDto,
   SaveChapterArtifactDto,
+  UpdateAttachmentDto,
   StartMaterialDto,
   UpdateMaterialDto,
   UpdateNodeDto,
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
 import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/template.contracts.js';
+import { AttachmentService } from './attachment.service.js';
 import { ChapterService } from './chapter.service.js';
 import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
@@ -41,6 +45,7 @@ export class StudioController {
     private readonly review: ReviewService,
     private readonly notes: NoteService,
     private readonly chapters: ChapterService,
+    private readonly attachments: AttachmentService,
   ) {}
 
   @MessagePattern(ContentPatterns.categoryCreate)
@@ -102,6 +107,37 @@ export class StudioController {
   @MessagePattern(ContentPatterns.chapterNoteDelete)
   deleteChapterNote(@Payload() { ownerId, id, slug }: WithId & { slug: string }) {
     return this.notes.remove(ownerId, { node: id }, slug);
+  }
+
+  // D10, iteración 2: archivos y enlaces del capítulo.
+  @MessagePattern(ContentPatterns.attachmentFileCreate)
+  createFileAttachment(@Payload() { ownerId, id, file }: WithId & { file: RegisterFilePayload }) {
+    return this.attachments.createFile(ownerId, id, file);
+  }
+
+  @MessagePattern(ContentPatterns.attachmentLinkCreate)
+  createLinkAttachment(@Payload() { ownerId, id, dto }: WithId & { dto: CreateLinkDto }) {
+    return this.attachments.createLink(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.attachmentUpdate)
+  updateAttachment(@Payload() { ownerId, id, dto }: WithId & { dto: UpdateAttachmentDto }) {
+    return this.attachments.update(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.attachmentDelete)
+  deleteAttachment(@Payload() { ownerId, id }: WithId) {
+    return this.attachments.remove(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.attachmentResolve)
+  resolveAttachment(@Payload() { ownerId, id }: WithId) {
+    return this.attachments.resolve(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.filesPurgeOrphans)
+  purgeOrphanFiles(@Payload() { ownerId }: OwnedPayload) {
+    return this.attachments.purgeOrphans(ownerId);
   }
 
   @MessagePattern(ContentPatterns.noteCreate)

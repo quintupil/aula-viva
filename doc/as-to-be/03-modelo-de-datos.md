@@ -42,6 +42,9 @@ erDiagram
     outline_nodes |o--o{ artifacts : "artefacto de"
     sources |o--o{ artifacts : "generado desde"
     processing_jobs |o--o{ artifacts : "produce"
+    materials ||--o{ attachments : "material de"
+    outline_nodes |o--o{ attachments : "adjunto de"
+    files |o--o{ attachments : "se usa en"
 
     users {
         uuid id PK
@@ -189,13 +192,37 @@ erDiagram
         char checksum "detecta cambios al reimportar"
         timestamptz created_at
     }
+    files {
+        uuid id PK "también el nombre en el disco"
+        uuid owner_id
+        varchar storage_key UK "xx/file_id, en el volumen files"
+        varchar filename "saneado; nunca forma una ruta"
+        varchar content_type "detectado por los primeros bytes"
+        bigint size_bytes
+        char sha256 "null por ahora (D10-c)"
+        timestamptz created_at
+    }
+    attachments {
+        uuid id PK
+        uuid owner_id
+        uuid material_id FK
+        uuid node_id FK "null: adjunto del material"
+        varchar kind "file | link"
+        uuid file_id FK "solo file"
+        varchar url "solo link"
+        varchar title
+        text description
+        int position
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
 
 `owner_id` apunta a `auth.users`, pero está en otro esquema y lo administra otro servicio, así que no hay FK: el aislamiento lo garantiza `content-service`, que filtra todas las consultas por `owner_id`.
 
 ### Fases futuras 🔜
 
-Archivos (PDF), repaso espaciado, pruebas y RAG. Cuelgan del material o del cuaderno, igual que los artefactos.
+PDF como recurso procesable (`sources.file_id`), repaso espaciado, pruebas y RAG. Cuelgan del material o del cuaderno, igual que los artefactos.
 
 ```mermaid
 erDiagram
@@ -208,15 +235,6 @@ erDiagram
     sources |o--o{ chunks : "se fragmenta en"
     artifacts |o--o{ chunks : "se fragmenta en"
 
-    files {
-        uuid id PK
-        varchar storage_key UK
-        varchar filename
-        varchar mime_type
-        bigint size_bytes
-        char sha256
-        timestamptz created_at
-    }
     flashcards {
         uuid id PK
         uuid material_id FK
@@ -280,7 +298,8 @@ erDiagram
 | `processing_jobs` (+ `artifacts.job_id`) | `content` | ✅ fase 2 | `1796864975073-create-processing-jobs` |
 | `material_templates`, `materials` | `content` | ✅ fase 2.5 | `1796880000000-notebooks-materials-templates` |
 | (índices de `artifacts` para varias notas por capítulo, D10-a) | `content` | ✅ D10, iteración 1 | `1797100000000-chapter-notes` |
-| `files`, `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
+| `files`, `attachments` | `content` | ✅ D10, iteración 2 | `1797200000000-files-and-attachments` |
+| `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
 
@@ -338,6 +357,7 @@ Versiones y trabajos:
 
 - `artifacts (node_id, kind) WHERE is_current AND kind <> 'note'`: **único parcial**, una sola versión vigente de cada tipo por nodo (síntesis, transcripción formateada).
 - `artifacts (node_id, slug) WHERE is_current AND kind = 'note'`: **único parcial**, varias notas por capítulo, una vigente por slug (D10-a). `CHK_artifacts_node_note_slug` exige slug en una nota de capítulo.
+- `attachments`: `CHK_attachments_target` exige `file_id` en un `file` y `url` en un `link` (nunca los dos). Su `file_id` es `ON DELETE RESTRICT`: un archivo solo se borra cuando ningún adjunto lo usa, y entonces el gateway lo borra del disco. Borrar un capítulo o un material borra sus adjuntos en cascada. `files.storage_key` es único.
 - Para los artefactos sin nodo (notas, ficha): `(material_id, kind, slug) WHERE is_current` y, para los del cuaderno, `(notebook_id, kind, slug) WHERE is_current`.
 - `CHK_artifacts_owner`: `num_nonnulls(material_id, notebook_id) = 1`; un artefacto es del material o del cuaderno.
 - `processing_jobs (source_id) WHERE status IN ('queued', 'claimed')`: **único parcial**, un solo trabajo activo por recurso.

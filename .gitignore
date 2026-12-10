@@ -8,3 +8,6 @@ dist/
 
 # Volcados de la base (datos de usuarios)
 respaldos/
+
+# Archivos adjuntos subidos fuera de Docker (FILES_DIR)
+data/

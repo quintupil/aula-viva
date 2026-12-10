@@ -6,6 +6,7 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import type {
   ArtifactKind,
+  AttachmentKind,
   JobProcessor,
   JobStatus,
   JobTask,
@@ -197,4 +198,49 @@ export class ProcessingJob {
   @Column({ name: 'finished_at', type: 'timestamptz', nullable: true }) finishedAt: Date | null;
 }
 
-export const CONTENT_ENTITIES = [Category, Notebook, MaterialTemplate, Material, OutlineNode, Source, Artifact, ProcessingJob];
+/** Archivo guardado por el api-gateway con `@nestjs/storage` (D10-c): aquí solo su referencia. */
+@Entity({ name: 'files' })
+export class StoredFile {
+  /** Es también el nombre del archivo en el disco (ver `storageKey`). */
+  @Column({ type: 'uuid', primary: true }) id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'storage_key', type: 'varchar', length: 1024 }) storageKey: string;
+  /** Nombre original, saneado; solo es un dato, nunca forma una ruta. */
+  @Column({ type: 'varchar', length: 255 }) filename: string;
+  /** El tipo detectado por sus primeros bytes, o `application/octet-stream`. */
+  @Column({ name: 'content_type', type: 'varchar', length: 255 }) contentType: string;
+  /** bigint: TypeORM lo entrega como texto. */
+  @Column({ name: 'size_bytes', type: 'bigint' }) sizeBytes: string;
+  @Column({ type: 'char', length: 64, nullable: true }) sha256: string | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+}
+
+/** Archivo o enlace adjunto a un capítulo (o al material, si `nodeId` es null). */
+@Entity({ name: 'attachments' })
+export class Attachment {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ type: 'varchar', length: 10 }) kind: AttachmentKind;
+  @Column({ name: 'file_id', type: 'uuid', nullable: true }) fileId: string | null;
+  @Column({ type: 'varchar', length: 2000, nullable: true }) url: string | null;
+  @Column({ type: 'varchar', length: 300 }) title: string;
+  @Column({ type: 'text', nullable: true }) description: string | null;
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+export const CONTENT_ENTITIES = [
+  Category,
+  Notebook,
+  MaterialTemplate,
+  Material,
+  OutlineNode,
+  Source,
+  Artifact,
+  ProcessingJob,
+  StoredFile,
+  Attachment,
+];

@@ -1,5 +1,5 @@
 /** Llamadas de edición al api-gateway: cuadernos, materiales, plantillas, estructura, cola y revisión. */
-import { request } from '../auth/api'
+import { ApiError, messageFrom, request } from '../auth/api'
 
 export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Error inesperado')
 
@@ -223,6 +223,58 @@ export interface ChapterDetail {
   formattedTranscript: ChapterArtifact | null
   notes: ChapterNote[]
   source: { id: string; status: SourceStatus } | null
+  attachments: Attachment[]
+}
+
+/** Archivo o enlace adjunto a un capítulo (D10, iteración 2). */
+export interface Attachment {
+  id: string
+  kind: 'file' | 'link'
+  title: string
+  description: string | null
+  url: string | null
+  file: { filename: string; contentType: string; sizeBytes: number } | null
+  /** PDF o imagen: se puede abrir en el navegador. */
+  inline: boolean
+  position: number
+  createdAt: string
+}
+
+/** Tamaño máximo por archivo (D10-d); el servidor responde 413 si se supera. */
+export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
+
+export const attachmentDownloadUrl = (id: string, inline = false) =>
+  `/api/attachments/${id}/download${inline ? '?inline=1' : ''}`
+
+/**
+ * Sube un archivo con XMLHttpRequest, porque `fetch` no informa el avance de una subida.
+ * `onProgress` recibe de 0 a 1. Devuelve también cómo cancelarla.
+ */
+export function uploadAttachment(
+  nodeId: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+): { promise: Promise<Attachment>; abort: () => void } {
+  const xhr = new XMLHttpRequest()
+  const promise = new Promise<Attachment>((resolve, reject) => {
+    xhr.open('POST', `/api/nodes/${nodeId}/attachments`)
+    xhr.withCredentials = true
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total)
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as Attachment)
+      else if (xhr.status === 413) reject(new ApiError(413, 'El archivo supera los 100 MB.'))
+      else reject(new ApiError(xhr.status, messageFrom(xhr.response, xhr.status)))
+    }
+    xhr.onerror = () => reject(new ApiError(0, 'No se pudo conectar con el servidor'))
+    xhr.onabort = () => reject(new ApiError(0, 'Subida cancelada'))
+    const form = new FormData()
+    form.append('file', file)
+    xhr.send(form)
+  })
+  return { promise, abort: () => xhr.abort() }
 }
 
 export const studioApi = {
@@ -269,6 +321,11 @@ export const studioApi = {
     request<{ slug: string; title: string }>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
   deleteChapterNote: (nodeId: string, slug: string) =>
     request<void>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
+  createLink: (nodeId: string, url: string, title?: string) =>
+    request<Attachment>(`/nodes/${nodeId}/links`, json('POST', { url, ...(title ? { title } : {}) })),
+  updateAttachment: (id: string, body: { title?: string; description?: string | null; position?: number }) =>
+    request<Attachment>(`/attachments/${id}`, json('PATCH', body)),
+  deleteAttachment: (id: string) => request<void>(`/attachments/${id}`, json('DELETE')),
 
   templates: () => request<TemplateView[]>('/material-templates'),
   createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),

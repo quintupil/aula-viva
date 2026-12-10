@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-const messageFrom = (body: unknown, status: number): string => {
+export const messageFrom = (body: unknown, status: number): string => {
   const message = (body as { message?: unknown } | null)?.message
   if (Array.isArray(message)) return message.join('. ')
   if (typeof message === 'string' && message) return message

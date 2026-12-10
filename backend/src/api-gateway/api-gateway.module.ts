@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { McpModule } from '@nestjs/mcp';
 import { ClientsModule, Transport } from '@nestjs/microservices';
+import { LocalDisk, StorageModule } from '@nestjs/storage';
 import { TerminusModule } from '@nestjs/terminus';
 import { AUTH_SERVICE } from '../contracts/auth.contracts.js';
 import { CONTENT_SERVICE } from '../contracts/content.contracts.js';
@@ -11,8 +12,10 @@ import { AuthClient } from './auth/auth-client.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CookieAuth } from './auth/cookie-auth.provider.js';
 import { TokensController } from './auth/tokens.controller.js';
+import { AttachmentsController } from './content/attachments.controller.js';
 import { CatalogController } from './content/catalog.controller.js';
 import { ContentClient } from './content/content-client.service.js';
+import { FileJanitor } from './content/file-janitor.service.js';
 import { StudioController } from './content/studio.controller.js';
 import { HealthController } from './health/health.controller.js';
 import { AulaTools } from './mcp/aula-tools.js';
@@ -42,6 +45,14 @@ const tcpClient = (name: string, hostVar: string, portVar: string, defaultPort: 
     // auth-service, así que aquí no se configura accessToken.
     AuthenticationModule.forRoot({}),
     TerminusModule.forRoot({ gracefulShutdownTimeoutMs: 2000 }),
+    // D10-c: archivos adjuntos con @nestjs/storage, en el volumen `files` (FILES_DIR). Para
+    // pasar a S3 o MinIO basta cambiar LocalDisk por S3Disk aquí.
+    StorageModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        disks: { files: new LocalDisk({ root: config.get<string>('FILES_DIR', './data/files') }) },
+      }),
+    }),
     // Fase 3: servidor MCP en /mcp (fuera del prefijo /api, ver main.ts). Lo protege el guard
     // global: cookie de sesión o token de API con el scope jobs:process (ApiKeyAuth).
     McpModule.forRoot({
@@ -51,7 +62,7 @@ const tcpClient = (name: string, hostVar: string, portVar: string, defaultPort: 
       instructions: MCP_INSTRUCTIONS,
     }),
   ],
-  controllers: [AuthController, TokensController, HealthController, CatalogController, StudioController],
-  providers: [AuthClient, CookieAuth, ApiKeyAuth, ContentClient, AulaTools],
+  controllers: [AuthController, TokensController, HealthController, CatalogController, StudioController, AttachmentsController],
+  providers: [AuthClient, CookieAuth, ApiKeyAuth, ContentClient, FileJanitor, AulaTools],
 })
 export class ApiGatewayModule {}

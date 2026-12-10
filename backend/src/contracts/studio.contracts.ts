@@ -19,6 +19,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  type AttachmentKind,
   type JobProcessor,
   type JobStatus,
   type JobTask,
@@ -254,6 +255,63 @@ export interface ChapterDetail {
   notes: ChapterNoteView[];
   /** Transcripción cruda (solo su estado; el texto se pide aparte con `GET /api/sources/:id`). */
   source: { id: string; status: SourceStatus } | null;
+  /** Archivos y enlaces del capítulo, en orden (D10, iteración 2). */
+  attachments: AttachmentView[];
+}
+
+/** Archivo o enlace adjunto (D10, iteración 2). */
+export interface AttachmentView {
+  id: string;
+  kind: AttachmentKind;
+  title: string;
+  description: string | null;
+  /** Solo en los enlaces. */
+  url: string | null;
+  /** Solo en los archivos. */
+  file: { filename: string; contentType: string; sizeBytes: number } | null;
+  /** Un PDF o una imagen (no SVG) se puede abrir en el navegador; el resto solo se descarga. */
+  inline: boolean;
+  position: number;
+  createdAt: string;
+}
+
+/** Lo que el gateway le manda a content-service después de guardar un archivo en el disco. */
+export interface RegisterFilePayload {
+  /** Es también la última parte de `storageKey`. */
+  fileId: string;
+  storageKey: string;
+  /** Nombre que dio el navegador (no confiable: content-service lo sanea). */
+  filename: string;
+  /** Tipo detectado por `@nestjs/storage` desde los bytes, o `application/octet-stream`. */
+  contentType: string;
+  sizeBytes: number;
+  title?: string;
+}
+
+/** Datos para descargar un archivo, después de comprobar que es del usuario. */
+export interface ResolvedFile {
+  storageKey: string;
+  filename: string;
+  inline: boolean;
+}
+
+/** Campos opcionales de una subida (vienen junto al archivo en el multipart). */
+export class UploadAttachmentDto {
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(300) title?: string;
+}
+
+export class CreateLinkDto {
+  @Transform(trim)
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { message: 'Escribe una dirección que empiece con http:// o https://' })
+  @MaxLength(2000)
+  url: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(300) title?: string;
+}
+
+export class UpdateAttachmentDto {
+  @IsOptional() @Transform(trim) @IsString() @MinLength(1, { message: 'El título no puede quedar vacío' }) @MaxLength(300) title?: string;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @IsString() @MaxLength(5000) description?: string | null;
+  @IsOptional() @IsInt() @Min(0) position?: number;
 }
 
 /** Contenido editado de la síntesis o la transcripción formateada de un capítulo. */

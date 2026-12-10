@@ -40,6 +40,13 @@ export const ContentPatterns = {
   chapterNoteCreate: 'content.chapter.noteCreate',
   chapterNoteUpdate: 'content.chapter.noteUpdate',
   chapterNoteDelete: 'content.chapter.noteDelete',
+  // D10, iteración 2: archivos y enlaces. Los bytes los guarda el gateway; aquí van los metadatos.
+  attachmentFileCreate: 'content.attachment.fileCreate',
+  attachmentLinkCreate: 'content.attachment.linkCreate',
+  attachmentUpdate: 'content.attachment.update',
+  attachmentDelete: 'content.attachment.delete',
+  attachmentResolve: 'content.attachment.resolve',
+  filesPurgeOrphans: 'content.files.purgeOrphans',
   templatesList: 'content.templates.list',
   templateCreate: 'content.template.create',
   templateUpdate: 'content.template.update',
@@ -174,6 +181,10 @@ export const ARTIFACT_KINDS = [
   'notebook_summary',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+/** D10, iteración 2: un adjunto es un archivo guardado o un enlace. */
+export const ATTACHMENT_KINDS = ['file', 'link'] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 
 /** Tarea de un trabajo de la cola. En la fase 2 solo se encola `format_and_summarize`. */
 export const JOB_TASKS = [

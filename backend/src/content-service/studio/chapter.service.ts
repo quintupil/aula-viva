@@ -10,6 +10,7 @@ import type {
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Source } from '../entities.js';
 import { artifactTitle, cleanArtifactMarkdown } from '../processing/processing-rules.js';
+import { AttachmentService } from './attachment.service.js';
 import { chapterSaveAction, noteCreationDates } from './chapter-rules.js';
 import { ownedNode, templateOf } from './ownership.js';
 import { ReviewService } from './review.service.js';
@@ -26,6 +27,7 @@ export class ChapterService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly review: ReviewService,
+    private readonly attachments: AttachmentService,
   ) {}
 
   async detail(ownerId: string, nodeId: string): Promise<ChapterDetail> {
@@ -67,6 +69,7 @@ export class ChapterService {
       formattedTranscript: artifactView(current.find((a) => a.kind === 'formatted_transcript')),
       notes,
       source: source ? { id: source.id, status: source.status } : null,
+      attachments: await this.attachments.listForNode(m, node.id),
     };
   }
 
