@@ -1,0 +1,128 @@
+/**
+ * Contratos del procesamiento de la cola (fase 3): lo que piden y reciben las herramientas
+ * MCP `aula_*` del gateway. Las entradas se validan en el gateway (esquemas Zod de las
+ * herramientas); content-service vuelve a comprobar estados y propiedad.
+ */
+import type { ArtifactKind, JobProcessor, JobTask, SourceKind } from './content.contracts.js';
+
+/** Un artefacto que una tarea debe (o puede) producir, con el formato esperado. */
+export interface TaskOutputSpec {
+  kind: ArtifactKind;
+  label: string;
+  /** `aula_completar_trabajo` falla si falta un artefacto obligatorio. */
+  required: boolean;
+  /** Qué debe contener y en qué idioma. */
+  description: string;
+  /** Plantilla Markdown de la salida; los `{...}` los completa el agente. */
+  format: string;
+}
+
+/** Plantilla de una tarea del catálogo: la misma para la skill y para el worker de la fase 6. */
+export interface TaskTemplate {
+  task: JobTask;
+  label: string;
+  /** Versión de la plantilla: cambia cuando cambian las reglas o el formato. */
+  version: number;
+  processor: JobProcessor;
+  /** Reglas de redacción, en Markdown. */
+  instructions: string;
+  outputs: TaskOutputSpec[];
+}
+
+export interface ListPendingQuery {
+  task?: JobTask;
+  /** Código del material (`UD-002-...`). */
+  material?: string;
+  limit?: number;
+}
+
+export interface PendingJobView {
+  jobId: string;
+  task: JobTask;
+  taskLabel: string;
+  attempts: number;
+  maxAttempts: number;
+  createdAt: string;
+  material: { code: string | null; title: string };
+  notebook: string;
+  /** Ruta del nodo con las etiquetas de la plantilla: «Sección 3 › Capítulo 12: Título». */
+  path: string;
+  sourceTitle: string | null;
+}
+
+export interface PendingJobsView {
+  /** Trabajos en cola que cumplen el filtro (puede ser más que `jobs.length`). */
+  total: number;
+  jobs: PendingJobView[];
+}
+
+export interface ClaimJobDto {
+  /** Un trabajo concreto; sin él, el siguiente de la cola que cumpla `task` y `material`. */
+  jobId?: string;
+  task?: JobTask;
+  material?: string;
+}
+
+export interface ClaimedJobView {
+  job: { id: string; task: JobTask; attempts: number; maxAttempts: number; leaseUntil: string };
+  material: { code: string | null; title: string; template: string };
+  notebook: string;
+  node: {
+    id: string;
+    level: string;
+    number: number | null;
+    title: string;
+    path: string;
+    /** Los demás nodos del mismo padre, para dar contexto (sin su contenido). */
+    siblings: { number: number | null; title: string }[];
+  } | null;
+  source: { id: string; kind: SourceKind; title: string; text: string; characters: number };
+  template: TaskTemplate;
+}
+
+export interface SaveArtifactDto {
+  jobId: string;
+  kind: ArtifactKind;
+  title?: string;
+  contentMd: string;
+}
+
+export interface SavedArtifactView {
+  id: string;
+  kind: ArtifactKind;
+  version: number;
+  reviewStatus: 'draft';
+  /** true si reemplazó un borrador de este mismo trabajo (sin versión nueva). */
+  replaced: boolean;
+}
+
+export interface CompleteJobDto {
+  jobId: string;
+  summary?: string;
+}
+
+export interface CompletedJobView {
+  jobId: string;
+  status: 'completed';
+  sourceStatus: 'processed';
+  artifacts: { id: string; kind: ArtifactKind; version: number }[];
+  /** Trabajos que siguen en cola para la misma tarea en ese material. */
+  remaining: number;
+}
+
+export interface FailJobDto {
+  jobId: string;
+  message: string;
+}
+
+export interface FailedJobView {
+  jobId: string;
+  /** `queued` si le quedan intentos; `failed` si se agotaron. */
+  status: 'queued' | 'failed';
+  attempts: number;
+  maxAttempts: number;
+}
+
+export interface RenewLeaseDto {
+  jobId: string;
+}

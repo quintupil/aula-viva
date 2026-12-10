@@ -9,6 +9,8 @@ import { ImportService } from './catalog/import.service.js';
 import { RoadmapService } from './catalog/roadmap.service.js';
 import { CONTENT_ENTITIES } from './entities.js';
 import { HealthController } from './health.controller.js';
+import { ProcessingController } from './processing/processing.controller.js';
+import { ProcessingService } from './processing/processing.service.js';
 import { NoteService } from './studio/note.service.js';
 import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
@@ -55,7 +57,7 @@ import { NotebooksMaterialsTemplates1796880000000 } from './migrations/179688000
       },
     }),
   ],
-  controllers: [HealthController, CatalogController, StudioController],
+  controllers: [HealthController, CatalogController, StudioController, ProcessingController],
   providers: [
     CatalogService,
     ImportService,
@@ -66,6 +68,7 @@ import { NotebooksMaterialsTemplates1796880000000 } from './migrations/179688000
     QueueService,
     ReviewService,
     NoteService,
+    ProcessingService,
   ],
 })
 export class ContentServiceModule {}

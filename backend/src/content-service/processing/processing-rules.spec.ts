@@ -1,0 +1,65 @@
+import { RpcException } from '@nestjs/microservices';
+import type { TemplateLevel } from '../../contracts/template.contracts.js';
+import {
+  artifactTitle,
+  assertOutputKind,
+  cleanArtifactMarkdown,
+  leaseUntil,
+  missingOutputs,
+  nodePath,
+  statusAfterFailure,
+} from './processing-rules.js';
+import { AGENT_TASKS, taskTemplate } from './task-catalog.js';
+
+const levels: TemplateLevel[] = [
+  { kind: 'section', label: 'Sección', plural: 'Secciones', numbered: true },
+  { kind: 'chapter', label: 'Capítulo', plural: 'Capítulos', numbered: true, sources: ['transcript'], tasks: ['format_and_summarize'] },
+];
+
+describe('processing-rules', () => {
+  it('arma la ruta del nodo con las etiquetas de la plantilla', () => {
+    expect(
+      nodePath(levels, [
+        { kind: 'section', number: 3, title: 'Intro' },
+        { kind: 'chapter', number: 12, title: 'Docker' },
+      ]),
+    ).toBe('Sección 3: Intro › Capítulo 12: Docker');
+    expect(nodePath(levels, [{ kind: 'clase', number: null, title: 'Libre' }])).toBe('clase: Libre');
+  });
+
+  it('un fallo vuelve a la cola mientras queden intentos', () => {
+    expect(statusAfterFailure(1, 3)).toBe('queued');
+    expect(statusAfterFailure(2, 3)).toBe('queued');
+    expect(statusAfterFailure(3, 3)).toBe('failed');
+  });
+
+  it('calcula el vencimiento del lease', () => {
+    expect(leaseUntil(new Date('2026-12-10T10:00:00Z'), 900).toISOString()).toBe('2026-12-10T10:15:00.000Z');
+  });
+
+  it('formatear y sintetizar exige la transcripción formateada y la síntesis', () => {
+    const template = taskTemplate('format_and_summarize')!;
+    expect(missingOutputs(template, [])).toEqual(['formatted_transcript', 'summary']);
+    expect(missingOutputs(template, ['summary'])).toEqual(['formatted_transcript']);
+    expect(missingOutputs(template, ['summary', 'formatted_transcript'])).toEqual([]);
+    expect(() => assertOutputKind(template, 'summary')).not.toThrow();
+    expect(() => assertOutputKind(template, 'note')).toThrow(RpcException);
+  });
+
+  it('el catálogo cubre las tareas que encolan las plantillas del sistema', () => {
+    expect([...AGENT_TASKS].sort()).toEqual(['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page']);
+    expect(taskTemplate('generate_quiz')).toBeUndefined();
+    for (const task of AGENT_TASKS) expect(taskTemplate(task)!.outputs.some((o) => o.kind === 'summary')).toBe(true);
+  });
+
+  it('normaliza el Markdown y rechaza uno vacío', () => {
+    expect(cleanArtifactMarkdown('  # Hola\r\n\r\ntexto  ')).toBe('# Hola\n\ntexto\n');
+    expect(() => cleanArtifactMarkdown('  \n ')).toThrow(RpcException);
+  });
+
+  it('el título sale del parámetro, del primer # o del nodo', () => {
+    expect(artifactTitle('Dado', '# Otro', 'Nodo')).toBe('Dado');
+    expect(artifactTitle(undefined, 'intro\n# Capítulo 5: Redes\n', 'Nodo')).toBe('Capítulo 5: Redes');
+    expect(artifactTitle('  ', 'sin título', 'Nodo')).toBe('Nodo');
+  });
+});

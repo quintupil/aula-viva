@@ -262,4 +262,26 @@ export const studioApi = {
 
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>('/auth/password', json('PATCH', { currentPassword, newPassword })),
+
+  // Fase 3: tokens de API (CLI y Claude Code por MCP). El token solo llega al crearlo.
+  listTokens: () => request<ApiToken[]>('/tokens'),
+  createToken: (body: { name: string; scopes: ApiTokenScope[]; expiresInDays?: number }) =>
+    request<ApiToken & { token: string }>('/tokens', json('POST', body)),
+  deleteToken: (id: string) => request<void>(`/tokens/${id}`, { method: 'DELETE' }),
+}
+
+export type ApiTokenScope = 'content:read' | 'content:write' | 'jobs:process'
+export const API_TOKEN_SCOPE_LABELS: Record<ApiTokenScope, string> = {
+  'jobs:process': 'Procesar la cola por MCP (Claude Code)',
+  'content:read': 'Leer contenido por la API',
+  'content:write': 'Cargar contenido por la API (aula importar, aula migrar)',
+}
+export interface ApiToken {
+  id: string
+  name: string
+  keyId: string
+  scopes: ApiTokenScope[]
+  createdAt: string
+  lastUsedAt: string | null
+  expiresAt: string | null
 }

@@ -87,10 +87,23 @@ Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **material
 4. Carga el texto de cada nodo que lo acepta (pegado o desde un archivo), o sube varios archivos a la vez. Cada uno queda **Pendiente** con su tarea **En cola**.
 5. **Roadmap** (`/roadmap`): lo que quieres estudiar, de cualquier plantilla, cada uno en su cuaderno (elegido o nuevo). Un material planificado no tiene código: se ve en la sección **Planificados** de su cuaderno y **▶ Empezar** propone un nombre corto (editable), le da su código (`UD-NNN-...`), copia la URL y el autor del roadmap a la ficha del material y abre su estructura. Desde la ficha de un cuaderno, **+ Planificar material** abre el roadmap con ese cuaderno elegido. Diseño en `doc/as-to-be/10-roadmap.md`.
 6. **Plantillas** (`/plantillas`): las del sistema (Curso de Udemy, Libro, Documentación oficial, Material libre) no se editan; duplícalas o crea una propia («Curso de Platzi»: Módulo › Clase). Una plantilla en uso solo admite niveles nuevos al final y no se puede borrar.
-7. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
+7. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los toma Claude Code (ver abajo).
 8. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
-9. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
+9. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña y crear o revocar **tokens de API**.
 10. **Recursos** (ficha del material; en datos y rutas siguen siendo las notas, artefactos `note` en `/notas/`): **+ Nuevo recurso** abre un editor Markdown con vista previa; el primer `# ` es el título y el recurso aparece en el submenú «Recursos» del material. Cada uno tiene **Editar recurso** (versión nueva) y **Borrar recurso**. Las notas de `notas/*.md` que trae la migración se muestran y editan igual.
+
+## Procesar la cola con Claude Code (fase 3)
+
+Claude Code procesa los trabajos en cola por **MCP**: el api-gateway expone un servidor MCP en `http://localhost:3000/mcp` (fuera del prefijo `/api`) con las herramientas `aula_listar_pendientes`, `aula_tomar_trabajo`, `aula_guardar_artefacto`, `aula_completar_trabajo`, `aula_reportar_error` y `aula_renovar_lease`. La skill `aula-procesar` (en `../.claude/skills/`) las usa con las reglas del **catálogo de tareas** (`backend/src/content-service/processing/task-catalog.ts`), que `aula_tomar_trabajo` entrega junto con el texto.
+
+1. En **Mi cuenta › Tokens de API**, crea un token con el permiso «Procesar la cola por MCP» (`jobs:process`). Se muestra una sola vez, junto con el comando para registrarlo:
+   ```bash
+   claude mcp add --transport http aula-viva http://localhost:3000/mcp --header "Authorization: Bearer aula_..."
+   ```
+2. Reinicia Claude Code desde la raíz `01-udemy-v1` y escribe `/aula-procesar` (o `/aula-procesar UD-002-...`).
+3. Cada trabajo pasa a **Tomado** (con un lease de `JOB_LEASE_SECONDS`, 15 minutos por omisión), guarda la transcripción formateada y la síntesis en borrador y queda **Completado**; el recurso, **Por revisar**. La síntesis ya se ve como módulo del curso; apruébala o edítala en **Revisión**.
+
+Si Claude Code se cierra a mitad, el lease vence y el trabajo vuelve solo a la cola (al tercer intento queda fallido). Los permisos de un token son `jobs:process` (solo `/mcp`), `content:read` (GET de la API) y `content:write` (el resto de la API). La CLI acepta `AULA_TOKEN` en lugar de `AULA_EMAIL` y `AULA_PASSWORD`. Los tokens se gestionan solo con la sesión del navegador.
 
 ## Cómo se lee el contenido
 

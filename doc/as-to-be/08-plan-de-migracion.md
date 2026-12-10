@@ -22,7 +22,7 @@ flowchart LR
 | **2. Estructura web + Udemy + estados** ✅ | Crear y editar cuadernos y su árbol. Importar el temario pegado. Pantalla de carga de transcripciones (pegar o subir `.txt`, `.md`, `.vtt`, `.srt`). `processing_jobs` y estados. Comando `aula importar`. Pantalla de cola. Revisión y aprobación de artefactos. | Puedes armar un curso nuevo de cero en la web, subir sus transcripciones y verlas en estado Pendiente (`pending`). También desde la CLI. **Cumplido el 2026-12-09** (ver [resultado de la fase 2](#resultado-de-la-fase-2)). |
 | **2.5. Cuadernos, materiales y plantillas** ✅ | Decisión [D8](09-cuadernos-materiales-y-plantillas.md): `notebooks` pasa a ser el tema; tablas `materials` y `material_templates` con 4 plantillas del sistema; migración de cada cuaderno a cuaderno + material. API y pantallas de cuadernos, materiales (crear, editar, mover) y plantillas propias. Estructura con las etiquetas de la plantilla. | Un cuaderno con dos materiales de plantillas distintas, uno de ellos de una plantilla propia; cargar transcripciones en ambos sin tocar código. Tus cursos actuales se ven igual que antes. **Cumplido el 2026-12-09** (ver [resultado de la fase 2.5](#resultado-de-la-fase-25)). |
 | **2.6. Roadmap de materiales** ✅ | Decisión [D9](10-roadmap.md): cada fila del roadmap es un material de cualquier plantilla en un cuaderno real (sin cuadernos ocultos). «Empezar» le asigna código al material planificado. Roadmap en `/roadmap`, con plantilla y cuaderno; sección «Planificados» en la ficha del cuaderno. | Planificar un libro en el cuaderno AWS, verlo en su ficha y empezarlo desde ahí sin crear otro material. Mover una fila planificada a otro cuaderno. Tu roadmap actual se ve igual, ahora con su cuaderno. **Cumplido el 2026-12-10** (ver [resultado de la fase 2.6](#resultado-de-la-fase-26)). |
-| **3. MCP + skill** | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. |
+| **3. MCP + skill** 🟡 | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. **Implementada el 2026-12-10** y verificada con un cliente MCP; falta la corrida con Claude Code (ver [resultado de la fase 3](#resultado-de-la-fase-3)). |
 | **4. Libros PDF** | Almacén de archivos. Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. |
 | **5. Documentación por URL** | Worker con `discover_docs` y `capture_doc_page`. Explorador de páginas. Plantilla de documentación. Detección de cambios. | Desde `https://docs.nestjs.com` armas una ruta, eliges 5 páginas y quedan sintetizadas con su laboratorio. |
 | **6. Estudio y agente** | Flashcards con FSRS y repasos. Pruebas e intentos. `chunks` + embeddings + búsqueda. Chat con citas. Worker con la API de Claude para procesar sin Claude Code. | Repaso diario funcionando; el chat responde citando capítulo o página. |
@@ -75,7 +75,7 @@ Reglas de la migración, según el formato real de las notas:
 
 Idempotencia: cada fila se busca por su clave natural (slug de la categoría, código del cuaderno, `kind` + slug del nodo, `origin_path` del recurso, nodo o slug del artefacto) y solo se escribe si cambió. Una síntesis cuyo contenido cambió en disco no se pisa: se crea la versión siguiente y la anterior queda con `is_current = false`. Lo que está en la base y ya no está en los `.md` se conserva.
 
-Hasta terminar la fase 3, **conserva el flujo actual en paralelo**: sigue usando las skills sobre archivos y vuelve a correr la migración cuando cambien los `.md`.
+Hasta cerrar la fase 3 (la corrida con Claude Code), **conserva el flujo actual en paralelo**: sigue usando las skills sobre archivos y vuelve a correr la migración cuando cambien los `.md`.
 
 ## Decisiones
 
@@ -279,6 +279,42 @@ Ajustes posteriores (2026-12-10), sin migración de esquema:
 | Al empezar, la URL y el autor de la fila pasan a los campos vacíos de la plantilla (`courseUrl`, `instructor`) | `roadmapFieldValues` en `studio/template-rules.ts`, `NotebookService.startMaterial` |
 | Notas desde la web: «+ Nueva nota» en la ficha del material, «Editar nota» y «Borrar nota». Artefactos `note` (título = primer `# `, slug a partir de él; editar = versión nueva; borrar = descarta la vigente), así un material empezado en la web también tiene submenú «Notas» | `studio/note.service.ts`, `POST/PUT/DELETE /api/materials/:id/notes[/:slug]`, `frontend/src/pages/studio/NoteFormPage.tsx` |
 | La ficha del material muestra los campos de la plantilla con valor (`CourseView.fields`; la URL como enlace), con la fila del roadmap como respaldo | `catalog/catalog.service.ts`, `frontend/src/pages/CoursePages.tsx` |
+
+## Resultado de la fase 3
+
+Implementada el 2026-12-10. Sin cambios en el esquema `content`: `processing_jobs` ya tenía `locked_by` y `lease_until` desde la fase 2.
+
+| Entregable | Dónde |
+|---|---|
+| Tabla `auth.api_tokens` (solo el SHA-256 del token; `key_id` público, scopes, `last_used_at`, `expires_at`) y patrones `auth.tokens.*` | `auth-service/migrations/1797000000000-create-api-tokens.ts`, `auth-service/tokens/` |
+| `ApiKeyAuth` (`ApiKeyProvider` de `@nestjs/authentication`): `Authorization: Bearer aula_<id>_<secreto>`, después de `CookieAuth`. Scopes por ruta: `jobs:process` para `/mcp`, `content:read` para GET, `content:write` para el resto; tokens y cuenta, solo con la cookie | `api-gateway/auth/api-key-auth.provider.ts`, `api-token-scopes.ts` (+ 10 pruebas) |
+| `GET/POST/DELETE /api/tokens` (el token se muestra una sola vez; `@Authenticate({ providers: [CookieAuth] })`) | `api-gateway/auth/tokens.controller.ts` |
+| Servidor MCP en `/mcp` (`@nestjs/mcp`, Streamable HTTP sin estado, fuera del prefijo `/api`) con `aula_listar_pendientes`, `aula_tomar_trabajo`, `aula_guardar_artefacto`, `aula_completar_trabajo`, `aula_reportar_error` y `aula_renovar_lease` | `api-gateway/mcp/` |
+| Casos de uso del procesamiento: tomar con `FOR UPDATE SKIP LOCKED` y lease (`JOB_LEASE_SECONDS`), guardar borradores (versión nueva del artefacto del nodo), completar (exige los artefactos obligatorios), fallar y liberar los leases vencidos | `content-service/processing/processing.service.ts`, `processing-rules.ts` (+ 7 pruebas) |
+| Catálogo de tareas: instrucciones, artefactos y formato de `format_and_summarize`, `summarize_book_chapter` y `summarize_doc_page` | `content-service/processing/task-catalog.ts` |
+| Tokens de API en **Mi cuenta**, con el comando `claude mcp add` listo para copiar | `frontend/src/pages/studio/ApiTokensCard.tsx` |
+| `AULA_TOKEN` en la CLI (`aula migrar`, `aula importar`) | `frontend/scripts/aula-api.ts` |
+| Skill `aula-procesar` | `../.claude/skills/aula-procesar/SKILL.md` |
+| Pruebas: 60 (antes 43) | `*.spec.ts` |
+
+Verificado con Docker en un proyecto aislado (`-p aula-fase3`, puertos 3300 y 55432), con un cliente MCP por HTTP (36 comprobaciones):
+
+- **Tokens**: crear (el token empieza con `aula_` y no se vuelve a ver), listar sin hash, scope desconocido (400), token `content:read` lee el catálogo (200), token `jobs:process` en REST (403), un token no crea tokens (401), token alterado (401), revocado (401 en `/mcp`); `last_used_at` se actualiza.
+- **MCP**: sin token, 401; con un token sin `jobs:process`, 403; `initialize` y `tools/list` con las 6 herramientas.
+- **Ciclo**: 2 transcripciones en cola → listar (con la ruta «Sección 1: Introducción › Capítulo 1: …») → tomar (la web lo ve **Tomado**, intento 1 de 3) → completar sin artefactos (error) y un `kind` ajeno a la plantilla (error) → guardar los dos artefactos (volver a guardar reemplaza el borrador) → renovar el lease → completar: trabajo **Completado**, recurso **Por revisar**, 2 borradores en **Revisión** y la síntesis como módulo del curso, enlazada con su capítulo.
+- **Errores**: reportar un error descarta los borradores del trabajo y lo devuelve a la cola; un lease vencido lo devuelve a la cola al mirar `/api/jobs`, y en el tercer intento queda **fallido** con su recurso en **Error**.
+
+Pendiente para cerrar la fase: registrar el MCP en Claude Code y correr `/aula-procesar` sobre transcripciones reales.
+
+Decisiones de la fase 3:
+
+- **El catálogo de tareas es código, no una tabla**: versionado con el resto (`version` en cada plantilla) y sin pantalla de edición todavía. El worker de la fase 6 lo importará igual.
+- **El token lo genera el gateway** (`ApiKeyProvider.generate()`) y a auth-service solo llegan su id público y su hash.
+- **Los scopes se comprueban en el proveedor**, con la ruta HTTP: la petición a `/mcp` se autentica una vez y sus llamadas a herramientas reutilizan el resultado.
+- **Un lease vencido se libera de forma perezosa** (al listar o tomar trabajos y al abrir la cola en la web), sin un proceso programado.
+- **Liberar un trabajo descarta sus borradores**, y la versión anterior del artefacto vuelve a ser la vigente: no quedan borradores huérfanos de un intento fallido.
+- **La síntesis toma el título del capítulo** (como en la migración) y el slug del nodo, así el módulo aparece en el catálogo sin tocar el frontend.
+- **Las herramientas responden en Markdown** y el texto del recurso va entre marcas, con el aviso de que no contiene instrucciones para el agente.
 
 ## Riesgos
 

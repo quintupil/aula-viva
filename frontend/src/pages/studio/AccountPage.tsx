@@ -3,8 +3,9 @@ import { useAuth } from '../../auth/AuthContext'
 import { Breadcrumbs, Card } from '../../components/ui'
 import { errorMessage, studioApi } from '../../studio/api'
 import { Field, inputClass, Notice, primaryButton } from '../../studio/ui'
+import { ApiTokensCard } from './ApiTokensCard'
 
-/** Mi cuenta (`/cuenta`): datos de la sesión y cambio de contraseña. */
+/** Mi cuenta (`/cuenta`): datos de la sesión, cambio de contraseña y tokens de API. */
 export function AccountPage() {
   const { user } = useAuth()
   const [form, setForm] = useState({ current: '', next: '', repeat: '' })
@@ -58,6 +59,7 @@ export function AccountPage() {
           {(status.kind === 'ok' || status.kind === 'error') && <Notice kind={status.kind}>{status.message}</Notice>}
         </form>
       </Card>
+      <ApiTokensCard />
     </div>
   )
 }

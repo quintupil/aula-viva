@@ -28,7 +28,7 @@ export class CookieAuth extends AuthenticationProvider<PublicUser> {
     registry: AuthenticationRegistry,
   ) {
     super();
-    registry.registerProvider(this);
+    registry.registerProvider(this, { order: 1 });
   }
 
   async authenticate(context: ExecutionContext) {

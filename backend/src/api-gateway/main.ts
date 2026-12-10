@@ -9,7 +9,8 @@ async function bootstrap() {
   // POST /api/import/catalog lleva el Markdown de un curso entero (el resto de las rutas, poco).
   app.useBodyParser('json', { limit: process.env.GATEWAY_JSON_LIMIT ?? '25mb' });
 
-  app.setGlobalPrefix('api');
+  // El endpoint MCP queda en /mcp (fase 3), como lo registra Claude Code.
+  app.setGlobalPrefix('api', { exclude: ['mcp'] });
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   // En desarrollo el frontend usa el proxy de Vite (mismo origen); CORS cubre el acceso directo.

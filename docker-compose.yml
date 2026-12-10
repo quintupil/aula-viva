@@ -57,6 +57,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       CONTENT_SERVICE_BIND_HOST: 0.0.0.0
       CONTENT_SERVICE_PORT: 3002
+      # Fase 3: cuánto dura un trabajo tomado por Claude Code sin renovar (segundos).
+      JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-900}
     depends_on:
       postgres:
         condition: service_healthy

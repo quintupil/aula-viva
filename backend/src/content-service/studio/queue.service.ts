@@ -11,6 +11,7 @@ import type {
 } from '../../contracts/studio.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Material, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
+import { releaseExpiredJobs } from '../processing/processing.service.js';
 import { ownedJob, ownedNode, ownedSource, templateOf } from './ownership.js';
 import { assertJobMove, assertSourceMove } from './state-rules.js';
 import { levelIndex, textSourceKind } from './template-rules.js';
@@ -53,7 +54,7 @@ export async function cancelQueuedJob(m: EntityManager, sourceId: string, reason
 
 /**
  * Recursos y cola de trabajos. Una transcripción cargada (web o CLI) queda en `pending` con
- * su trabajo en cola; la fase 3 agrega quién los toma (Claude Code por MCP).
+ * su trabajo en cola; desde la fase 3 los toma Claude Code por MCP (`processing/`).
  */
 @Injectable()
 export class QueueService {
@@ -157,6 +158,8 @@ export class QueueService {
     const m = this.dataSource.manager;
     const refs = await materialRefs(m, ownerId, query);
     if (refs.size === 0) return [];
+    // Un trabajo tomado con el lease vencido vuelve a la cola antes de mostrarlo.
+    await this.dataSource.transaction((tx) => releaseExpiredJobs(tx));
     const jobs = await m.find(ProcessingJob, {
       where: { materialId: In([...refs.keys()]), ...(query.status ? { status: query.status } : {}) },
       order: { createdAt: 'DESC' },

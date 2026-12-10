@@ -53,6 +53,14 @@ export const ContentPatterns = {
   reviewList: 'content.review.list',
   artifactApprove: 'content.artifact.approve',
   artifactDiscard: 'content.artifact.discard',
+  // Fase 3: procesamiento de la cola por un agente (Claude Code por MCP).
+  processingList: 'content.processing.list',
+  processingClaim: 'content.processing.claim',
+  processingSaveArtifact: 'content.processing.saveArtifact',
+  processingComplete: 'content.processing.complete',
+  processingFail: 'content.processing.fail',
+  processingRenew: 'content.processing.renew',
+  tasksList: 'content.tasks.list',
 } as const;
 
 /** Todo mensaje a content-service lleva el dueño: el gateway lo toma de la sesión, nunca del cliente. */

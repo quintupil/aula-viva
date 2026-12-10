@@ -2,7 +2,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import {
   AUTH_SERVICE,
+  type ApiTokenRecord,
+  type ApiTokenView,
   AuthPatterns,
+  type CreateApiTokenPayload,
   type AuthResult,
   type ChangePasswordPayload,
   type LoginDto,
@@ -34,6 +37,22 @@ export class AuthClient {
 
   changePassword(payload: ChangePasswordPayload) {
     return this.send<{ ok: true }>(AuthPatterns.changePassword, payload);
+  }
+
+  listTokens(userId: string) {
+    return this.send<ApiTokenView[]>(AuthPatterns.tokensList, { userId });
+  }
+
+  createToken(payload: CreateApiTokenPayload) {
+    return this.send<ApiTokenView>(AuthPatterns.tokenCreate, payload);
+  }
+
+  deleteToken(userId: string, id: string) {
+    return this.send<{ ok: true }>(AuthPatterns.tokenDelete, { userId, id });
+  }
+
+  findToken(keyId: string) {
+    return this.send<ApiTokenRecord | null>(AuthPatterns.tokenFind, { keyId });
   }
 
   health() {

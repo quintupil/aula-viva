@@ -80,7 +80,7 @@ Cada servicio aplica **sus** migraciones sobre **su** esquema (`auth` y `content
 | `FILE_STORAGE_PATH` | gateway, worker | `/data/files` | Montaje del volumen `files` |
 | `UPLOAD_MAX_MB` | gateway | `100` | Libros grandes |
 | `JOB_LEASE_SECONDS` | content-service | `900` | Cuánto dura un trabajo tomado sin renovar |
-| `JOB_MAX_ATTEMPTS` | content-service | `3` | |
+| `JOB_MAX_ATTEMPTS` | content-service | `3` | Aún no se lee: la columna `max_attempts` vale 3 por omisión |
 | `WORKER_CONCURRENCY` | worker | `2` | |
 | `CRAWLER_DELAY_MS` | worker | `1000` | Pausa entre páginas de un mismo sitio |
 | `ANTHROPIC_API_KEY` | worker (fase 6) | — | Solo cuando el worker procese con la API de Claude |
@@ -89,13 +89,13 @@ Cada servicio aplica **sus** migraciones sobre **su** esquema (`auth` y `content
 ## Conectar Claude Code al MCP
 
 ```bash
-# 1. En la web: Ajustes › Tokens › "claude-code" (scopes: content:read, jobs:process)
-# 2. Registrar el servidor MCP en Claude Code
+# 1. En la web: Mi cuenta › Tokens de API › "claude-code" (permiso jobs:process)
+# 2. Registrar el servidor MCP en Claude Code (la web muestra el comando con el token)
 claude mcp add --transport http aula-viva http://localhost:3000/mcp \
-  --header "Authorization: Bearer <token>"
+  --header "Authorization: Bearer aula_<id>_<secreto>"
 ```
 
-La skill `aula-procesar` vive en el repositorio (`.claude/skills/aula-procesar/SKILL.md`) y usa solo herramientas `aula_*`.
+La skill `aula-procesar` vive en la raíz de las notas (`01-udemy-v1/.claude/skills/aula-procesar/SKILL.md`) y usa solo herramientas `aula_*`. El endpoint `/mcp` queda fuera del prefijo `/api`, así que no pasa por el proxy de Vite: Claude Code llama directo al gateway.
 
 ## Respaldo
 
