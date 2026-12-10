@@ -4,6 +4,7 @@ import { Breadcrumbs, Card, EmptyState, NotFound } from '../../components/ui'
 import { coursePath, findCourseIn, notebookOf, notebookPath, reloadCatalog, useCatalogVersion } from '../../content'
 import {
   errorMessage,
+  formatDuration,
   type NodeRow,
   type OutlineImportResult,
   type OutlineView,
@@ -484,6 +485,19 @@ function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: Nod
             {node.hasSummary && (
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                 Síntesis ✓
+              </span>
+            )}
+            {node.readAt && (
+              <span
+                className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
+                title={`Leído el ${new Date(node.readAt).toLocaleString('es')}`}
+              >
+                Leído ✓
+              </span>
+            )}
+            {node.readingSeconds >= 60 && (
+              <span className="text-xs text-slate-500" title="Tiempo de lectura registrado">
+                ⏱ {formatDuration(node.readingSeconds)}
               </span>
             )}
             {node.attachmentCount > 0 && (

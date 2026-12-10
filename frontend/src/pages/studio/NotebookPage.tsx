@@ -241,18 +241,18 @@ export function NotebookPage() {
   )
 }
 
-/** Materiales planificados del cuaderno (en el roadmap, sin código todavía). */
+/** Roadmap del cuaderno: sus materiales planificados (sin código todavía). */
 function Planned({ notebook }: { notebook: Notebook }) {
   return (
     <section className="mt-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Planificados</h2>
+        <h2 className="text-lg font-semibold">🗺️ Roadmap</h2>
         <Link to={`${ROADMAP_PATH}?cuaderno=${notebook.id}`} className={secondaryButton}>
-          + Planificar material
+          + Agregar al roadmap
         </Link>
       </div>
       {notebook.planned.length === 0 ? (
-        <p className="text-sm text-slate-500">Nada planificado en este cuaderno. Lo que agregues al roadmap aquí se empieza con «▶ Empezar».</p>
+        <p className="text-sm text-slate-500">Este cuaderno no tiene nada en el roadmap. Lo que agregues aquí se empieza con «▶ Empezar».</p>
       ) : (
         <Card>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">

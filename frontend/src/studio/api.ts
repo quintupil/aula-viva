@@ -89,6 +89,9 @@ export interface NodeRow {
   hasSummary: boolean
   /** Archivos y enlaces del nodo (D10). */
   attachmentCount: number
+  /** D11-a: cuándo se marcó como leído, y segundos de lectura. */
+  readAt: string | null
+  readingSeconds: number
   source: {
     id: string
     kind: SourceKind
@@ -228,6 +231,35 @@ export interface ChapterDetail {
   notes: ChapterNote[]
   source: { id: string; status: SourceStatus } | null
   attachments: Attachment[]
+  /** Leído y tiempo de lectura (D11-a). */
+  reading: ChapterReading
+}
+
+export interface ChapterReading {
+  readAt: string | null
+  totalSeconds: number
+  sessions: number
+}
+export interface ReadingSession {
+  id: string
+  startedAt: string
+  activeSeconds: number
+}
+export interface MaterialReading {
+  chapters: number
+  read: number
+  totalSeconds: number
+  lastReadAt: string | null
+}
+
+/** Duración legible: «45 s», «12 min», «1 h 05 min». */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 60) return `${s} s`
+  const minutes = Math.floor(s / 60)
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`
 }
 
 /** Archivo o enlace adjunto a un capítulo (D10, iteración 2). */
@@ -359,6 +391,15 @@ export const studioApi = {
   /** Restaura una versión: su contenido pasa a ser una versión nueva, aprobada. */
   restoreChapterVersion: (nodeId: string, kind: ChapterEditableKind, version: number) =>
     request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}/versions/${version}/restore`, json('POST')),
+
+  // D11-a: leído y tiempo de lectura.
+  startReading: (nodeId: string) => request<ReadingSession>(`/nodes/${nodeId}/reading-sessions`, json('POST')),
+  readingBeat: (sessionId: string, activeSeconds: number) =>
+    request<ReadingSession>(`/reading-sessions/${sessionId}/beat`, { ...json('POST', { activeSeconds }), keepalive: true }),
+  markRead: (nodeId: string, body: { sessionId?: string; activeSeconds?: number }) =>
+    request<ChapterReading>(`/nodes/${nodeId}/read`, json('PUT', body)),
+  unmarkRead: (nodeId: string) => request<ChapterReading>(`/nodes/${nodeId}/read`, json('DELETE')),
+  materialReading: (materialId: string) => request<MaterialReading>(`/materials/${materialId}/reading`),
 
   attachments: (scope: AttachmentScope) => request<Attachment[]>(`${scopePath(scope)}/attachments`),
   createLink: (scope: AttachmentScope, url: string, title?: string) =>

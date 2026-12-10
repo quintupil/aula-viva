@@ -13,6 +13,8 @@ import type {
   IngestTranscriptDto,
   JobsQueryDto,
   NoteDto,
+  MarkReadDto,
+  ReadingBeatDto,
   RegisterFilePayload,
   ReorderAttachmentsDto,
   ReviewQueryDto,
@@ -26,6 +28,7 @@ import type {
 import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/template.contracts.js';
 import { type AttachmentScope, AttachmentService } from './attachment.service.js';
 import { ChapterService } from './chapter.service.js';
+import { ReadingService } from './reading.service.js';
 import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
 import { OutlineService } from './outline.service.js';
@@ -47,6 +50,7 @@ export class StudioController {
     private readonly notes: NoteService,
     private readonly chapters: ChapterService,
     private readonly attachments: AttachmentService,
+    private readonly reading: ReadingService,
   ) {}
 
   @MessagePattern(ContentPatterns.categoryCreate)
@@ -103,6 +107,32 @@ export class StudioController {
   @MessagePattern(ContentPatterns.chapterArtifactRestore)
   restoreChapterArtifact(@Payload() { ownerId, id, kind, version }: WithId & { kind: ChapterEditableKind; version: number }) {
     return this.chapters.restore(ownerId, id, kind, version);
+  }
+
+  // D11-a: leído y tiempo de lectura.
+  @MessagePattern(ContentPatterns.readingStart)
+  startReading(@Payload() { ownerId, id }: WithId) {
+    return this.reading.start(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.readingBeat)
+  readingBeat(@Payload() { ownerId, id, dto }: WithId & { dto: ReadingBeatDto }) {
+    return this.reading.beat(ownerId, id, dto.activeSeconds);
+  }
+
+  @MessagePattern(ContentPatterns.chapterMarkRead)
+  markChapterRead(@Payload() { ownerId, id, dto }: WithId & { dto: MarkReadDto }) {
+    return this.reading.markRead(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.chapterUnmarkRead)
+  unmarkChapterRead(@Payload() { ownerId, id }: WithId) {
+    return this.reading.unmarkRead(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.materialReading)
+  materialReading(@Payload() { ownerId, id }: WithId) {
+    return this.reading.materialReading(ownerId, id);
   }
 
   @MessagePattern(ContentPatterns.chapterNoteCreate)

@@ -13,6 +13,7 @@ import { ProcessingController } from './processing/processing.controller.js';
 import { ProcessingService } from './processing/processing.service.js';
 import { AttachmentService } from './studio/attachment.service.js';
 import { ChapterService } from './studio/chapter.service.js';
+import { ReadingService } from './studio/reading.service.js';
 import { NoteService } from './studio/note.service.js';
 import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
@@ -26,6 +27,7 @@ import { CreateProcessingJobs1796864975073 } from './migrations/1796864975073-cr
 import { NotebooksMaterialsTemplates1796880000000 } from './migrations/1796880000000-notebooks-materials-templates.js';
 import { ChapterNotes1797100000000 } from './migrations/1797100000000-chapter-notes.js';
 import { FilesAndAttachments1797200000000 } from './migrations/1797200000000-files-and-attachments.js';
+import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading-progress.js';
 
 @Module({
   imports: [
@@ -53,6 +55,7 @@ import { FilesAndAttachments1797200000000 } from './migrations/1797200000000-fil
           NotebooksMaterialsTemplates1796880000000,
           ChapterNotes1797100000000,
           FilesAndAttachments1797200000000,
+          ReadingProgress1797300000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
@@ -76,6 +79,7 @@ import { FilesAndAttachments1797200000000 } from './migrations/1797200000000-fil
     NoteService,
     ChapterService,
     AttachmentService,
+    ReadingService,
     ProcessingService,
   ],
 })

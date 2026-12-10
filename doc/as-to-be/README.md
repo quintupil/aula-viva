@@ -20,7 +20,8 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [08-plan-de-migracion.md](08-plan-de-migracion.md) | Fases, migración del contenido actual, decisiones abiertas y riesgos. |
 | [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md) | Decisión D8: el cuaderno es un tema con varios materiales; cada tipo de material es una plantilla. |
 | [10-roadmap.md](10-roadmap.md) | Decisión D9: el roadmap es una lista de materiales planificados de cualquier plantilla, cada uno en un cuaderno real. |
-| [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md) | Propuesta (D10, en diseño): archivos, enlaces, notas y edición de cada capítulo. |
+| [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md) | D10 (implementado): archivos, enlaces, notas, edición e historial de cada capítulo. |
+| [12-visor-de-avance.md](12-visor-de-avance.md) | D11: capítulo leído y tiempo de lectura (implementado); el roadmap como visor de avance de los cursos. |
 
 ## Resumen de la propuesta
 

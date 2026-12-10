@@ -71,6 +71,12 @@ export class OutlineService {
       [materialId],
     );
     const attachmentsByNode = new Map(attachmentCounts.map((r) => [r.node_id, Number(r.count)]));
+    const readingTotals: { node_id: string; total: string }[] = await m.query(
+      `SELECT "node_id", sum("active_seconds") AS total FROM "content"."reading_sessions"
+       WHERE "material_id" = $1 GROUP BY "node_id"`,
+      [materialId],
+    );
+    const readingByNode = new Map(readingTotals.map((r) => [r.node_id, Number(r.total)]));
     const summarized = new Set(summaries.filter((a) => a.reviewStatus !== 'discarded').map((a) => a.nodeId));
 
     const rows = new Map<string, NodeRow>(
@@ -90,6 +96,8 @@ export class OutlineService {
             slug: node.slug,
             hasSummary: summarized.has(node.id),
             attachmentCount: attachmentsByNode.get(node.id) ?? 0,
+            readAt: node.readAt ? node.readAt.toISOString() : null,
+            readingSeconds: readingByNode.get(node.id) ?? 0,
             source: source
               ? {
                   id: source.id,

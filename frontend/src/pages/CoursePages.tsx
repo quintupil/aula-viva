@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Markdown } from '../components/Markdown'
 import { MaterialAttachments } from './studio/ChapterAttachments'
+import { MaterialReadingSummary } from './studio/ChapterReading'
 import { ChapterWorkspace } from './studio/ChapterWorkspace'
 import { BackLink, Breadcrumbs, Card, EmptyState, NotFound, StatusBadge } from '../components/ui'
 import {
@@ -301,6 +302,8 @@ export function CoursePage() {
           </Link>
         </div>
       </header>
+
+      <MaterialReadingSummary key={course.materialId} materialId={course.materialId} />
 
       <Card className="mb-10 overflow-hidden">
         <table className="w-full text-sm">

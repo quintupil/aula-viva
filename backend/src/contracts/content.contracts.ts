@@ -41,6 +41,12 @@ export const ContentPatterns = {
   chapterNoteUpdate: 'content.chapter.noteUpdate',
   chapterNoteDelete: 'content.chapter.noteDelete',
   chapterArtifactVersions: 'content.chapter.artifactVersions',
+  // D11-a: capítulo leído y tiempo de lectura.
+  readingStart: 'content.reading.start',
+  readingBeat: 'content.reading.beat',
+  chapterMarkRead: 'content.chapter.markRead',
+  chapterUnmarkRead: 'content.chapter.unmarkRead',
+  materialReading: 'content.material.reading',
   chapterArtifactRestore: 'content.chapter.artifactRestore',
   // D10, iteración 2: archivos y enlaces. Los bytes los guarda el gateway; aquí van los metadatos.
   attachmentFileCreate: 'content.attachment.fileCreate',

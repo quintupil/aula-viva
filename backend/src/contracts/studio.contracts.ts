@@ -14,6 +14,7 @@ import {
   IsString,
   IsUrl,
   IsUUID,
+  Max,
   Matches,
   MaxLength,
   Min,
@@ -68,6 +69,9 @@ export interface NodeRow {
   hasSummary: boolean;
   /** Archivos y enlaces adjuntos al nodo (D10). */
   attachmentCount: number;
+  /** D11-a: cuándo se marcó como leído, y segundos de lectura registrados. */
+  readAt: string | null;
+  readingSeconds: number;
   /** Recurso de texto del nodo (transcripción, Markdown o texto), si se cargó. */
   source: {
     id: string;
@@ -271,6 +275,45 @@ export interface ChapterDetail {
   source: { id: string; status: SourceStatus } | null;
   /** Archivos y enlaces del capítulo, en orden (D10, iteración 2). */
   attachments: AttachmentView[];
+  /** Leído y tiempo de lectura (D11-a). */
+  reading: ChapterReadingView;
+}
+
+/** Lectura de un capítulo (D11-a). */
+export interface ChapterReadingView {
+  /** Cuándo lo marcaste como leído; null si no. */
+  readAt: string | null;
+  /** Suma del tiempo activo de todas las visitas a la página del capítulo. */
+  totalSeconds: number;
+  /** Cuántas veces se abrió la página. */
+  sessions: number;
+}
+
+/** Una visita a la página del capítulo: empieza al cargarla. */
+export interface ReadingSessionView {
+  id: string;
+  startedAt: string;
+  activeSeconds: number;
+}
+
+/** Lectura de un material entero (D11-a). */
+export interface MaterialReadingView {
+  /** Capítulos: nodos del nivel de la plantilla que acepta texto. */
+  chapters: number;
+  read: number;
+  totalSeconds: number;
+  lastReadAt: string | null;
+}
+
+/** Aviso periódico de la página del capítulo: segundos activos de esta visita. */
+export class ReadingBeatDto {
+  @IsInt() @Min(0) @Max(7 * 24 * 3600) activeSeconds: number;
+}
+
+/** «Leído»: cierra la visita actual con su tiempo (opcional). */
+export class MarkReadDto {
+  @IsOptional() @IsUUID() sessionId?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(7 * 24 * 3600) activeSeconds?: number;
 }
 
 /** Archivo o enlace adjunto (D10, iteración 2). */

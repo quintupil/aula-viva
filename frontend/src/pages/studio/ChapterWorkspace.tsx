@@ -13,6 +13,7 @@ import {
 } from '../../studio/api'
 import { dangerButton, inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
 import { ChapterAttachments } from './ChapterAttachments'
+import { ChapterReadingBar } from './ChapterReading'
 
 const AUTHOR: Record<string, string> = {
   user: 'editada por ti',
@@ -60,6 +61,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
 
   return (
     <div className="space-y-6">
+      <ChapterReadingBar nodeId={nodeId} reading={detail.reading} onChanged={reload} />
       <ArtifactCard
         key={`summary-${detail.summary?.id ?? 'none'}`}
         nodeId={nodeId}

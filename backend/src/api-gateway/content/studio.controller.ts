@@ -22,7 +22,12 @@ import {
   CHAPTER_EDITABLE_KINDS,
   type ChapterDetail,
   type ChapterArtifactVersionView,
+  type ChapterReadingView,
   type ChapterEditableKind,
+  MarkReadDto,
+  type MaterialReadingView,
+  ReadingBeatDto,
+  type ReadingSessionView,
   CreateCategoryDto,
   CreateMaterialDto,
   CreateNodeDto,
@@ -207,6 +212,39 @@ export class StudioController {
     @Body() dto: SaveChapterArtifactDto,
   ) {
     return this.content.call<{ id: string; version: number; action: string }>(P.chapterArtifactSave, user.id, { id, kind, dto });
+  }
+
+  // ── Leído y tiempo de lectura (D11-a) ──
+
+  /** Abre una visita a la página del capítulo: el inicio es ahora. */
+  @Post('nodes/:id/reading-sessions')
+  startReading(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<ReadingSessionView>(P.readingStart, user.id, { id });
+  }
+
+  /** Segundos activos de la visita; la página lo manda cada minuto y al salir (sendBeacon: POST). */
+  @Post('reading-sessions/:id/beat')
+  @HttpCode(200)
+  readingBeat(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReadingBeatDto) {
+    return this.content.call<ReadingSessionView>(P.readingBeat, user.id, { id, dto });
+  }
+
+  /** Marca el capítulo como leído ahora y cierra la visita con su tiempo. */
+  @Put('nodes/:id/read')
+  markRead(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkReadDto) {
+    return this.content.call<ChapterReadingView>(P.chapterMarkRead, user.id, { id, dto });
+  }
+
+  /** Quita la marca de leído (el tiempo registrado se conserva). */
+  @Delete('nodes/:id/read')
+  unmarkRead(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<ChapterReadingView>(P.chapterUnmarkRead, user.id, { id });
+  }
+
+  /** Capítulos leídos y horas de lectura del material. */
+  @Get('materials/:id/reading')
+  materialReading(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<MaterialReadingView>(P.materialReading, user.id, { id });
   }
 
   /** Historial de la síntesis o de la transcripción formateada (D10, iteración 3). */

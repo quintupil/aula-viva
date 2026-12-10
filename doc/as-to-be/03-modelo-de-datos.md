@@ -46,6 +46,7 @@ erDiagram
     materials ||--o{ attachments : "material de"
     outline_nodes |o--o{ attachments : "adjunto de"
     files |o--o{ attachments : "se usa en"
+    outline_nodes ||--o{ reading_sessions : "se lee en"
 
     users {
         uuid id PK
@@ -203,6 +204,16 @@ erDiagram
         char sha256 "null por ahora (D10-c)"
         timestamptz created_at
     }
+    reading_sessions {
+        uuid id PK
+        uuid owner_id
+        uuid material_id FK
+        uuid node_id FK
+        timestamptz started_at "al cargar la página"
+        timestamptz last_seen_at
+        int active_seconds "pestaña visible y en uso"
+        timestamptz finished_at "al pulsar Leído"
+    }
     attachments {
         uuid id PK
         uuid owner_id
@@ -300,6 +311,7 @@ erDiagram
 | `material_templates`, `materials` | `content` | ✅ fase 2.5 | `1796880000000-notebooks-materials-templates` |
 | (índices de `artifacts` para varias notas por capítulo, D10-a) | `content` | ✅ D10, iteración 1 | `1797100000000-chapter-notes` |
 | `files`, `attachments` | `content` | ✅ D10, iteración 2 | `1797200000000-files-and-attachments` |
+| `reading_sessions` y `outline_nodes.read_at` | `content` | ✅ D11-a | `1797300000000-reading-progress` |
 | `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
@@ -343,6 +355,12 @@ Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` 
 - **`attachments`** es el uso de un archivo o de un enlace en un lugar. Con `node_id`, es del capítulo; con `node_id` nulo, del material entero (iteración 3). `position` da el orden dentro de ese lugar (se cambia con `PUT …/attachments/order`).
 - Borrar un capítulo o un material borra sus adjuntos en cascada; `files` queda huérfano y el gateway lo limpia (`content.files.purgeOrphans`) y borra el archivo del disco.
 - Un archivo podría usarse en varios lugares (`file_id` no es único en `attachments`), aunque hoy cada subida crea uno nuevo.
+
+### Lectura (`outline_nodes.read_at` y `reading_sessions`, D11-a)
+
+- `outline_nodes.read_at` es cuándo marcaste el capítulo como leído (null: sin leer). Se escribe con SQL directo para no cambiar `updated_at`, que es de la estructura.
+- `reading_sessions` tiene una fila por cada carga de la página del capítulo. `active_seconds` lo informa la interfaz cada minuto y al salir; el servidor no lo deja bajar ni superar el tiempo real desde `started_at` (más 10 s de holgura), y una sesión sin avisos por 6 horas ya no acepta más (`reading-rules.ts`). `finished_at` es la hora en que pulsaste «Leído» en esa visita.
+- El tiempo dedicado a un capítulo es la suma de sus sesiones; el de un material, la de todas las suyas (`GET /api/materials/:id/reading`). Borrar un capítulo o un material borra sus sesiones en cascada.
 
 ### `api_tokens`
 

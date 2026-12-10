@@ -14,6 +14,7 @@ import { artifactTitle, cleanArtifactMarkdown } from '../processing/processing-r
 import { AttachmentService } from './attachment.service.js';
 import { chapterSaveAction, noteCreationDates } from './chapter-rules.js';
 import { ownedNode, templateOf } from './ownership.js';
+import { chapterReading } from './reading.service.js';
 import { ReviewService } from './review.service.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -71,6 +72,7 @@ export class ChapterService {
       notes,
       source: source ? { id: source.id, status: source.status } : null,
       attachments: await this.attachments.listForNode(m, node),
+      reading: await chapterReading(m, node.id),
     };
   }
 

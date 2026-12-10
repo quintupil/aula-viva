@@ -129,6 +129,8 @@ export class OutlineNode {
   @Column({ name: 'page_start', type: 'integer', nullable: true }) pageStart: number | null;
   @Column({ name: 'page_end', type: 'integer', nullable: true }) pageEnd: number | null;
   @Column({ type: 'varchar', length: 1000, nullable: true }) url: string | null;
+  /** D11-a: cuándo se marcó como leído. Se escribe con SQL directo (no es editar la estructura). */
+  @Column({ name: 'read_at', type: 'timestamptz', nullable: true }) readAt: Date | null;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
 }
@@ -232,6 +234,19 @@ export class Attachment {
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** Una visita a la página de un capítulo, con su tiempo activo (D11-a). */
+@Entity({ name: 'reading_sessions' })
+export class ReadingSession {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
+  @Column({ name: 'node_id', type: 'uuid' }) nodeId: string;
+  @CreateDateColumn({ name: 'started_at', type: 'timestamptz' }) startedAt: Date;
+  @Column({ name: 'last_seen_at', type: 'timestamptz', default: () => 'now()' }) lastSeenAt: Date;
+  @Column({ name: 'active_seconds', type: 'integer', default: 0 }) activeSeconds: number;
+  @Column({ name: 'finished_at', type: 'timestamptz', nullable: true }) finishedAt: Date | null;
+}
+
 export const CONTENT_ENTITIES = [
   Category,
   Notebook,
@@ -243,4 +258,5 @@ export const CONTENT_ENTITIES = [
   ProcessingJob,
   StoredFile,
   Attachment,
+  ReadingSession,
 ];
