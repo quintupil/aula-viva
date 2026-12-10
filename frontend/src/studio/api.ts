@@ -87,6 +87,8 @@ export interface NodeRow {
   title: string
   slug: string | null
   hasSummary: boolean
+  /** Archivos y enlaces del nodo (D10). */
+  attachmentCount: number
   source: {
     id: string
     kind: SourceKind
@@ -157,6 +159,8 @@ export interface ReviewItem {
   createdAt: string
   material: MaterialRef | null
   node: { id: string; number: number | null; title: string } | null
+  /** La versión que el borrador reemplaza al aprobarse (D10-b). */
+  replaces: { version: number; generatedBy: string } | null
 }
 export interface SourceDetail {
   id: string
@@ -243,6 +247,15 @@ export interface Attachment {
 /** Tamaño máximo por archivo (D10-d); el servidor responde 413 si se supera. */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
 
+/** Dónde cuelga un adjunto: un capítulo o el material entero. */
+export type AttachmentScope = { node: string } | { material: string }
+const scopePath = (scope: AttachmentScope) => ('node' in scope ? `/nodes/${scope.node}` : `/materials/${scope.material}`)
+
+/** Una versión del historial de la síntesis o de la transcripción formateada. */
+export interface ChapterArtifactVersion extends ChapterArtifact {
+  isCurrent: boolean
+}
+
 export const attachmentDownloadUrl = (id: string, inline = false) =>
   `/api/attachments/${id}/download${inline ? '?inline=1' : ''}`
 
@@ -251,13 +264,13 @@ export const attachmentDownloadUrl = (id: string, inline = false) =>
  * `onProgress` recibe de 0 a 1. Devuelve también cómo cancelarla.
  */
 export function uploadAttachment(
-  nodeId: string,
+  scope: AttachmentScope,
   file: File,
   onProgress: (fraction: number) => void,
 ): { promise: Promise<Attachment>; abort: () => void } {
   const xhr = new XMLHttpRequest()
   const promise = new Promise<Attachment>((resolve, reject) => {
-    xhr.open('POST', `/api/nodes/${nodeId}/attachments`)
+    xhr.open('POST', `/api${scopePath(scope)}/attachments`)
     xhr.withCredentials = true
     xhr.responseType = 'json'
     xhr.upload.onprogress = (e) => {
@@ -321,8 +334,18 @@ export const studioApi = {
     request<{ slug: string; title: string }>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
   deleteChapterNote: (nodeId: string, slug: string) =>
     request<void>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
-  createLink: (nodeId: string, url: string, title?: string) =>
-    request<Attachment>(`/nodes/${nodeId}/links`, json('POST', { url, ...(title ? { title } : {}) })),
+  /** Historial de la síntesis o de la transcripción formateada, de la más nueva a la más antigua. */
+  chapterVersions: (nodeId: string, kind: ChapterEditableKind) =>
+    request<ChapterArtifactVersion[]>(`/nodes/${nodeId}/artifacts/${kind}/versions`),
+  /** Restaura una versión: su contenido pasa a ser una versión nueva, aprobada. */
+  restoreChapterVersion: (nodeId: string, kind: ChapterEditableKind, version: number) =>
+    request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}/versions/${version}/restore`, json('POST')),
+
+  attachments: (scope: AttachmentScope) => request<Attachment[]>(`${scopePath(scope)}/attachments`),
+  createLink: (scope: AttachmentScope, url: string, title?: string) =>
+    request<Attachment>(`${scopePath(scope)}/links`, json('POST', { url, ...(title ? { title } : {}) })),
+  reorderAttachments: (scope: AttachmentScope, ids: string[]) =>
+    request<Attachment[]>(`${scopePath(scope)}/attachments/order`, json('PUT', { ids })),
   updateAttachment: (id: string, body: { title?: string; description?: string | null; position?: number }) =>
     request<Attachment>(`/attachments/${id}`, json('PATCH', body)),
   deleteAttachment: (id: string) => request<void>(`/attachments/${id}`, json('DELETE')),

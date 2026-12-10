@@ -40,9 +40,13 @@ export const ContentPatterns = {
   chapterNoteCreate: 'content.chapter.noteCreate',
   chapterNoteUpdate: 'content.chapter.noteUpdate',
   chapterNoteDelete: 'content.chapter.noteDelete',
+  chapterArtifactVersions: 'content.chapter.artifactVersions',
+  chapterArtifactRestore: 'content.chapter.artifactRestore',
   // D10, iteración 2: archivos y enlaces. Los bytes los guarda el gateway; aquí van los metadatos.
   attachmentFileCreate: 'content.attachment.fileCreate',
   attachmentLinkCreate: 'content.attachment.linkCreate',
+  attachmentList: 'content.attachment.list',
+  attachmentReorder: 'content.attachment.reorder',
   attachmentUpdate: 'content.attachment.update',
   attachmentDelete: 'content.attachment.delete',
   attachmentResolve: 'content.attachment.resolve',

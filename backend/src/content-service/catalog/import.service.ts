@@ -12,7 +12,7 @@ import type { ArtifactKind } from '../../contracts/content.contracts.js';
 import { Artifact, Category, Material, type MaterialMetadata, Notebook, OutlineNode, Source } from '../entities.js';
 import { createNotebookRow } from '../studio/notebook.service.js';
 import { templateByKey } from '../studio/template.service.js';
-import { isoDate, leadingNumber, sha256, stableJson, statusFromText, toRoadmapRow } from './catalog-rules.js';
+import { importArtifactAction, isoDate, leadingNumber, sha256, stableJson, statusFromText, toRoadmapRow } from './catalog-rules.js';
 import { cancelQueuedJob, enqueueSummary } from '../studio/queue.service.js';
 import { roadmapEntries, writeRoadmapEntry } from './roadmap.service.js';
 
@@ -210,7 +210,7 @@ export class ImportService {
     if (dto.readme) await this.upsertArtifact(m, report, material.id, 'overview', dto.readme, null, null);
   }
 
-  /** Guarda el artefacto vigente; si el contenido cambió, crea una versión nueva. */
+  /** Guarda el artefacto vigente; si el contenido cambió, crea una versión nueva (salvo D10-b). */
   private async upsertArtifact(
     m: EntityManager,
     report: ImportReport,
@@ -227,10 +227,19 @@ export class ImportService {
         : { materialId, kind, nodeId: IsNull(), slug: doc.slug, isCurrent: true },
     });
     const values = { slug: doc.slug, title: doc.title, originPath: doc.originPath, sourceId };
-    if (current && current.checksum === checksum) {
+    const action = importArtifactAction(current, checksum);
+    if (current && action === 'unchanged') {
       const outcome: Outcome = assignChanged(current, values) ? 'updated' : 'unchanged';
       if (outcome === 'updated') await m.save(current);
       report.artifacts[outcome]++;
+      return;
+    }
+    if (current && action === 'keepAppVersion') {
+      // D10-b: lo editado o procesado en la app manda sobre el .md.
+      report.artifacts.unchanged++;
+      report.warnings.push(
+        `${doc.originPath ?? doc.slug}: el .md cambió, pero en la app hay una versión ${current.generatedBy === 'user' ? 'editada a mano' : 'procesada'} (v${current.version}); se conservó la de la app.`,
+      );
       return;
     }
     if (current) await m.update(Artifact, { id: current.id }, { isCurrent: false });

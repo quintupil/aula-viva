@@ -82,6 +82,11 @@ function ReviewCard({ item, act }: { item: ReviewItem; act: (action: () => Promi
           <p className="text-xs text-slate-500">
             {item.material ? `${item.material.notebookTitle} › ${item.material.title}` : 'Cuaderno'} · versión {item.version} · generado por {item.generatedBy}
           </p>
+          {item.replaces?.generatedBy === 'user' && (
+            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+              ⚠ Al aprobarlo reemplaza la v{item.replaces.version}, que editaste a mano. Esa versión queda en el historial del capítulo.
+            </p>
+          )}
         </div>
         <span className="flex gap-2">
           {draft === null ? (

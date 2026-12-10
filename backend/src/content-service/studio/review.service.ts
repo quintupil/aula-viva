@@ -27,8 +27,10 @@ export class ReviewService {
     const nodeIds = [...new Set(drafts.map((a) => a.nodeId).filter((id): id is string => id !== null))];
     const nodes = nodeIds.length ? await m.find(OutlineNode, { where: { id: In(nodeIds) } }) : [];
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
-    return drafts.map((a) => {
+    const replaced = await Promise.all(drafts.map((a) => previousVersion(m, a)));
+    return drafts.map((a, i) => {
       const node = a.nodeId ? nodeById.get(a.nodeId) : undefined;
+      const previous = replaced[i];
       return {
         id: a.id,
         kind: a.kind,
@@ -39,6 +41,7 @@ export class ReviewService {
         createdAt: a.createdAt.toISOString(),
         material: a.materialId ? (refs.get(a.materialId) ?? null) : null,
         node: node ? { id: node.id, number: node.number, title: node.title } : null,
+        replaces: previous ? { version: previous.version, generatedBy: previous.generatedBy } : null,
       };
     });
   }
@@ -84,18 +87,8 @@ export class ReviewService {
     return this.dataSource.transaction(async (m) => {
       const artifact = await this.ownedDraft(m, ownerId, id);
       await m.update(Artifact, { id: artifact.id }, { reviewStatus: 'discarded', isCurrent: false });
-      const previous = await m.findOne(Artifact, {
-        where: {
-          materialId: artifact.materialId ?? IsNull(),
-          notebookId: artifact.notebookId ?? IsNull(),
-          kind: artifact.kind,
-          nodeId: artifact.nodeId ?? IsNull(),
-          ...(artifact.nodeId ? {} : { slug: artifact.slug ?? IsNull() }),
-          version: LessThan(artifact.version),
-        },
-        order: { version: 'DESC' },
-      });
-      if (previous && previous.reviewStatus !== 'discarded') {
+      const previous = await previousVersion(m, artifact);
+      if (previous) {
         await m.update(Artifact, { id: previous.id }, { isCurrent: true });
       }
       await this.settleSource(m, artifact.sourceId);
@@ -137,4 +130,23 @@ export class ReviewService {
       { status: next, statusReason: next === 'discarded' ? 'Se descartó lo generado; usa Reprocesar para pedirlo otra vez.' : null },
     );
   }
+}
+
+/**
+ * La versión anterior de un artefacto que no se descartó: la que vuelve a ser vigente si se
+ * descarta el borrador, y la que el borrador reemplaza si se aprueba.
+ */
+async function previousVersion(m: EntityManager, artifact: Artifact): Promise<Artifact | null> {
+  const previous = await m.findOne(Artifact, {
+    where: {
+      materialId: artifact.materialId ?? IsNull(),
+      notebookId: artifact.notebookId ?? IsNull(),
+      kind: artifact.kind,
+      nodeId: artifact.nodeId ?? IsNull(),
+      ...(artifact.nodeId ? {} : { slug: artifact.slug ?? IsNull() }),
+      version: LessThan(artifact.version),
+    },
+    order: { version: 'DESC' },
+  });
+  return previous && previous.reviewStatus !== 'discarded' ? previous : null;
 }

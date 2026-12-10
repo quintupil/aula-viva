@@ -486,6 +486,14 @@ function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: Nod
                 Síntesis ✓
               </span>
             )}
+            {node.attachmentCount > 0 && (
+              <span
+                className="text-xs text-slate-500"
+                title={`${node.attachmentCount} ${node.attachmentCount === 1 ? 'archivo o enlace' : 'archivos o enlaces'}`}
+              >
+                📎 {node.attachmentCount}
+              </span>
+            )}
             {source ? (
               <>
                 <SourceBadge status={source.status} />

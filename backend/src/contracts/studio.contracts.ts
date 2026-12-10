@@ -4,6 +4,8 @@
  */
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -64,6 +66,8 @@ export interface NodeRow {
   slug: string | null;
   /** Hay síntesis vigente (artefacto `summary`). */
   hasSummary: boolean;
+  /** Archivos y enlaces adjuntos al nodo (D10). */
+  attachmentCount: number;
   /** Recurso de texto del nodo (transcripción, Markdown o texto), si se cargó. */
   source: {
     id: string;
@@ -129,6 +133,11 @@ export interface ReviewItem {
   /** null si es un artefacto transversal del cuaderno. */
   material: MaterialRef | null;
   node: NodeRef | null;
+  /**
+   * La versión que este borrador va a reemplazar al aprobarse (D10-b): si la editó una persona
+   * (`generatedBy: 'user'`), Revisión lo advierte. Sigue en el historial después de aprobar.
+   */
+  replaces: { version: number; generatedBy: string } | null;
 }
 
 export interface SourceDetail {
@@ -233,6 +242,11 @@ export interface ChapterArtifactView {
   updatedAt: string;
 }
 
+/** Una versión del historial de la síntesis o de la transcripción formateada (D10, iteración 3). */
+export interface ChapterArtifactVersionView extends ChapterArtifactView {
+  isCurrent: boolean;
+}
+
 /** Nota del capítulo escrita por la persona (artefacto `note` del nodo). */
 export interface ChapterNoteView {
   slug: string;
@@ -306,6 +320,11 @@ export class CreateLinkDto {
   @MaxLength(2000)
   url: string;
   @IsOptional() @Transform(trim) @IsString() @MaxLength(300) title?: string;
+}
+
+/** El orden nuevo de los adjuntos de un lugar: la lista completa de ids. */
+export class ReorderAttachmentsDto {
+  @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) ids: string[];
 }
 
 export class UpdateAttachmentDto {

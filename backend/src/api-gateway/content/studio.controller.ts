@@ -1,11 +1,27 @@
 import { CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseEnumPipe,
+  ParseIntPipe,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
 import { ContentPatterns } from '../../contracts/content.contracts.js';
 import {
   ApproveArtifactDto,
   CHAPTER_EDITABLE_KINDS,
   type ChapterDetail,
+  type ChapterArtifactVersionView,
   type ChapterEditableKind,
   CreateCategoryDto,
   CreateMaterialDto,
@@ -191,6 +207,28 @@ export class StudioController {
     @Body() dto: SaveChapterArtifactDto,
   ) {
     return this.content.call<{ id: string; version: number; action: string }>(P.chapterArtifactSave, user.id, { id, kind, dto });
+  }
+
+  /** Historial de la síntesis o de la transcripción formateada (D10, iteración 3). */
+  @Get('nodes/:id/artifacts/:kind/versions')
+  chapterArtifactVersions(
+    @CurrentUser() user: PublicUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(CHAPTER_KINDS)) kind: ChapterEditableKind,
+  ) {
+    return this.content.call<ChapterArtifactVersionView[]>(P.chapterArtifactVersions, user.id, { id, kind });
+  }
+
+  /** Restaura una versión: su contenido pasa a ser una versión nueva y aprobada. */
+  @Post('nodes/:id/artifacts/:kind/versions/:version/restore')
+  @HttpCode(200)
+  restoreChapterArtifact(
+    @CurrentUser() user: PublicUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(CHAPTER_KINDS)) kind: ChapterEditableKind,
+    @Param('version', new ParseIntPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND })) version: number,
+  ) {
+    return this.content.call<{ id: string; version: number; action: string }>(P.chapterArtifactRestore, user.id, { id, kind, version });
   }
 
   /** Nota del capítulo (D10-a: varias por capítulo); el título es su primer `# `. */

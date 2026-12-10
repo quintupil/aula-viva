@@ -14,6 +14,7 @@ import type {
   JobsQueryDto,
   NoteDto,
   RegisterFilePayload,
+  ReorderAttachmentsDto,
   ReviewQueryDto,
   SaveChapterArtifactDto,
   UpdateAttachmentDto,
@@ -23,7 +24,7 @@ import type {
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
 import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/template.contracts.js';
-import { AttachmentService } from './attachment.service.js';
+import { type AttachmentScope, AttachmentService } from './attachment.service.js';
 import { ChapterService } from './chapter.service.js';
 import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
@@ -94,6 +95,16 @@ export class StudioController {
     return this.chapters.saveArtifact(ownerId, id, kind, dto.contentMd);
   }
 
+  @MessagePattern(ContentPatterns.chapterArtifactVersions)
+  chapterArtifactVersions(@Payload() { ownerId, id, kind }: WithId & { kind: ChapterEditableKind }) {
+    return this.chapters.versions(ownerId, id, kind);
+  }
+
+  @MessagePattern(ContentPatterns.chapterArtifactRestore)
+  restoreChapterArtifact(@Payload() { ownerId, id, kind, version }: WithId & { kind: ChapterEditableKind; version: number }) {
+    return this.chapters.restore(ownerId, id, kind, version);
+  }
+
   @MessagePattern(ContentPatterns.chapterNoteCreate)
   createChapterNote(@Payload() { ownerId, id, dto }: WithId & { dto: NoteDto }) {
     return this.notes.create(ownerId, { node: id }, dto);
@@ -110,14 +121,24 @@ export class StudioController {
   }
 
   // D10, iteración 2: archivos y enlaces del capítulo.
+  @MessagePattern(ContentPatterns.attachmentList)
+  listAttachments(@Payload() { ownerId, scope }: OwnedPayload & { scope: AttachmentScope }) {
+    return this.attachments.list(ownerId, scope);
+  }
+
   @MessagePattern(ContentPatterns.attachmentFileCreate)
-  createFileAttachment(@Payload() { ownerId, id, file }: WithId & { file: RegisterFilePayload }) {
-    return this.attachments.createFile(ownerId, id, file);
+  createFileAttachment(@Payload() { ownerId, scope, file }: OwnedPayload & { scope: AttachmentScope; file: RegisterFilePayload }) {
+    return this.attachments.createFile(ownerId, scope, file);
   }
 
   @MessagePattern(ContentPatterns.attachmentLinkCreate)
-  createLinkAttachment(@Payload() { ownerId, id, dto }: WithId & { dto: CreateLinkDto }) {
-    return this.attachments.createLink(ownerId, id, dto);
+  createLinkAttachment(@Payload() { ownerId, scope, dto }: OwnedPayload & { scope: AttachmentScope; dto: CreateLinkDto }) {
+    return this.attachments.createLink(ownerId, scope, dto);
+  }
+
+  @MessagePattern(ContentPatterns.attachmentReorder)
+  reorderAttachments(@Payload() { ownerId, scope, dto }: OwnedPayload & { scope: AttachmentScope; dto: ReorderAttachmentsDto }) {
+    return this.attachments.reorder(ownerId, scope, dto.ids);
   }
 
   @MessagePattern(ContentPatterns.attachmentUpdate)

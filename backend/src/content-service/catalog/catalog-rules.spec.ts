@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadmapItemDto } from '../../contracts/catalog.contracts.js';
-import { isoDate, priorityFromText, sameUrl, stableJson, statusFromText, validateRoadmapRow } from './catalog-rules.js';
+import { importArtifactAction, isoDate, priorityFromText, sameUrl, stableJson, statusFromText, validateRoadmapRow } from './catalog-rules.js';
 
 const known = { categories: ['03-IA'], courseIds: ['UD-002-x'] };
 const item = (values: Partial<RoadmapItemDto>) => ({ title: 'Curso', ...values }) as RoadmapItemDto;
@@ -50,5 +50,21 @@ describe('catalog-rules', () => {
     expect(rpcMessage(() => validateRoadmapRow(item({ category: '01-x' }), known)).message).toContain('no existe');
     expect(rpcMessage(() => validateRoadmapRow(item({ courseId: 'UD-9' }), known)).message).toContain('no existe');
     expect(rpcMessage(() => validateRoadmapRow(item({ status: 'listo' }), known)).message).toContain('pendiente');
+  });
+});
+
+describe('importArtifactAction (D10-b)', () => {
+  it('crea lo que no existe y no toca lo que no cambió', () => {
+    expect(importArtifactAction(null, 'a')).toBe('create');
+    expect(importArtifactAction({ checksum: 'a', generatedBy: 'user' }, 'a')).toBe('unchanged');
+  });
+
+  it('un .md que cambió reemplaza lo importado antes', () => {
+    expect(importArtifactAction({ checksum: 'a', generatedBy: 'migration' }, 'b')).toBe('newVersion');
+  });
+
+  it('no reemplaza lo editado o procesado en la app', () => {
+    expect(importArtifactAction({ checksum: 'a', generatedBy: 'user' }, 'b')).toBe('keepAppVersion');
+    expect(importArtifactAction({ checksum: 'a', generatedBy: 'claude_code' }, 'b')).toBe('keepAppVersion');
   });
 });

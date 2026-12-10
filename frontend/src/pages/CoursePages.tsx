@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Markdown } from '../components/Markdown'
+import { MaterialAttachments } from './studio/ChapterAttachments'
 import { ChapterWorkspace } from './studio/ChapterWorkspace'
 import { BackLink, Breadcrumbs, Card, EmptyState, NotFound, StatusBadge } from '../components/ui'
 import {
@@ -385,6 +386,10 @@ export function CoursePage() {
       ) : (
         <CourseSections course={course} />
       )}
+
+      <div className="mt-10">
+        <MaterialAttachments key={course.materialId} materialId={course.materialId} />
+      </div>
     </div>
   )
 }

@@ -65,6 +65,12 @@ export class OutlineService {
     for (const s of sources) if (s.nodeId && !sourceByNode.has(s.nodeId)) sourceByNode.set(s.nodeId, s);
     const jobBySource = new Map<string, ProcessingJob>();
     for (const j of jobs) if (j.sourceId && !jobBySource.has(j.sourceId)) jobBySource.set(j.sourceId, j);
+    const attachmentCounts: { node_id: string; count: string }[] = await m.query(
+      `SELECT "node_id", count(*) AS count FROM "content"."attachments"
+       WHERE "material_id" = $1 AND "node_id" IS NOT NULL GROUP BY "node_id"`,
+      [materialId],
+    );
+    const attachmentsByNode = new Map(attachmentCounts.map((r) => [r.node_id, Number(r.count)]));
     const summarized = new Set(summaries.filter((a) => a.reviewStatus !== 'discarded').map((a) => a.nodeId));
 
     const rows = new Map<string, NodeRow>(
@@ -83,6 +89,7 @@ export class OutlineService {
             title: node.title,
             slug: node.slug,
             hasSummary: summarized.has(node.id),
+            attachmentCount: attachmentsByNode.get(node.id) ?? 0,
             source: source
               ? {
                   id: source.id,

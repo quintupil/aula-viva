@@ -1,7 +1,8 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Card } from '../../components/ui'
 import {
   type Attachment,
+  type AttachmentScope,
   attachmentDownloadUrl,
   errorMessage,
   MAX_ATTACHMENT_BYTES,
@@ -32,18 +33,20 @@ interface Upload {
 }
 
 /**
- * Archivos y enlaces de un capítulo (D10, iteración 2): cualquier tipo de archivo hasta 100 MB
+ * Archivos y enlaces de un capítulo o del material (D10, iteraciones 2 y 3): cualquier tipo de archivo hasta 100 MB
  * (D10-d), subido con barra de progreso, y enlaces externos. Los PDF y las imágenes se pueden
  * abrir en el navegador; el resto se descarga.
  */
 export function ChapterAttachments({
-  nodeId,
+  scope,
   attachments,
   onChanged,
+  heading = 'Archivos y enlaces',
 }: {
-  nodeId: string
+  scope: AttachmentScope
   attachments: Attachment[]
   onChanged: () => void
+  heading?: string
 }) {
   const [uploads, setUploads] = useState<Upload[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +63,7 @@ export function ChapterAttachments({
         setError(`«${file.name}» supera los 100 MB.`)
         continue
       }
-      const { promise, abort } = uploadAttachment(nodeId, file, (progress) =>
+      const { promise, abort } = uploadAttachment(scope, file, (progress) =>
         setUploads((prev) => prev.map((u) => (u.abort === abort ? { ...u, progress } : u))),
       )
       setUploads((prev) => [...prev, { name: file.name, progress: 0, abort }])
@@ -86,11 +89,26 @@ export function ChapterAttachments({
     }
   }
 
+  /** Mueve un adjunto un lugar hacia arriba (-1) o hacia abajo (+1). */
+  const move = async (index: number, delta: -1 | 1) => {
+    const ids = attachments.map((a) => a.id)
+    const target = index + delta
+    if (target < 0 || target >= ids.length) return
+    ;[ids[index], ids[target]] = [ids[target], ids[index]]
+    try {
+      await studioApi.reorderAttachments(scope, ids)
+      setError(null)
+      onChanged()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
   return (
     <Card className="p-6 sm:p-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          Archivos y enlaces
+          {heading}
           {attachments.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({attachments.length})</span>}
         </h2>
         <span className="flex gap-2">
@@ -124,7 +142,7 @@ export function ChapterAttachments({
       {addingLink && (
         <LinkForm
           onSave={async (url, title) => {
-            await studioApi.createLink(nodeId, url, title)
+            await studioApi.createLink(scope, url, title)
             setAddingLink(false)
             onChanged()
           }}
@@ -162,8 +180,32 @@ export function ChapterAttachments({
           </p>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {attachments.map((a) => (
+            {attachments.map((a, index) => (
               <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+                {attachments.length > 1 && (
+                  <span className="flex flex-col leading-none">
+                    <button
+                      type="button"
+                      className="text-xs text-slate-400 hover:text-slate-700 disabled:opacity-30 dark:hover:text-slate-200"
+                      title="Subir"
+                      aria-label={`Subir «${a.title}»`}
+                      disabled={index === 0}
+                      onClick={() => void move(index, -1)}
+                    >
+                      {'\u25B2\uFE0E'}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs text-slate-400 hover:text-slate-700 disabled:opacity-30 dark:hover:text-slate-200"
+                      title="Bajar"
+                      aria-label={`Bajar «${a.title}»`}
+                      disabled={index === attachments.length - 1}
+                      onClick={() => void move(index, 1)}
+                    >
+                      {'\u25BC\uFE0E'}
+                    </button>
+                  </span>
+                )}
                 <span aria-hidden>{iconFor(a)}</span>
                 {renaming === a.id ? (
                   <RenameForm
@@ -227,6 +269,35 @@ export function ChapterAttachments({
         )}
       </div>
     </Card>
+  )
+}
+
+/** Archivos y enlaces del material entero (D10, iteración 3): carga los suyos. */
+export function MaterialAttachments({ materialId }: { materialId: string }) {
+  const [attachments, setAttachments] = useState<Attachment[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    studioApi
+      .attachments({ material: materialId })
+      .then((list) => active && setAttachments(list))
+      .catch((e: unknown) => active && setError(errorMessage(e)))
+    return () => {
+      active = false
+    }
+  }, [materialId, version])
+
+  if (error && !attachments) return <Notice kind="error">{error}</Notice>
+  if (!attachments) return null
+  return (
+    <ChapterAttachments
+      scope={{ material: materialId }}
+      attachments={attachments}
+      onChanged={() => setVersion((v) => v + 1)}
+      heading="Archivos y enlaces del curso"
+    />
   )
 }
 

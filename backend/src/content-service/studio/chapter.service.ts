@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, QueryFailedError } from 'typeorm';
 import type {
+  ChapterArtifactVersionView,
   ChapterArtifactView,
   ChapterDetail,
   ChapterEditableKind,
@@ -69,7 +70,7 @@ export class ChapterService {
       formattedTranscript: artifactView(current.find((a) => a.kind === 'formatted_transcript')),
       notes,
       source: source ? { id: source.id, status: source.status } : null,
-      attachments: await this.attachments.listForNode(m, node.id),
+      attachments: await this.attachments.listForNode(m, node),
     };
   }
 
@@ -126,6 +127,36 @@ export class ChapterService {
       throw error;
     }
   }
+
+  /** Historial de la síntesis o de la transcripción formateada (D10, iteración 3). */
+  async versions(ownerId: string, nodeId: string, kind: ChapterEditableKind): Promise<ChapterArtifactVersionView[]> {
+    const m = this.dataSource.manager;
+    const { node } = await ownedNode(m, ownerId, nodeId);
+    const rows = await m.find(Artifact, { where: { nodeId: node.id, kind }, order: { version: 'DESC' } });
+    return rows.map(versionView);
+  }
+
+  /**
+   * Restaura una versión: su contenido pasa a ser una versión nueva, aprobada y editada por la
+   * persona; la que estaba vigente queda en el historial. Con un borrador pendiente responde
+   * 409: primero se revisa (aprobarlo o descartarlo), para no aprobarlo sin querer.
+   */
+  async restore(ownerId: string, nodeId: string, kind: ChapterEditableKind, version: number) {
+    const m = this.dataSource.manager;
+    const { node } = await ownedNode(m, ownerId, nodeId);
+    const target = await m.findOne(Artifact, { where: { nodeId: node.id, kind, version } });
+    if (!target) throw rpcError(404, `No existe la versión ${version}.`);
+    const current = await m.findOne(Artifact, { where: { nodeId: node.id, kind, isCurrent: true } });
+    if (current?.reviewStatus === 'draft') {
+      throw rpcError(409, 'Hay un borrador pendiente de revisión: apruébalo o descártalo antes de restaurar otra versión.');
+    }
+    return this.saveArtifact(ownerId, nodeId, kind, target.contentMd ?? '');
+  }
+}
+
+/** Historial: todas las versiones, de la más nueva a la más antigua. */
+function versionView(a: Artifact): ChapterArtifactVersionView {
+  return { ...(artifactView(a) as ChapterArtifactView), isCurrent: a.isCurrent };
 }
 
 function artifactView(a: Artifact | undefined): ChapterArtifactView | null {

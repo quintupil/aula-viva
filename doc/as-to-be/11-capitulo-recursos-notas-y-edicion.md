@@ -1,6 +1,6 @@
 # El capítulo como espacio de trabajo: archivos, notas y edición (propuesta)
 
-Propuesta del 2026-12-10. **Estado: iteraciones 1 y 2 implementadas (2026-12-10); iteración 3 en diseño.** D10-a, D10-c y D10-d ya están decididas (✅); las marcadas con ❓ siguen abiertas.
+Propuesta del 2026-12-10. **Estado: iteraciones 1, 2 y 3 implementadas (2026-12-10).** D10-a, D10-b, D10-c y D10-d ya están decididas (✅); las marcadas con ❓ siguen abiertas.
 
 ## El requerimiento
 
@@ -121,11 +121,13 @@ Es reversible mientras no haya dos notas vigentes en un mismo nodo.
 | Transcripción formateada | Igual, desde una pestaña o bloque plegable «Transcripción». | El mismo endpoint. |
 | Transcripción cruda | **Solo lectura** (regla del proyecto: nunca se pisa). Para cambiarla está «Reemplazar» en Estructura, que la vuelve a encolar. | Sin cambios. |
 | Título | Edición en el lugar, como en Estructura. | `PATCH` del nodo (ya existe). |
-| Historial | Lista de versiones con fecha y autor (`claude_code`, `user`, `migration`), con opción de **restaurar** una (crea una versión nueva con su contenido). | Nuevo `GET /api/nodes/:id/artifacts/:kind/versions`. ❓ Puede quedar para una segunda iteración. |
+| Historial | Lista de versiones con fecha y autor (`claude_code`, `user`, `migration`), con opción de **restaurar** una (crea una versión nueva con su contenido). | `GET /api/nodes/:id/artifacts/:kind/versions` y `POST …/versions/:version/restore` (iteración 3). Con un borrador pendiente, restaurar responde 409: primero se revisa. |
 
 Regla: si la síntesis vigente es un **borrador** de un trabajo, editarla desde el capítulo equivale a aprobarla con edición, que es lo mismo que haría Revisión. Así no hay dos caminos con reglas distintas.
 
-❓ **D10-b. ¿Reprocesar pisa las ediciones?** Hoy, reprocesar genera una síntesis nueva en borrador que, al aprobarse, pasa a ser la vigente. Propuesta: si la vigente la editó una persona (`generated_by = 'user'`), Revisión lo advierte («reemplaza una versión editada a mano») antes de aprobar. La versión editada sigue en el historial.
+✅ **D10-b (decidida el 2026-12-10). ¿Reprocesar pisa las ediciones?** Reprocesar genera una síntesis nueva en borrador que, al aprobarse, pasa a ser la vigente. Si la versión que reemplaza la editó una persona (`generated_by = 'user'`), Revisión lo advierte («reemplaza la vN, que editaste a mano»): cada borrador trae `replaces` con la versión y su autor. La versión editada sigue en el historial y se puede restaurar.
+
+La importación de los `.md` (`aula migrar`) sigue la misma idea, pero sin pedir confirmación: si el `.md` cambió y la versión vigente se editó o se procesó en la app (`generated_by` distinto de `migration`), **se conserva la de la app** y el informe lo avisa. Antes, volver a migrar reemplazaba la síntesis editada (regla `importArtifactAction` en `catalog-rules.ts`).
 
 ### API
 
@@ -136,7 +138,10 @@ Regla: si la síntesis vigente es un **borrador** de un trabajo, editarla desde 
 | `POST /api/nodes/:id/notes` | Crea una nota del capítulo (`{ contentMd }`; el título es el primer `# `). Devuelve su slug. |
 | `PUT /api/nodes/:id/notes/:slug` | Versión nueva de la nota (no cambia el slug). |
 | `DELETE /api/nodes/:id/notes/:slug` | Descarta la vigente (queda en el historial). |
-| `GET /api/nodes/:id/artifacts/:kind/versions` | Historial (❓ segunda iteración). |
+| `GET /api/nodes/:id/artifacts/:kind/versions` | Historial, de la versión más nueva a la más antigua. |
+| `POST /api/nodes/:id/artifacts/:kind/versions/:version/restore` | Restaura: el contenido de esa versión pasa a ser una versión nueva, aprobada. |
+| `GET`, `POST /api/materials/:id/attachments` y `POST /api/materials/:id/links` | Archivos y enlaces del material entero (iteración 3). |
+| `PUT /api/nodes/:id/attachments/order` y `PUT /api/materials/:id/attachments/order` | Orden nuevo: `{ ids }`, la lista completa; 409 si no coincide con los adjuntos actuales. |
 | `POST /api/nodes/:id/attachments` | `multipart/form-data` con `file` (y `title` opcional). 413 si supera el límite, sin guardar nada. |
 | `POST /api/nodes/:id/links` | JSON `{ url, title? }`; solo `http://` y `https://`. |
 | `PATCH /api/attachments/:id` | Título, descripción, posición. |
@@ -216,7 +221,7 @@ Una herramienta de lectura, `aula_leer_capitulo`, podría darle al agente tus no
 |---|---|---|
 | **1. Notas y edición** ✅ | `nodeId` en el catálogo, `GET /api/nodes/:id`, `PUT …/artifacts/:kind`, notas del capítulo (`…/notes`), `note` prohibido como salida de tareas, la página con «Editar» y «Mis notas». | Sí: índices de `artifacts` (D10-a). |
 | **2. Adjuntos** ✅ | Tablas `files` y `attachments`, volumen `files`, `@nestjs/storage` (D10-c), subida con progreso (y arrastrar y soltar) y descarga, enlaces, bloque «Archivos y enlaces». Al borrar un capítulo, material o cuaderno, el gateway borra del disco los archivos que quedaron sin adjunto. | Sí: `FilesAndAttachments1797200000000`. |
-| **3. Historial y pulido** | Versiones con restaurar, aviso al aprobar sobre una edición manual (D10-b), contador 📎 en Estructura, ordenar adjuntos, adjuntos del material, respaldo del volumen. | No. |
+| **3. Historial y pulido** ✅ | Historial con vista previa y «Restaurar»; aviso en Revisión y en `aula migrar` sobre las ediciones a mano (D10-b); contador 📎 en Estructura; ordenar adjuntos (▲▼); archivos y enlaces del material en la ficha del curso; `scripts/respaldar.sh` (base y volumen juntos). | No. |
 
 Cada iteración se puede entregar y usar por separado. La 1 no depende del almacenamiento.
 
@@ -232,6 +237,6 @@ Cada iteración se puede entregar y usar por separado. La 1 no depende del almac
 |---|---|---|
 | D10-a | ¿Una nota o varias por capítulo? | ✅ Varias, cada una con título propio (2026-12-10). |
 | D10-d | ¿Lista de tipos permitidos o cualquier tipo hasta 100 MB? | ✅ Cualquier tipo, hasta 100 MB; descarga siempre como adjunto (2026-12-10). |
-| D10-b | ¿Advertir al aprobar un reproceso sobre una síntesis editada a mano? | Sí, con la versión editada en el historial. |
+| D10-b | ¿Advertir al aprobar un reproceso sobre una síntesis editada a mano? | ✅ Sí, en Revisión; y `aula migrar` conserva lo editado o procesado en la app (2026-12-10). |
 | D10-c | ¿`@nestjs/storage` o `FileStorage` propio? | ✅ `@nestjs/storage`, con `sha256` nulo por ahora (2026-12-10). |
 | D10-e | ¿Unificar «Recursos» (notas del material) con «Mis notas» y «Archivos»? | Después, no en esta entrega. |

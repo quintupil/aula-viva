@@ -145,3 +145,19 @@ export const stableJson = (value: unknown): string =>
       ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
       : v,
   );
+
+/**
+ * Qué hace la importación de los `.md` con un artefacto (D10-b). Lo que se editó o se procesó
+ * en la app (`generatedBy` distinto de `migration`) no se reemplaza con el `.md`: se conserva
+ * y se avisa. Si el `.md` no cambió, no hay nada que avisar.
+ */
+export type ImportArtifactAction = 'create' | 'unchanged' | 'keepAppVersion' | 'newVersion';
+
+export function importArtifactAction(
+  current: { checksum: string | null; generatedBy: string } | null,
+  checksum: string,
+): ImportArtifactAction {
+  if (!current) return 'create';
+  if (current.checksum === checksum) return 'unchanged';
+  return current.generatedBy === 'migration' ? 'newVersion' : 'keepAppVersion';
+}

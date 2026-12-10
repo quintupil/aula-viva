@@ -100,5 +100,5 @@ La skill `aula-procesar` vive en la raíz de las notas (`01-udemy-v1/.claude/ski
 ## Respaldo
 
 - `docker compose exec postgres pg_dump …` programado: es ahora **la** copia de tu conocimiento.
-- Respaldar también el volumen `files`.
+- Respaldar también el volumen `files` (archivos adjuntos, D10): `pg_dump` no lo incluye, y `content.files` sin sus archivos deja adjuntos rotos. `sh scripts/respaldar.sh` saca las dos copias juntas en `respaldos/` (la base en `.sql` y los archivos en `-archivos.tar.gz`, leídos desde el contenedor del api-gateway); el mismo script explica cómo restaurarlas.
 - Opcional: `aula exportar --destino ./export` vuelca cuadernos a `.md` legibles para guardarlos en git.
