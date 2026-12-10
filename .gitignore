@@ -5,3 +5,6 @@ dist/
 
 # Caché de compilación incremental de TypeScript (la regenera cada build)
 *.tsbuildinfo
+
+# Volcados de la base (datos de usuarios)
+respaldos/
