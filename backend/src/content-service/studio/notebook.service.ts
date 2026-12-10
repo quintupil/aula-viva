@@ -5,6 +5,7 @@ import type {
   CreateCategoryDto,
   CreateMaterialDto,
   CreateNotebookDto,
+  StartMaterialDto,
   UpdateMaterialDto,
   UpdateNotebookDto,
 } from '../../contracts/studio.contracts.js';
@@ -166,6 +167,31 @@ export class NotebookService {
         material.position = await m.count(Material, { where: { notebookId: target.id, id: Not(material.id) } });
       }
       material.metadata = metadata;
+      await m.save(material);
+      const notebook = await m.findOneByOrFail(Notebook, { id: material.notebookId });
+      return { id: material.id, code: material.code, notebookId: notebook.id, notebookSlug: notebook.slug };
+    });
+  }
+
+  /**
+   * Empieza un material planificado: le asigna su código `<PREFIJO>-NNN-<nombre-corto>`, lo
+   * pasa a «en curso» con inicio hoy y, si está en el roadmap, deja la fila «en curso» (ahora
+   * enlazada, porque el material ya tiene código). Es el mismo material: conserva id y cuaderno.
+   */
+  startMaterial(ownerId: string, id: string, dto: StartMaterialDto) {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, id);
+      if (material.code !== null) throw rpcError(409, `El material ya empezó: su código es ${material.code}.`);
+      const shortName = dto.shortName || material.metadata.roadmap?.shortTitle || material.shortTitle || material.title;
+      if (slugify(shortName).length < 2) throw rpcError(400, 'El nombre corto debe tener al menos 2 letras o números.');
+      const template = await templateOf(m, material);
+      const codes = (await m.find(Material, { where: { ownerId }, select: { code: true } })).map((x) => x.code);
+      material.code = nextMaterialCode(template.codePrefix, codes, shortName);
+      material.status = 'in_progress';
+      material.startedAt = new Date().toISOString().slice(0, 10);
+      if (material.metadata.roadmap) {
+        material.metadata = { ...material.metadata, roadmap: { ...material.metadata.roadmap, status: 'en curso' } };
+      }
       await m.save(material);
       const notebook = await m.findOneByOrFail(Notebook, { id: material.notebookId });
       return { id: material.id, code: material.code, notebookId: notebook.id, notebookSlug: notebook.slug };

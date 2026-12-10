@@ -1,4 +1,4 @@
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { GuestRoute, ProtectedRoute } from './auth/ProtectedRoute'
 import { Layout } from './components/Layout'
 import { NotFound } from './components/ui'
@@ -55,10 +55,11 @@ const router = createBrowserRouter([
       { path: 'cuadernos/:cuadernoId', element: <NotebookPage /> },
       { path: 'cuadernos/:cuadernoId/nuevo', element: <MaterialFormPage /> },
       { path: 'plantillas', element: <TemplatesPage /> },
+      { path: 'roadmap', element: <RoadmapPage /> },
       // Materiales: /cursos/<plantilla>/<código>/... (p. ej. /cursos/udemy/UD-002-x/notas/comandos)
       { path: 'cursos/:plataformaId', element: <PlatformPage /> },
-      // Segmento fijo: tiene prioridad sobre :cursoId (ningún ID de curso se llama "roadmap").
-      { path: 'cursos/:plataformaId/roadmap', element: <RoadmapPage /> },
+      // Antes el roadmap era de Udemy (`/cursos/udemy/roadmap`); el segmento fijo gana a :cursoId.
+      { path: 'cursos/:plataformaId/roadmap', element: <Navigate to="/roadmap" replace /> },
       { path: 'cursos/:plataformaId/nuevo', element: <MaterialFormPage /> },
       { path: 'cursos/:plataformaId/:cursoId', element: <CoursePage /> },
       { path: 'cursos/:plataformaId/:cursoId/editar', element: <MaterialFormPage /> },

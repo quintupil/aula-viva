@@ -213,6 +213,9 @@ export const studioApi = {
     body: Partial<Pick<MaterialForm, 'title' | 'status' | 'startDate' | 'repoUrl' | 'fields' | 'notebookId'>>,
   ) => request<Created>(`/materials/${id}`, json('PATCH', body)),
   deleteMaterial: (id: string) => request<void>(`/materials/${id}`, json('DELETE')),
+  /** Empieza un material planificado: recibe su código y pasa a «en curso». */
+  startMaterial: (id: string, shortName?: string) =>
+    request<Created>(`/materials/${id}/start`, json('POST', shortName ? { shortName } : {})),
 
   templates: () => request<TemplateView[]>('/material-templates'),
   createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),

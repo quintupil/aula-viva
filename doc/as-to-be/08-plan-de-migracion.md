@@ -7,7 +7,8 @@ flowchart LR
     f0["<b>Fase 0</b><br/>Decisiones<br/>y esqueleto"] --> f1["<b>Fase 1</b><br/>Contenido a la BD<br/>(paridad)"]
     f1 --> f2["<b>Fase 2</b><br/>Estructura web +<br/>transcripciones Udemy<br/>+ estados"]
     f2 --> f25["<b>Fase 2.5</b><br/>Cuadernos, materiales<br/>y plantillas"]
-    f25 --> f3["<b>Fase 3</b><br/>MCP + skill<br/>aula-procesar"]
+    f25 --> f26["<b>Fase 2.6</b><br/>Roadmap de materiales"]
+    f26 --> f3["<b>Fase 3</b><br/>MCP + skill<br/>aula-procesar"]
     f3 --> f4["<b>Fase 4</b><br/>Libros PDF"]
     f3 --> f5["<b>Fase 5</b><br/>Documentación<br/>por URL"]
     f4 --> f6["<b>Fase 6</b><br/>Estudio: flashcards,<br/>pruebas, RAG, agente"]
@@ -20,6 +21,7 @@ flowchart LR
 | **1. Contenido a la base de datos** ✅ | Tablas `categories`, `notebooks`, `outline_nodes`, `sources`, `artifacts`. Comando `aula migrar` que reutiliza `parse.ts`. API de lectura. Frontend leyendo de la API (fuera `import.meta.glob`). Roadmap como cuadernos `planned` (Planificado). Mover `users` del esquema `public` al esquema `auth`. Redirección de las rutas viejas. | La app muestra **exactamente** lo mismo que hoy, pero desde la base de datos. Ejecutar la migración dos veces no duplica nada. **Cumplido el 2026-12-09** (ver [resultado de la fase 1](#resultado-de-la-fase-1)). |
 | **2. Estructura web + Udemy + estados** ✅ | Crear y editar cuadernos y su árbol. Importar el temario pegado. Pantalla de carga de transcripciones (pegar o subir `.txt`, `.md`, `.vtt`, `.srt`). `processing_jobs` y estados. Comando `aula importar`. Pantalla de cola. Revisión y aprobación de artefactos. | Puedes armar un curso nuevo de cero en la web, subir sus transcripciones y verlas en estado Pendiente (`pending`). También desde la CLI. **Cumplido el 2026-12-09** (ver [resultado de la fase 2](#resultado-de-la-fase-2)). |
 | **2.5. Cuadernos, materiales y plantillas** ✅ | Decisión [D8](09-cuadernos-materiales-y-plantillas.md): `notebooks` pasa a ser el tema; tablas `materials` y `material_templates` con 4 plantillas del sistema; migración de cada cuaderno a cuaderno + material. API y pantallas de cuadernos, materiales (crear, editar, mover) y plantillas propias. Estructura con las etiquetas de la plantilla. | Un cuaderno con dos materiales de plantillas distintas, uno de ellos de una plantilla propia; cargar transcripciones en ambos sin tocar código. Tus cursos actuales se ven igual que antes. **Cumplido el 2026-12-09** (ver [resultado de la fase 2.5](#resultado-de-la-fase-25)). |
+| **2.6. Roadmap de materiales** ✅ | Decisión [D9](10-roadmap.md): cada fila del roadmap es un material de cualquier plantilla en un cuaderno real (sin cuadernos ocultos). «Empezar» le asigna código al material planificado. Roadmap en `/roadmap`, con plantilla y cuaderno; sección «Planificados» en la ficha del cuaderno. | Planificar un libro en el cuaderno AWS, verlo en su ficha y empezarlo desde ahí sin crear otro material. Mover una fila planificada a otro cuaderno. Tu roadmap actual se ve igual, ahora con su cuaderno. **Cumplido el 2026-12-10** (ver [resultado de la fase 2.6](#resultado-de-la-fase-26)). |
 | **3. MCP + skill** | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. |
 | **4. Libros PDF** | Almacén de archivos. Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. |
 | **5. Documentación por URL** | Worker con `discover_docs` y `capture_doc_page`. Explorador de páginas. Plantilla de documentación. Detección de cambios. | Desde `https://docs.nestjs.com` armas una ruta, eliges 5 páginas y quedan sintetizadas con su laboratorio. |
@@ -87,6 +89,7 @@ Hasta terminar la fase 3, **conserva el flujo actual en paralelo**: sigue usando
 | D4 | ¿Se agrega un comando para **exportar** la base de datos a archivos `.md`? | ✅ **Sí, opcional y sin prisa** (fase 2 o posterior). La copia exportada es de solo lectura. Ver la explicación abajo. | 2026-12-09 |
 | D5 | ¿Multiusuario real? | ✅ **`owner_id` en cada cuaderno desde el inicio**; compartir cuadernos queda para después. | 2026-12-09 |
 | D8 | ¿Un cuaderno es un material o un tema con varios materiales? | ✅ **Tema con varios materiales**, y cada tipo de material es una **plantilla** (dato) con sus niveles, recursos, trabajos y campos. Ver [09](09-cuadernos-materiales-y-plantillas.md). | 2026-12-09 |
+| D9 | ¿El roadmap es de Udemy y crea cuadernos propios? | ✅ **No: lista de materiales de cualquier plantilla, cada uno en un cuaderno real**; un material planificado recibe su código al empezarlo. Ver [10](10-roadmap.md). | 2026-12-10 |
 | D7 | ¿Idioma de los enums? | ✅ **Inglés en código y base de datos**, etiquetas en español en la interfaz (mapas `*_LABELS` de `content.contracts.ts`). | 2026-12-09 |
 
 ### Abiertas
@@ -247,6 +250,26 @@ Decisiones de la fase 2.5:
 - **Solo se encola la primera tarea del nivel**, porque hay un solo trabajo activo por recurso.
 - **Un cuaderno vacío se muestra**; se ocultan los que solo existen por una fila del roadmap sin curso.
 - **Mover un material solo cambia su cuaderno**; el cuaderno de origen queda, aunque esté vacío.
+
+## Resultado de la fase 2.6
+
+Terminada el 2026-12-10. Diseño en [10](10-roadmap.md). Sin migración de esquema.
+
+| Entregable | Dónde |
+|---|---|
+| Filas del roadmap con plantilla y cuaderno reales (elegido, nuevo o, al importar, el de su mismo título); mover una fila planificada; quitar una fila planificada ya no borra el cuaderno | `content-service/catalog/roadmap.service.ts` |
+| «Empezar» un material planificado: código, «en curso», inicio hoy y la fila queda enlazada | `NotebookService.startMaterial`, `POST /api/materials/:id/start` |
+| Catálogo: `planned` en cada cuaderno, plantilla y cuaderno en cada fila, todos los cuadernos visibles | `catalog/catalog.service.ts`, `contracts/catalog.contracts.ts` |
+| Roadmap en `/roadmap` (la ruta antigua redirige), con columna y filtro de cuaderno, tipo de material y «▶ Empezar» | `frontend/src/pages/RoadmapPage.tsx`, `pages/studio/StartMaterial.tsx` |
+| Sección «Planificados» y «+ Planificar material» en la ficha del cuaderno | `frontend/src/pages/studio/NotebookPage.tsx` |
+
+Verificado con Docker en un proyecto aislado, con las notas reales migradas (solo lectura):
+
+- **Importación**: 11 filas; los 9 cursos planificados quedan visibles, cada uno en un cuaderno con su título. Volver a migrar deja las 11 sin cambios y respeta una fila movida a otro cuaderno.
+- **Planificar**: un libro en el cuaderno AWS (por la API) y una documentación (desde la ficha de AWS, con el cuaderno ya elegido); un curso con cuaderno nuevo «Kubernetes» toma la categoría de la fila. Duplicado: 409; plantilla inexistente: 400.
+- **Empezar**: el libro recibe `LB-001-aws-in-action` con el nombre corto de la fila, queda «en curso» en el roadmap y su estructura responde; empezarlo otra vez da 409. La documentación, desde la ficha del cuaderno, recibe `DOC-001-s3` y abre su estructura.
+- **Quitar**: un planificado se borra y su cuaderno queda; uno empezado sale del roadmap y sigue como material.
+- **Interfaz**: roadmap, ficha del cuaderno, «Empezar» y la redirección de `/cursos/udemy/roadmap`, sin errores en la consola.
 
 ## Riesgos
 

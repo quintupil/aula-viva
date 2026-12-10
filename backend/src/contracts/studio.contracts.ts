@@ -214,6 +214,12 @@ export class UpdateMaterialDto {
   @IsOptional() @IsUUID() notebookId?: string;
 }
 
+/** Empezar un material planificado (sin código): recibe su código `<PREFIJO>-NNN-<nombre-corto>`. */
+export class StartMaterialDto {
+  /** Vacío: el nombre corto de la fila del roadmap o el título. */
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(60) shortName?: string;
+}
+
 export class ImportOutlineDto {
   @IsString() @MinLength(1, { message: 'Pega el temario' }) @MaxLength(200_000) text: string;
   /** true: solo devuelve lo que se leyó, sin guardar. */

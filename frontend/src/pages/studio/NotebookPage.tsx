@@ -9,12 +9,14 @@ import {
   type Notebook,
   notebookPath,
   reloadCatalog,
+  ROADMAP_PATH,
   templates,
   useCatalogVersion,
 } from '../../content'
 import { errorMessage, studioApi } from '../../studio/api'
 import { dangerButton, Field, inputClass, Notice, primaryButton, secondaryButton } from '../../studio/ui'
 import { CategoryPicker } from './MaterialFormPage'
+import { StartMaterial } from './StartMaterial'
 
 interface NotebookFields {
   title: string
@@ -161,6 +163,7 @@ export function NotebookPage() {
               <h1 className="text-2xl font-bold tracking-tight">📓 {notebook.title}</h1>
               <p className="mt-1 text-sm text-slate-500">
                 {categoryName(notebook.categorySlug)} · {notebook.materials.length} material(es)
+                {notebook.planned.length > 0 && ` · ${notebook.planned.length} planificado(s)`}
               </p>
             </div>
             <span className="flex gap-2">
@@ -178,7 +181,8 @@ export function NotebookPage() {
           {confirm !== null && (
             <div className="mt-4 space-y-2 rounded-lg border border-rose-300 p-3 dark:border-rose-800">
               <p className="text-sm">
-                Se borrará el cuaderno con <b>todos sus materiales</b> ({notebook.materials.length}), su estructura, transcripciones y síntesis.{' '}
+                Se borrará el cuaderno con <b>todos sus materiales</b> ({notebook.materials.length + notebook.planned.length}, también los planificados del
+                roadmap), su estructura, transcripciones y síntesis.{' '}
                 <b>No se puede deshacer.</b> Escribe <code className="font-mono">{notebook.slug}</code> para confirmar.
               </p>
               <span className="flex gap-2">
@@ -231,7 +235,50 @@ export function NotebookPage() {
         )}
         <AddMaterial notebook={notebook} />
       </section>
+
+      <Planned notebook={notebook} />
     </div>
+  )
+}
+
+/** Materiales planificados del cuaderno (en el roadmap, sin código todavía). */
+function Planned({ notebook }: { notebook: Notebook }) {
+  return (
+    <section className="mt-10">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Planificados</h2>
+        <Link to={`${ROADMAP_PATH}?cuaderno=${notebook.id}`} className={secondaryButton}>
+          + Planificar material
+        </Link>
+      </div>
+      {notebook.planned.length === 0 ? (
+        <p className="text-sm text-slate-500">Nada planificado en este cuaderno. Lo que agregues al roadmap aquí se empieza con «▶ Empezar».</p>
+      ) : (
+        <Card>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {notebook.planned.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="font-medium">
+                    {findTemplate(p.templateKey)?.icon} {p.title}
+                  </span>
+                  <span className="ml-2 text-xs text-slate-500">
+                    {findTemplate(p.templateKey)?.name}
+                    {p.priority && ` · prioridad ${p.priority}`}
+                  </span>
+                  {p.url && (
+                    <a href={p.url} target="_blank" rel="noreferrer" className="ml-2 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+                      Abrir ↗
+                    </a>
+                  )}
+                </span>
+                <StartMaterial materialId={p.id} templateKey={p.templateKey} defaultShortName="" />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </section>
   )
 }
 

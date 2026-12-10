@@ -85,10 +85,11 @@ Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **material
 2. **+ Nuevo curso de Udemy** (inicio) crea un material de esa plantilla y, si no eliges uno, un cuaderno con su nombre. Pide título, nombre corto (forma el código `UD-NNN-...`), estado, fechas y los campos de la plantilla. Al editar un material se puede **mover a otro cuaderno**.
 3. **Estructura y recursos** (`/cursos/<plantilla>/<código>/estructura`): en Udemy, pega el temario, revisa la vista previa e impórtalo; en cualquier plantilla, agrega nodos de cada nivel a mano. Los títulos se editan con un clic.
 4. Carga el texto de cada nodo que lo acepta (pegado o desde un archivo), o sube varios archivos a la vez. Cada uno queda **Pendiente** con su tarea **En cola**.
-5. **Plantillas** (`/plantillas`): las del sistema (Curso de Udemy, Libro, Documentación oficial, Material libre) no se editan; duplícalas o crea una propia («Curso de Platzi»: Módulo › Clase). Una plantilla en uso solo admite niveles nuevos al final y no se puede borrar.
-6. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
-7. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
-8. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
+5. **Roadmap** (`/roadmap`): lo que quieres estudiar, de cualquier plantilla, cada uno en su cuaderno (elegido o nuevo). Un material planificado no tiene código: se ve en la sección **Planificados** de su cuaderno y **▶ Empezar** le da su código (`UD-NNN-...`) y abre su estructura. Desde la ficha de un cuaderno, **+ Planificar material** abre el roadmap con ese cuaderno elegido. Diseño en `doc/as-to-be/10-roadmap.md`.
+6. **Plantillas** (`/plantillas`): las del sistema (Curso de Udemy, Libro, Documentación oficial, Material libre) no se editan; duplícalas o crea una propia («Curso de Platzi»: Módulo › Clase). Una plantilla en uso solo admite niveles nuevos al final y no se puede borrar.
+7. **Cola de trabajos** (`/cola`) muestra los trabajos y permite cancelarlos o reintentarlos. Desde la fase 3 los tomará Claude Code.
+8. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
+9. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña.
 
 ## Cómo se lee el contenido
 
@@ -100,6 +101,6 @@ Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **material
 - **Síntesis**: `UD-*/modulos/*.md` → artefacto `summary` aprobado del capítulo.
 - **Transcripciones**: `UD-*/transcripciones/*.md` → recurso `transcript`, `processed` si el capítulo ya tiene síntesis y `pending` si no.
 - **Notas y ficha**: `notas/*.md` → artefactos `note`; `README.md` → artefacto `overview`.
-- **Roadmap**: cada fila de `_roadmap.md` → material en el roadmap. Si tiene Avance, se enlaza al material de ese curso; si no, es un material `planned` sin código, en su propio cuaderno (que no se muestra en el menú).
+- **Roadmap**: cada fila de `_roadmap.md` → material en el roadmap. Si tiene Avance, se enlaza al material de ese curso; si no, es un material `planned` sin código, en el cuaderno con su mismo título (si no existe, se crea). Una fila que ya existe no se mueve: si la cambiaste de cuaderno en la web, se respeta.
 
 `GET /api/catalog` (content-service, `catalog/catalog.service.ts`) devuelve categorías, cuadernos con sus materiales, plantillas y roadmap; cada material tiene la misma forma que el curso de la fase 1, así que sus páginas no cambiaron. El roadmap se edita desde la app (`/api/roadmap`), con las reglas que antes tenía el plugin de Vite.

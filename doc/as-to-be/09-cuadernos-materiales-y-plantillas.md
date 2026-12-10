@@ -141,7 +141,7 @@ erDiagram
 | Formulario de material | Los campos salen de la plantilla. Se puede crear el cuaderno en el mismo formulario. «+ Nuevo curso de Udemy» abre este formulario con la plantilla `udemy`. |
 | Estructura y transcripciones | Las etiquetas salen de los niveles («Sección», «Capítulo», «Clase»…). El temario pegado aparece solo si la plantilla tiene `outlineImport`. |
 | `/plantillas` (nueva) | Lista de plantillas. Permite duplicar una y editar niveles y campos según las reglas de arriba. |
-| Roadmap | Cada fila es un material planificado. Una fila nueva sin curso crea un cuaderno con el mismo título y su material; después se puede mover el material a otro cuaderno. |
+| Roadmap | Cada fila es un material, de cualquier plantilla, en un cuaderno real; uno planificado no tiene código hasta que lo empiezas. Ver [10-roadmap.md](10-roadmap.md) (D9). |
 
 ## Migración de los datos
 

@@ -10,8 +10,8 @@ import {
   notebookPath,
   notebooks,
   notebooksByCategory,
-  platforms,
-  roadmapPath,
+  roadmap,
+  ROADMAP_PATH,
   useCatalogVersion,
 } from '../content'
 import { SidebarToggle } from './SidebarToggle'
@@ -97,10 +97,10 @@ function Sidebar() {
       <NavLink to="/revision" className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
         ✅ Revisión
       </NavLink>
-      <NavLink to={roadmapPath('udemy')} className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
+      <NavLink to={ROADMAP_PATH} className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
         <span className="flex items-center justify-between">
           <span>🗺️ Roadmap</span>
-          <Count n={platforms.find((p) => p.slug === 'udemy')?.roadmap.length ?? 0} />
+          <Count n={roadmap.length} />
         </span>
       </NavLink>
       <NavLink to="/plantillas" className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>

@@ -51,24 +51,31 @@ export class CatalogService {
       description: n.description,
       categorySlug: n.categoryId ? (categorySlug.get(n.categoryId) ?? null) : null,
       materials: [],
+      planned: [],
     }));
     const viewById = new Map(views.map((v) => [v.id, v]));
     for (const material of materials) {
       const notebook = viewById.get(material.notebookId);
       const template = templateById.get(material.templateId);
-      // Sin código, el material solo existe en el roadmap.
-      if (material.code === null || !notebook || !template) continue;
-      notebook.materials.push(courseView(material, notebook, template, nodes, artifacts));
+      if (!notebook || !template) continue;
+      if (material.code !== null) {
+        notebook.materials.push(courseView(material, notebook, template, nodes, artifacts));
+      }
+    }
+    // Planificados (sin código), en el orden del roadmap.
+    for (const material of [...materials].sort((a, b) => (a.roadmapPosition ?? 1e9) - (b.roadmapPosition ?? 1e9))) {
+      const notebook = viewById.get(material.notebookId);
+      const template = templateById.get(material.templateId);
+      if (material.code !== null || !notebook || !template) continue;
+      notebook.planned.push({
+        id: material.id,
+        title: material.title,
+        templateKey: template.key,
+        url: material.metadata.roadmap?.url || null,
+        priority: material.metadata.roadmap?.priority ?? '',
+      });
     }
 
-    const roadmapOnly = new Set(
-      notebooks
-        .filter((n) => {
-          const own = materials.filter((x) => x.notebookId === n.id);
-          return own.length > 0 && own.every((x) => x.code === null);
-        })
-        .map((n) => n.id),
-    );
     const codeById = new Map(materials.map((x) => [x.id, x.code]));
     const roadmap: RoadmapItemView[] = materials
       .filter((x) => x.roadmapPosition !== null && x.metadata.roadmap)
@@ -86,13 +93,16 @@ export class CatalogService {
           status: row.status,
           courseId: codeById.get(x.id) ?? '',
           note: row.note,
+          templateKey: templateById.get(x.templateId)?.key ?? '',
+          notebookId: x.notebookId,
+          notebookSlug: viewById.get(x.notebookId)?.slug ?? '',
+          notebookTitle: viewById.get(x.notebookId)?.title ?? '',
         };
       });
 
     return {
       categories: categories.map((c) => ({ slug: c.slug, name: c.name })),
-      // Se ocultan los cuadernos que solo existen por filas del roadmap sin curso.
-      notebooks: views.filter((v) => v.materials.length > 0 || !roadmapOnly.has(v.id)),
+      notebooks: views,
       templates: await templateViews(m, ownerId, templates),
       roadmap,
     };

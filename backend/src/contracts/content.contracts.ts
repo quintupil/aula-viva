@@ -29,6 +29,7 @@ export const ContentPatterns = {
   materialCreate: 'content.material.create',
   materialUpdate: 'content.material.update',
   materialDelete: 'content.material.delete',
+  materialStart: 'content.material.start',
   templatesList: 'content.templates.list',
   templateCreate: 'content.template.create',
   templateUpdate: 'content.template.update',

@@ -95,7 +95,7 @@ export const validateRoadmapRow = (
 ): RoadmapRow => {
   const row = toRoadmapRow(item);
   const bad = (message: string) => rpcError(400, message);
-  if (!row.title) throw bad('El nombre del curso es obligatorio.');
+  if (!row.title) throw bad('El nombre es obligatorio.');
   for (const [key, label, max] of ROADMAP_FIELDS) {
     if (row[key].length > max) throw bad(`${label} supera ${max} caracteres.`);
   }
@@ -116,7 +116,7 @@ export const validateRoadmapRow = (
     throw bad(`El estado debe ser: ${ROADMAP_STATUSES.join(', ')}.`);
   }
   if (row.courseId && !known.courseIds.includes(row.courseId)) {
-    throw bad(`El curso «${row.courseId}» no existe en la app.`);
+    throw bad(`El material «${row.courseId}» no existe en la app.`);
   }
   return row;
 };

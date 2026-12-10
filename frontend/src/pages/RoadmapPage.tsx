@@ -1,21 +1,25 @@
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { type FilterOption, MultiFilter } from '../components/MultiFilter'
 import { Tooltip } from '../components/Tooltip'
-import { Breadcrumbs, Card, EmptyState, NotFound } from '../components/ui'
+import { Breadcrumbs, Card, EmptyState } from '../components/ui'
 import { request } from '../auth/api'
 import {
+  categories,
   type Course,
   coursePath,
   findCourse,
-  findPlatform,
-  platformPath,
-  type Platform,
+  findTemplate,
+  notebookPath,
+  notebooks,
   type RoadmapEntry,
   type RoadmapItem,
   reloadCatalog,
+  roadmap,
+  templates,
   useCatalogVersion,
 } from '../content'
+import { StartMaterial } from './studio/StartMaterial'
 import { categoryName, ROADMAP_PRIORITIES, ROADMAP_STATUSES } from '../content/parse'
 
 // ---------- Presentación ----------
@@ -180,15 +184,15 @@ function CopyNameButton({ text }: { text: string }) {
   )
 }
 
-function CourseName({ item }: { item: RoadmapItem }) {
+function CourseName({ item }: { item: RoadmapEntry }) {
   const course = item.courseId ? findCourse(item.courseId) : undefined
-  const name = item.shortTitle || item.title
+  const name = `${findTemplate(item.templateKey)?.icon ?? ''} ${item.shortTitle || item.title}`.trim()
   // Ancho máximo de la columna: si el nombre no cabe, se corta con «…» (el completo va en el tooltip).
   const nameClass = 'min-w-0 truncate font-medium'
   const linkClass =
     'flex max-w-72 items-center rounded-sm text-indigo-700 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300'
 
-  const destination = course ? 'Abre su avance en esta app' : item.url ? 'Abre el curso en Udemy ↗' : null
+  const destination = course ? 'Abre su avance en esta app' : item.url ? 'Abre su página ↗' : null
   const tooltip = (
     <>
       {item.title}
@@ -245,8 +249,17 @@ function CopyButton({ text }: { text: string }) {
 
 // ---------- Mantenedor (POST/PUT/DELETE /api/roadmap; lo guarda content-service) ----------
 
-type FormValues = Record<Exclude<keyof RoadmapItem, 'url'>, string> & { url: string }
+type FormValues = Record<Exclude<keyof RoadmapItem, 'url'>, string> & {
+  url: string
+  templateKey: string
+  /** Vacío: se crea un cuaderno con `notebookTitle` (o el nombre del material). */
+  notebookId: string
+  notebookTitle: string
+}
 const EMPTY_FORM: FormValues = {
+  templateKey: 'udemy',
+  notebookId: '',
+  notebookTitle: '',
   title: '',
   shortTitle: '',
   author: '',
@@ -259,13 +272,21 @@ const EMPTY_FORM: FormValues = {
 }
 
 /** Valores del formulario de una fila guardada (sin el id). */
-const formOf = ({ id: _id, url, ...rest }: RoadmapEntry): FormValues => ({ ...rest, url: url ?? '' })
+const formOf = ({ id: _id, url, notebookSlug: _slug, notebookTitle: _title, ...rest }: RoadmapEntry): FormValues => ({
+  ...rest,
+  url: url ?? '',
+  notebookTitle: '',
+})
+
+/** Cuerpo para la API: sin cuaderno elegido no se envía `notebookId` (se crea uno). */
+const bodyOf = ({ notebookId, notebookTitle, ...rest }: FormValues) =>
+  JSON.stringify({ ...rest, notebookId: notebookId || undefined, notebookTitle: notebookTitle || undefined })
 
 /** Guarda el cambio y vuelve a cargar el catálogo, para que la tabla y el menú lo muestren. */
 async function saveRoadmap(change: { action: 'add'; item: FormValues } | { action: 'update'; id: string; item: FormValues } | { action: 'delete'; id: string }) {
-  if (change.action === 'add') await request('/roadmap', { method: 'POST', body: JSON.stringify(change.item) })
+  if (change.action === 'add') await request('/roadmap', { method: 'POST', body: bodyOf(change.item) })
   else if (change.action === 'update') {
-    await request(`/roadmap/${change.id}`, { method: 'PUT', body: JSON.stringify(change.item) })
+    await request(`/roadmap/${change.id}`, { method: 'PUT', body: bodyOf(change.item) })
   } else await request(`/roadmap/${change.id}`, { method: 'DELETE' })
   await reloadCatalog()
 }
@@ -284,19 +305,22 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
 
 /** Formulario de agregar/editar. Al guardar, se recarga el catálogo y la tabla muestra el cambio. */
 function RoadmapForm({
-  platform,
   editing,
+  initialNotebook,
   onClose,
 }: {
-  platform: Platform
   editing: RoadmapEntry | null
+  /** Cuaderno elegido al abrir (desde la ficha del cuaderno). */
+  initialNotebook: string
   onClose: () => void
 }) {
-  const [form, setForm] = useState<FormValues>(
-    editing ? { ...formOf(editing) } : EMPTY_FORM,
-  )
+  const empty = { ...EMPTY_FORM, notebookId: initialNotebook }
+  const [form, setForm] = useState<FormValues>(editing ? { ...formOf(editing) } : empty)
   const [status, setStatus] = useState<{ kind: 'idle' | 'saving' | 'ok' | 'error'; message?: string }>({ kind: 'idle' })
-  const courses = platform.categories.flatMap((c) => c.courses)
+  const courses = notebooks.flatMap((n) => n.materials)
+  // Con Avance, el material ya existe: su plantilla y su cuaderno se cambian desde «Editar material».
+  const linked = form.courseId !== ''
+  const linkedCourse = linked ? findCourse(form.courseId) : undefined
 
   const set = (key: keyof FormValues) => (e: { target: { value: string } }) =>
     setForm((f) => {
@@ -313,7 +337,7 @@ function RoadmapForm({
       if (editing) await saveRoadmap({ action: 'update', id: editing.id, item: form })
       else await saveRoadmap({ action: 'add', item: form })
       setStatus({ kind: 'ok', message: `«${form.title}» quedó guardado en el roadmap.` })
-      if (!editing) setForm(EMPTY_FORM)
+      if (!editing) setForm(empty)
     } catch (error) {
       setStatus({ kind: 'error', message: error instanceof Error ? error.message : 'No se pudo guardar' })
     }
@@ -322,8 +346,41 @@ function RoadmapForm({
   return (
     <Card className="mb-8 p-5">
       <form onSubmit={(e) => void submit(e)} className="grid gap-4 sm:grid-cols-2">
-        <h2 className="text-lg font-semibold sm:col-span-2">{editing ? `Editar «${editing.title}»` : 'Agregar curso al roadmap'}</h2>
-        <Field label="Nombre completo del curso *" wide>
+        <h2 className="text-lg font-semibold sm:col-span-2">{editing ? `Editar «${editing.title}»` : 'Agregar al roadmap'}</h2>
+        {linked ? (
+          <p className="text-sm text-slate-500 sm:col-span-2">
+            {findTemplate(linkedCourse?.platformSlug)?.icon} {findTemplate(linkedCourse?.platformSlug)?.name ?? 'Material'} en el cuaderno «
+            {notebooks.find((n) => n.id === linkedCourse?.notebookId)?.title ?? '—'}». La plantilla y el cuaderno se cambian desde «Editar material».
+          </p>
+        ) : (
+          <>
+            <Field label="Tipo de material">
+              <select value={form.templateKey} onChange={set('templateKey')} className={inputClass}>
+                {templates.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.icon} {t.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Cuaderno">
+              <select value={form.notebookId} onChange={set('notebookId')} className={inputClass}>
+                {!editing && <option value="">➕ Nuevo cuaderno</option>}
+                {notebooks.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    📓 {n.title}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {!form.notebookId && (
+              <Field label="Nombre del cuaderno nuevo (vacío: el del material)" wide>
+                <input maxLength={200} value={form.notebookTitle} onChange={set('notebookTitle')} className={inputClass} placeholder="AWS" />
+              </Field>
+            )}
+          </>
+        )}
+        <Field label="Nombre completo *" wide>
           <input required maxLength={200} value={form.title} onChange={set('title')} className={inputClass} placeholder="Docker y Kubernetes" />
         </Field>
         <Field label="Nombre corto (columna Curso; el completo va en el tooltip)">
@@ -332,13 +389,13 @@ function RoadmapForm({
         <Field label="Autor">
           <input maxLength={120} value={form.author} onChange={set('author')} className={inputClass} placeholder="Instructor del curso" />
         </Field>
-        <Field label="URL en Udemy">
+        <Field label="URL">
           <input type="url" maxLength={500} value={form.url} onChange={set('url')} className={inputClass} placeholder="https://www.udemy.com/course/..." />
         </Field>
         <Field label="Categoría">
           <select value={form.category} onChange={set('category')} className={inputClass}>
             <option value="">—</option>
-            {platform.categories.map((c) => (
+            {categories.map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.name}
               </option>
@@ -365,9 +422,9 @@ function RoadmapForm({
             ))}
           </select>
         </Field>
-        <Field label="Avance (curso en esta app)">
+        <Field label="Avance (material que ya empezaste)">
           <select value={form.courseId} onChange={set('courseId')} className={inputClass}>
-            <option value="">— Aún no lo empiezo —</option>
+            <option value="">— Aún no lo empiezo (planificado) —</option>
             {courses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.id} · {c.title}
@@ -442,11 +499,12 @@ function DeleteButton({ id }: { id: string }) {
 
 // ---------- Filtros ----------
 
-type FilterKey = 'author' | 'category' | 'priority' | 'status'
+type FilterKey = 'notebookTitle' | 'author' | 'category' | 'priority' | 'status'
 type Filters = Record<FilterKey, string[]>
-const NO_FILTERS: Filters = { author: [], category: [], priority: [], status: [] }
+const NO_FILTERS: Filters = { notebookTitle: [], author: [], category: [], priority: [], status: [] }
 
 const FILTERS: { key: FilterKey; label: string; empty: string }[] = [
+  { key: 'notebookTitle', label: 'Cuaderno', empty: 'Sin cuaderno' },
   { key: 'author', label: 'Autor', empty: 'Sin autor' },
   { key: 'category', label: 'Categoría', empty: 'Sin categoría' },
   { key: 'priority', label: 'Prioridad', empty: 'Sin prioridad' },
@@ -454,10 +512,11 @@ const FILTERS: { key: FilterKey; label: string; empty: string }[] = [
 ]
 
 /** Opciones de un filtro: los valores que existen en el roadmap, en su orden lógico, con su cantidad. */
-const filterOptions = (items: RoadmapItem[], key: FilterKey, empty: string): FilterOption[] => {
+const filterOptions = (items: RoadmapEntry[], key: FilterKey, empty: string): FilterOption[] => {
   const counts = new Map<string, number>()
   for (const item of items) counts.set(item[key], (counts.get(item[key]) ?? 0) + 1)
   const order: Record<FilterKey, (a: string, b: string) => number> = {
+    notebookTitle: (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }),
     author: (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }),
     category: (a, b) => a.localeCompare(b),
     priority: (a, b) => rank(ROADMAP_PRIORITIES, a) - rank(ROADMAP_PRIORITIES, b),
@@ -473,7 +532,7 @@ const filterOptions = (items: RoadmapItem[], key: FilterKey, empty: string): Fil
 }
 
 /** Sin nada marcado en un filtro, ese filtro no restringe. */
-const matchesFilters = (item: RoadmapItem, filters: Filters) =>
+const matchesFilters = (item: RoadmapEntry, filters: Filters) =>
   FILTERS.every(({ key }) => filters[key].length === 0 || filters[key].includes(item[key]))
 
 // ---------- Paginación ----------
@@ -547,8 +606,9 @@ function Pagination({
 // ---------- Página ----------
 
 export function RoadmapPage() {
-  const { plataformaId } = useParams()
-  const platform = findPlatform(plataformaId)
+  const [params, setParams] = useSearchParams()
+  // `?cuaderno=<id>` (desde la ficha del cuaderno): abre el formulario con ese cuaderno elegido.
+  const initialNotebook = params.get('cuaderno') ?? ''
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   // null: orden por defecto (estado y luego prioridad).
@@ -563,42 +623,41 @@ export function RoadmapPage() {
     })
   }
   // null: formulario cerrado; 'new': agregar; item: editar ese curso.
-  const [editing, setEditing] = useState<RoadmapEntry | 'new' | null>(null)
-  // Se repinta cuando el catálogo se recarga (después de guardar un cambio): findPlatform
-  // devuelve entonces otro objeto y useMemo recalcula la tabla.
+  const [editing, setEditing] = useState<RoadmapEntry | 'new' | null>(initialNotebook ? 'new' : null)
+  // Se repinta cuando el catálogo se recarga (después de guardar un cambio): `roadmap` es
+  // entonces otro arreglo y useMemo recalcula la tabla.
   useCatalogVersion()
+  const entries = roadmap
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return (platform?.roadmap ?? [])
+    return entries
       .filter((item) => matchesFilters(item, filters))
       .filter(
         (item) =>
           !q ||
-          [item.title, item.shortTitle, item.author, item.note, item.category, item.courseId, item.url ?? ''].some((v) =>
+          [item.title, item.shortTitle, item.author, item.note, item.category, item.courseId, item.notebookTitle, item.url ?? ''].some((v) =>
             v.toLowerCase().includes(q),
           ),
       )
       .sort(sort ? compareBy(sort.key, sort.dir) : byStatusThenPriority)
-  }, [platform, query, filters, sort])
-
-  if (!platform) return <NotFound what="Plataforma" />
+  }, [entries, query, filters, sort])
 
   // Si se eliminan cursos y la página actual queda vacía, se muestra la última que existe.
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
   const pageItems = items.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
-  const counts = Object.fromEntries(ROADMAP_STATUSES.map((s) => [s, platform.roadmap.filter((i) => i.status === s).length]))
+  const counts = Object.fromEntries(ROADMAP_STATUSES.map((s) => [s, roadmap.filter((i) => i.status === s).length]))
 
   return (
     <div>
-      <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: platform.name, to: platformPath(platform.slug) }, { label: 'Roadmap' }]} />
+      <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Roadmap' }]} />
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">🗺️ Roadmap de {platform.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">🗺️ Roadmap</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {platform.roadmap.length} curso(s) · {ROADMAP_STATUSES.map((s) => `${counts[s]} ${s}`).join(' · ')}
+            {roadmap.length} material(es) · {ROADMAP_STATUSES.map((s) => `${counts[s]} ${s}`).join(' · ')}
           </p>
         </div>
         {editing === null && (
@@ -607,7 +666,7 @@ export function RoadmapPage() {
             onClick={() => setEditing('new')}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
           >
-            + Agregar curso
+            + Agregar material
           </button>
         )}
       </header>
@@ -616,14 +675,17 @@ export function RoadmapPage() {
         <RoadmapForm
           // key: al cambiar de fila editada, el formulario se reinicia con sus valores.
           key={editing === 'new' ? 'new' : editing.id}
-          platform={platform}
           editing={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
+          initialNotebook={editing === 'new' ? initialNotebook : ''}
+          onClose={() => {
+            setEditing(null)
+            if (initialNotebook) setParams({}, { replace: true })
+          }}
         />
       )}
 
-      {platform.roadmap.length === 0 ? (
-        <EmptyState>Aún no hay cursos en el roadmap. Usa «+ Agregar curso» o importa tu _roadmap.md con scripts/migrar-contenido.ts.</EmptyState>
+      {roadmap.length === 0 ? (
+        <EmptyState>Aún no hay nada en el roadmap. Usa «+ Agregar material» o importa tu _roadmap.md con scripts/migrar-contenido.ts.</EmptyState>
       ) : (
         <>
           <div className="mb-4 flex flex-wrap gap-3">
@@ -634,7 +696,7 @@ export function RoadmapPage() {
                 setQuery(e.target.value)
                 setPage(1)
               }}
-              placeholder="Buscar por curso, autor, nota o URL…"
+              placeholder="Buscar por nombre, cuaderno, autor, nota o URL…"
               aria-label="Buscar en el roadmap"
               className={`${inputClass} min-w-60 flex-1`}
             />
@@ -644,7 +706,7 @@ export function RoadmapPage() {
               <MultiFilter
                 key={key}
                 label={label}
-                options={filterOptions(platform.roadmap, key, empty)}
+                options={filterOptions(roadmap, key, empty)}
                 selected={filters[key]}
                 onChange={(values) => {
                   setFilters((f) => ({ ...f, [key]: values }))
@@ -671,7 +733,8 @@ export function RoadmapPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500 uppercase dark:bg-slate-800/50">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Curso</th>
+                  <th className="px-4 py-3 font-medium">Material</th>
+                  <th className="px-4 py-3 font-medium">Cuaderno</th>
                   <SortHeader label="Autor" column="author" sort={sort} onSort={toggleSort} />
                   <SortHeader label="Categoría" column="category" sort={sort} onSort={toggleSort} />
                   <SortHeader label="Prioridad" column="priority" sort={sort} onSort={toggleSort} />
@@ -686,7 +749,7 @@ export function RoadmapPage() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {items.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                    <td colSpan={9} className="px-4 py-6 text-center text-slate-400">
                       Ningún curso coincide con el filtro.
                     </td>
                   </tr>
@@ -697,6 +760,19 @@ export function RoadmapPage() {
                       <CourseName item={item} />
                       {item.note && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{item.note}</p>}
                     </td>
+                    <td className="max-w-48 px-4 py-3">
+                      {item.notebookSlug ? (
+                        <Link
+                          to={notebookPath({ slug: item.notebookSlug })}
+                          title={item.notebookTitle}
+                          className="block truncate text-indigo-700 hover:underline dark:text-indigo-300"
+                        >
+                          {item.notebookTitle}
+                        </Link>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{item.author || '—'}</td>
                     <td className="px-4 py-3 whitespace-nowrap">{item.category ? categoryLabel(item.category) : '—'}</td>
                     <td className="px-4 py-3">
@@ -706,7 +782,11 @@ export function RoadmapPage() {
                       <Badge value={item.status} colors={STATUS_BADGE} />
                     </td>
                     <td className="px-4 py-3">
-                      <Progress courseId={item.courseId} />
+                      {item.courseId ? (
+                        <Progress courseId={item.courseId} />
+                      ) : (
+                        <StartMaterial materialId={item.id} templateKey={item.templateKey} defaultShortName={item.shortTitle} />
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       {item.url ? (
@@ -718,7 +798,7 @@ export function RoadmapPage() {
                             className="rounded-md bg-indigo-600 px-2 py-1 text-xs font-medium whitespace-nowrap text-white hover:bg-indigo-700"
                             title={item.url}
                           >
-                            Udemy ↗
+                            Abrir ↗
                           </a>
                           <CopyButton text={item.url} />
                         </span>

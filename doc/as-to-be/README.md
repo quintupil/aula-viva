@@ -1,6 +1,6 @@
 # aula-viva: arquitectura objetivo (to-be)
 
-> Estado: **fases 0 y 1 terminadas** (2026-12-09). Decisiones D1 a D5 y D7 tomadas; D6 se decide en la fase 6 (ver [08-plan-de-migracion.md](08-plan-de-migracion.md#decisiones)). Describe cómo podría quedar la aplicación. La arquitectura actual está en [`../as-is/`](../as-is/README.md).
+> Estado: **fases 0 a 2.6 terminadas** (2026-12-10). Decisiones D1 a D5, D7, D8 y D9 tomadas; D6 se decide en la fase 6 (ver [08-plan-de-migracion.md](08-plan-de-migracion.md#decisiones)). Describe cómo podría quedar la aplicación. La arquitectura actual está en [`../as-is/`](../as-is/README.md).
 
 ## La idea en una frase
 
@@ -19,6 +19,7 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [07-infraestructura.md](07-infraestructura.md) | Docker Compose objetivo, volúmenes, variables nuevas. |
 | [08-plan-de-migracion.md](08-plan-de-migracion.md) | Fases, migración del contenido actual, decisiones abiertas y riesgos. |
 | [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md) | Decisión D8: el cuaderno es un tema con varios materiales; cada tipo de material es una plantilla. |
+| [10-roadmap.md](10-roadmap.md) | Decisión D9: el roadmap es una lista de materiales planificados de cualquier plantilla, cada uno en un cuaderno real. |
 
 ## Resumen de la propuesta
 
@@ -31,7 +32,7 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | Procesamiento | Skill de Claude Code que lee y escribe archivos | Skill que lee y escribe **vía MCP** contra la API; más adelante, un worker con la API de Claude. Siempre a través de una **cola de trabajos con estados**. |
 | Estados | No existen | `pendiente → en proceso → procesado → aprobado`, con `error` y reintento. |
 | Archivo consolidado de sección | Lo arma un script Python que inserta bloques | **Vista calculada**: se compone al leer, a partir de las síntesis de cada capítulo. |
-| Roadmap | `_roadmap.md` editado con un plugin de Vite | Materiales en estado `planificado`. |
+| Roadmap | `_roadmap.md` editado con un plugin de Vite | Materiales de cualquier plantilla en estado `planificado`, cada uno en su cuaderno; al empezarlos reciben su código. |
 | Seguridad del contenido | Visible en el JS para cualquiera | Detrás de la API con sesión. Cada cuaderno tiene dueño. |
 | Material de estudio | Solo lectura | Síntesis, guías, glosario, flashcards con repetición espaciada, pruebas y chat con citas (RAG). |
 

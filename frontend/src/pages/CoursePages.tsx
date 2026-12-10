@@ -44,7 +44,9 @@ function NotebookCard({ notebook }: { notebook: Notebook }) {
       </Link>
       {notebook.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{notebook.description}</p>}
       {notebook.materials.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-400">Sin materiales todavía.</p>
+        <p className="mt-3 text-sm text-slate-400">
+          {notebook.planned.length > 0 ? `${notebook.planned.length} planificado(s) en el roadmap.` : 'Sin materiales todavía.'}
+        </p>
       ) : (
         <ul className="mt-3 space-y-1.5">
           {notebook.materials.map((course) => (

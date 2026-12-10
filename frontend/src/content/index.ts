@@ -4,7 +4,8 @@
  * Para cargar los .md en la base: scripts/migrar-contenido.ts.
  *
  * Las «plataformas» se derivan de las plantillas (Curso de Udemy, Libro...): agrupan los
- * materiales de una plantilla por categoría, y la de Udemy lleva el roadmap.
+ * materiales de una plantilla por categoría. El roadmap (D9) es una lista de materiales de
+ * cualquier plantilla, cada uno en su cuaderno.
  *
  * El catálogo vive en este módulo: `CatalogGate` lo carga antes de mostrar las páginas y
  * `reloadCatalog()` lo vuelve a pedir después de un cambio. Los componentes que deben
@@ -20,6 +21,19 @@ export type { RoadmapItem }
 /** Fila del roadmap guardada: `id` es el del material y la identifica al editar o borrar. */
 export interface RoadmapEntry extends RoadmapItem {
   id: string
+  templateKey: string
+  notebookId: string
+  notebookSlug: string
+  notebookTitle: string
+}
+
+/** Material planificado de un cuaderno: aún sin código ni estructura. */
+export interface PlannedMaterial {
+  id: string
+  title: string
+  templateKey: string
+  url: string | null
+  priority: string
 }
 
 export interface Section {
@@ -80,6 +94,7 @@ export interface Notebook {
   description: string | null
   categorySlug: string | null
   materials: Course[]
+  planned: PlannedMaterial[]
 }
 
 /** Materiales de una plantilla agrupados por categoría (las páginas `/cursos/:plataforma`). */
@@ -88,8 +103,6 @@ export interface Platform {
   name: string
   icon: string | null
   categories: Category[]
-  /** Cursos por hacer (solo en la plataforma de Udemy). */
-  roadmap: RoadmapEntry[]
 }
 
 // ─── Respuesta de GET /api/catalog (números null = slug sin número) ───────────
@@ -107,8 +120,8 @@ interface CatalogResponse {
   roadmap: RoadmapEntry[]
 }
 
-/** Clave de la plantilla que lleva el roadmap. */
-const ROADMAP_PLATFORM = 'udemy'
+/** Plantilla principal: su página `/cursos/udemy` muestra todas las categorías. */
+const MAIN_PLATFORM = 'udemy'
 
 /** Como leadingNumber de parse.ts: sin número, va al final. */
 const withNumber = <T extends { number: number | null }>(item: T) => ({
@@ -137,6 +150,8 @@ export let catalog: Category[] = []
 export let categories: { slug: string; name: string }[] = []
 export let notebooks: Notebook[] = []
 export let templates: TemplateView[] = []
+/** Materiales por estudiar, de cualquier plantilla (en el orden guardado). */
+export let roadmap: RoadmapEntry[] = []
 
 let version = 0
 const listeners = new Set<() => void>()
@@ -145,13 +160,14 @@ export async function reloadCatalog(): Promise<void> {
   const response = await request<CatalogResponse>('/catalog')
   categories = [...response.categories].sort((a, b) => a.slug.localeCompare(b.slug))
   templates = response.templates
+  roadmap = response.roadmap
   notebooks = response.notebooks
     .map((n) => ({ ...n, materials: n.materials.map(toCourse) }))
     .sort((a, b) => a.title.localeCompare(b.title, 'es'))
   const materials = notebooks.flatMap((n) => n.materials)
-  // Una plataforma por plantilla con materiales (la de Udemy siempre, por el roadmap).
+  // Una plataforma por plantilla con materiales (la de Udemy siempre).
   platforms = templates
-    .filter((t) => t.key === ROADMAP_PLATFORM || materials.some((c) => c.platformSlug === t.key))
+    .filter((t) => t.key === MAIN_PLATFORM || materials.some((c) => c.platformSlug === t.key))
     .map((t) => {
       const own = materials.filter((c) => c.platformSlug === t.key)
       const groups = [...categories, { slug: '', name: 'Sin categoría' }]
@@ -161,13 +177,12 @@ export async function reloadCatalog(): Promise<void> {
           courses: own.filter((c) => c.categorySlug === cat.slug).sort((a, b) => a.id.localeCompare(b.id)),
         }))
         // Udemy muestra todas sus categorías, como antes; las demás, solo las que tienen materiales.
-        .filter((cat) => cat.courses.length > 0 || (t.key === ROADMAP_PLATFORM && cat.slug !== ''))
+        .filter((cat) => cat.courses.length > 0 || (t.key === MAIN_PLATFORM && cat.slug !== ''))
       return {
         slug: t.key,
-        name: t.key === ROADMAP_PLATFORM ? 'Udemy' : t.name,
+        name: t.key === MAIN_PLATFORM ? 'Udemy' : t.name,
         icon: t.icon,
         categories: groups,
-        roadmap: t.key === ROADMAP_PLATFORM ? response.roadmap : [],
       }
     })
   catalog = platforms.flatMap((p) => p.categories)
@@ -182,6 +197,7 @@ export function clearCatalog(): void {
   categories = []
   notebooks = []
   templates = []
+  roadmap = []
   version++
   for (const listener of listeners) listener()
 }
@@ -221,8 +237,8 @@ export const platformPath = (platformSlug: string): string => `/cursos/${platfor
 /** URL base de un curso: `/cursos/udemy/UD-002-x`. Secciones, módulos y notas cuelgan de aquí. */
 export const coursePath = (course: Course): string => `${platformPath(course.platformSlug)}/${course.id}`
 
-/** URL del roadmap de una plataforma: `/cursos/udemy/roadmap`. */
-export const roadmapPath = (platformSlug: string): string => `${platformPath(platformSlug)}/roadmap`
+/** URL del roadmap (`?cuaderno=<id>` abre el formulario con ese cuaderno elegido). */
+export const ROADMAP_PATH = '/roadmap'
 
 export const findPlatform = (slug: string | undefined): Platform | undefined =>
   platforms.find((p) => p.slug === slug)

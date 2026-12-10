@@ -42,7 +42,7 @@ describe('catalog-rules', () => {
 
     expect(rpcMessage(() => validateRoadmapRow(item({ title: ' ' }), known))).toEqual({
       statusCode: 400,
-      message: 'El nombre del curso es obligatorio.',
+      message: 'El nombre es obligatorio.',
     });
     expect(rpcMessage(() => validateRoadmapRow(item({ url: 'ftp://x' }), known)).message).toBe(
       'La URL debe empezar con https://',

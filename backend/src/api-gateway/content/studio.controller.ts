@@ -17,6 +17,7 @@ import {
   type ReviewItem,
   ReviewQueryDto,
   type SourceDetail,
+  StartMaterialDto,
   UpdateMaterialDto,
   UpdateNodeDto,
   UpdateNotebookDto,
@@ -70,6 +71,12 @@ export class StudioController {
   @Patch('materials/:id')
   updateMaterial(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMaterialDto) {
     return this.content.call(P.materialUpdate, user.id, { id, dto });
+  }
+
+  /** Empieza un material planificado: recibe su código y pasa a «en curso». */
+  @Post('materials/:id/start')
+  startMaterial(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: StartMaterialDto) {
+    return this.content.call(P.materialStart, user.id, { id, dto });
   }
 
   @Delete('materials/:id')

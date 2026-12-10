@@ -11,6 +11,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   ValidateNested,
@@ -75,6 +76,17 @@ export interface NotebookView {
   /** null si el cuaderno no tiene categoría. */
   categorySlug: string | null;
   materials: CourseView[];
+  /** Materiales planificados (sin código todavía), en el orden del roadmap. */
+  planned: PlannedMaterialView[];
+}
+
+/** Material planificado: aún no tiene código ni estructura (se empieza desde el cuaderno o el roadmap). */
+export interface PlannedMaterialView {
+  id: string;
+  title: string;
+  templateKey: string;
+  url: string | null;
+  priority: string;
 }
 
 export interface RoadmapItemView {
@@ -89,14 +101,18 @@ export interface RoadmapItemView {
   priority: string;
   /** `pendiente`, `en curso`, `pausado`, `terminado`. */
   status: string;
-  /** Código del curso enlazado (`UD-002-x`) o vacío. */
+  /** Código del material enlazado (`UD-002-x`) o vacío si está planificado. */
   courseId: string;
   note: string;
+  templateKey: string;
+  notebookId: string;
+  notebookSlug: string;
+  notebookTitle: string;
 }
 
 export interface CatalogView {
   categories: CategoryView[];
-  /** Cuadernos, también los vacíos; no aparecen los que solo existen por filas del roadmap sin curso. */
+  /** Todos los cuadernos, también los vacíos o con solo materiales planificados. */
   notebooks: NotebookView[];
   templates: TemplateView[];
   roadmap: RoadmapItemView[];
@@ -118,6 +134,11 @@ export class RoadmapItemDto {
   @IsOptional() @IsString() @MaxLength(100) status?: string;
   @IsOptional() @IsString() @MaxLength(1000) courseId?: string;
   @IsOptional() @IsString() @MaxLength(2000) note?: string;
+  /** Plantilla del material planificado (por omisión `udemy`). */
+  @IsOptional() @IsString() @MaxLength(40) templateKey?: string;
+  /** Cuaderno del material planificado; sin él, se crea uno con `notebookTitle` (o el nombre de la fila). */
+  @IsOptional() @IsUUID() notebookId?: string;
+  @IsOptional() @IsString() @MaxLength(200) notebookTitle?: string;
 }
 
 // ─── Importación (POST /api/import/catalog) ───────────────────────────────────

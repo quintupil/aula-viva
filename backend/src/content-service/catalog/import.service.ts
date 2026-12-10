@@ -286,7 +286,8 @@ export class ImportService {
         report.warnings.push(`Roadmap «${row.title}»: el curso «${courseId}» ya tiene otra fila; esta queda sin enlace.`);
         row.courseId = '';
       }
-      await writeRoadmapEntry(m, ownerId, row, position, current, entries);
+      // Sin placement: una fila nueva va al cuaderno con su mismo título (o a uno nuevo) y una existente no se mueve.
+      await writeRoadmapEntry(m, ownerId, row, position, current, entries, null);
       report.roadmap[current ? 'updated' : 'created']++;
     }
   }

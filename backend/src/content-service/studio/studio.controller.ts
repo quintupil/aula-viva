@@ -11,6 +11,7 @@ import type {
   IngestTranscriptDto,
   JobsQueryDto,
   ReviewQueryDto,
+  StartMaterialDto,
   UpdateMaterialDto,
   UpdateNodeDto,
   UpdateNotebookDto,
@@ -63,6 +64,11 @@ export class StudioController {
   @MessagePattern(ContentPatterns.materialUpdate)
   updateMaterial(@Payload() { ownerId, id, dto }: WithId & { dto: UpdateMaterialDto }) {
     return this.notebooks.updateMaterial(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.materialStart)
+  startMaterial(@Payload() { ownerId, id, dto }: WithId & { dto: StartMaterialDto }) {
+    return this.notebooks.startMaterial(ownerId, id, dto);
   }
 
   @MessagePattern(ContentPatterns.materialDelete)
