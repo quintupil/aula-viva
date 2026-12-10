@@ -51,6 +51,14 @@ export function StructurePage() {
   const materialId = course?.materialId
   // Cambia después de cada acción para volver a pedir la estructura.
   const [version, setVersion] = useState(0)
+  // Nodos con hijos que están desplegados (acordeón).
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set())
+  const toggle = (id: string) =>
+    setOpenIds((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
 
   useEffect(() => {
     if (!materialId) return
@@ -85,6 +93,8 @@ export function StructurePage() {
   const textNodes = template ? all.filter((n) => acceptsText(template.levels[n.level])) : []
   const pending = textNodes.filter((n) => n.source?.status === 'pending').length
   const empty = textNodes.filter((n) => !n.source && !n.hasSummary).length
+  const groupIds = all.filter((n) => n.children.length > 0).map((n) => n.id)
+  const allOpen = groupIds.length > 0 && groupIds.every((id) => openIds.has(id))
 
   return (
     <div>
@@ -142,11 +152,23 @@ export function StructurePage() {
               {template.levels.map((l) => l.plural.toLowerCase()).join(' y ')}.
             </EmptyState>
           ) : (
-            outline.nodes.map((node) => (
-              <Card key={node.id} className="overflow-hidden">
-                <NodeItem node={node} template={template} all={all} onDone={run} depth={0} />
-              </Card>
-            ))
+            <>
+              {groupIds.length > 0 && (
+                <div className="flex justify-end gap-2">
+                  <button type="button" className={smallButton} disabled={allOpen} onClick={() => setOpenIds(new Set(groupIds))}>
+                    ⊞ Expandir todo
+                  </button>
+                  <button type="button" className={smallButton} disabled={openIds.size === 0} onClick={() => setOpenIds(new Set())}>
+                    ⊟ Contraer todo
+                  </button>
+                </div>
+              )}
+              {outline.nodes.map((node) => (
+                <Card key={node.id} className="overflow-hidden">
+                  <NodeItem node={node} template={template} all={all} onDone={run} depth={0} openIds={openIds} onToggle={toggle} />
+                </Card>
+              ))}
+            </>
           )}
         </div>
       )}
@@ -407,9 +429,23 @@ function InlineTitle({ value, onSave }: { value: string; onSave: (title: string)
   )
 }
 
-function NodeItem({ node, template, all, onDone, depth }: { node: NodeRow; template: TemplateView; all: NodeRow[]; onDone: Run; depth: number }) {
+type NodeItemProps = {
+  node: NodeRow
+  template: TemplateView
+  all: NodeRow[]
+  onDone: Run
+  depth: number
+  openIds: Set<string>
+  onToggle: (id: string) => void
+}
+
+function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: NodeItemProps) {
   const [panel, setPanel] = useState<'upload' | 'view' | null>(null)
+  const open = openIds.has(node.id)
+  const toggleOpen = () => onToggle(node.id)
   const text = acceptsText(template.levels[node.level])
+  const hasChildren = node.children.length > 0
+  const childLevel = template.levels[node.level + 1]
   const { source, job } = node
   const parents = all.filter((n) => n.level < node.level)
   const isGroup = node.children.length > 0 || !text
@@ -419,10 +455,30 @@ function NodeItem({ node, template, all, onDone, depth }: { node: NodeRow; templ
   return (
     <div className={depth > 0 ? 'border-t border-slate-100 dark:border-slate-800' : ''}>
       <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 ${isGroup ? 'bg-slate-50 dark:bg-slate-800/50' : ''}`} style={indent}>
-        <span className={`shrink-0 text-sm ${isGroup ? 'font-semibold' : 'text-slate-400'}`}>{nodeLabel(template, node)}:</span>
+        {hasChildren ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            title={open ? 'Ocultar' : 'Mostrar'}
+            onClick={toggleOpen}
+            className="flex shrink-0 items-center gap-2 text-sm font-semibold"
+          >
+            <span className={`inline-block text-xs text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden>
+              ▶
+            </span>
+            {nodeLabel(template, node)}:
+          </button>
+        ) : (
+          <span className={`shrink-0 text-sm ${isGroup ? 'font-semibold' : 'text-slate-400'}`}>{nodeLabel(template, node)}:</span>
+        )}
         <span className={`min-w-0 flex-1 text-sm ${isGroup ? 'font-semibold' : ''}`}>
           <InlineTitle value={node.title} onSave={(title) => onDone(() => studioApi.updateNode(node.id, { title }), 'Título cambiado.', true)} />
         </span>
+        {hasChildren && (
+          <button type="button" onClick={toggleOpen} className="text-xs text-slate-400 hover:underline">
+            {node.children.length} {(node.children.length === 1 ? childLevel?.label : childLevel?.plural)?.toLowerCase() ?? ''}
+          </button>
+        )}
         {text && (
           <span className="flex flex-wrap items-center gap-1.5">
             {node.hasSummary && (
@@ -518,9 +574,10 @@ function NodeItem({ node, template, all, onDone, depth }: { node: NodeRow; templ
       )}
       {panel === 'upload' && <UploadPanel node={node} label={nodeLabel(template, node)} onDone={onDone} onClose={() => setPanel(null)} />}
       {panel === 'view' && source && <SourceViewer sourceId={source.id} />}
-      {node.children.map((child) => (
-        <NodeItem key={child.id} node={child} template={template} all={all} onDone={onDone} depth={depth + 1} />
-      ))}
+      {open &&
+        node.children.map((child) => (
+          <NodeItem key={child.id} node={child} template={template} all={all} onDone={onDone} depth={depth + 1} openIds={openIds} onToggle={onToggle} />
+        ))}
     </div>
   )
 }
