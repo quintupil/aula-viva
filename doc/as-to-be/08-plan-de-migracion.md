@@ -248,7 +248,7 @@ Decisiones de la fase 2.5:
 - **El material conserva el id del cuaderno anterior**, así las rutas `/cursos/<plantilla>/<código>` y el roadmap no cambian.
 - **En el frontend, las «plataformas» se derivan de las plantillas**: `/cursos/<clave>` agrupa los materiales de una plantilla por categoría, y la de Udemy lleva el roadmap.
 - **Solo se encola la primera tarea del nivel**, porque hay un solo trabajo activo por recurso.
-- **Un cuaderno vacío se muestra**; se ocultan los que solo existen por una fila del roadmap sin curso.
+- **Un cuaderno vacío se muestra**; se ocultan los que solo existen por una fila del roadmap sin curso. *(Reemplazada en la fase 2.6: ya no se oculta ningún cuaderno.)*
 - **Mover un material solo cambia su cuaderno**; el cuaderno de origen queda, aunque esté vacío.
 
 ## Resultado de la fase 2.6

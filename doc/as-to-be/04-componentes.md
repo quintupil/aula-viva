@@ -1,5 +1,49 @@
 # C4 nivel 3: componentes (to-be)
 
+## Implementado hasta la fase 2.6
+
+Lo que sigue en este documento es la **propuesta**. Esta sección resume lo que ya está construido (2026-12-10). Los detalles de cada fase están en [08-plan-de-migracion.md](08-plan-de-migracion.md).
+
+### API REST del api-gateway
+
+Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready`, `auth/register` y `auth/login`. El gateway reenvía a cada microservicio por TCP (`sendRpc`, 5 s de timeout) y toma el `ownerId` de la sesión.
+
+| Grupo | Rutas | Fase | Servicio |
+|---|---|---|---|
+| Salud | `GET /health`, `GET /ready` | 0 | gateway (`ready` consulta `auth.health` y `content.health`) |
+| Sesión | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/password` | 0 y 2 | auth-service |
+| Catálogo | `GET /catalog` (categorías, cuadernos con materiales y planificados, plantillas, roadmap), `POST /import/catalog` (`aula migrar`) | 1, 2.5 y 2.6 | content-service `catalog/` |
+| Roadmap | `POST /roadmap`, `PUT /roadmap/:id`, `DELETE /roadmap/:id` (el id es el del material) | 1 y 2.6 | `RoadmapService` |
+| Categorías | `POST /categories` | 2 | `NotebookService` |
+| Cuadernos | `POST /notebooks`, `PATCH /notebooks/:id`, `DELETE /notebooks/:id` | 2.5 | `NotebookService` |
+| Materiales | `POST /materials`, `PATCH /materials/:id` (también mueve de cuaderno), `POST /materials/:id/start` (empezar un planificado), `DELETE /materials/:id` | 2.5 y 2.6 | `NotebookService` |
+| Plantillas | `GET /material-templates`, `POST /material-templates`, `PATCH /material-templates/:id`, `DELETE /material-templates/:id` | 2.5 | `TemplateService` |
+| Estructura | `GET /materials/:id/outline`, `POST /materials/:id/outline/import` (temario de Udemy), `POST /materials/:id/nodes`, `PATCH /nodes/:id`, `DELETE /nodes/:id` | 2 y 2.5 | `OutlineService` |
+| Recursos | `POST /nodes/:id/transcript` (texto, `.vtt`, `.srt`), `GET /sources/:id`, `POST /sources/:id/reprocess`, `POST /sources/:id/discard` | 2 | `QueueService` |
+| Cola | `GET /jobs?status=&materialId=&notebookId=`, `POST /jobs/:id/retry`, `POST /jobs/:id/cancel` | 2 | `QueueService` |
+| Revisión | `GET /review?materialId=&notebookId=`, `POST /artifacts/:id/approve` (tal cual o editado), `POST /artifacts/:id/discard` | 2 | `ReviewService` |
+
+### Pantallas del frontend
+
+| Ruta | Pantalla | Fase |
+|---|---|---|
+| `/login`, `/register` | Inicio de sesión y registro | 0 |
+| `/` | Mis cuadernos, por categoría | 2.5 |
+| `/cuadernos/nuevo` | Cuaderno nuevo | 2.5 |
+| `/cuadernos/:slug` | Ficha del cuaderno: materiales, «+ Agregar material», planificados con «▶ Empezar» | 2.5 y 2.6 |
+| `/cuadernos/:slug/nuevo?plantilla=` | Material nuevo en ese cuaderno | 2.5 |
+| `/plantillas` | Plantillas de material: ver, duplicar, crear, editar, borrar | 2.5 |
+| `/roadmap` (`?cuaderno=<id>`) | Roadmap de materiales de cualquier plantilla | 1 y 2.6 |
+| `/cursos/:plantilla` | Materiales de una plantilla por categoría | 1 y 2.5 |
+| `/cursos/:plantilla/nuevo` | Material nuevo («+ Nuevo curso de Udemy») | 2 y 2.5 |
+| `/cursos/:plantilla/:código` | Ficha del material | 1 |
+| `/cursos/:plantilla/:código/editar` | Editar, mover de cuaderno o borrar el material | 2 y 2.5 |
+| `/cursos/:plantilla/:código/estructura` | Estructura genérica con las etiquetas de la plantilla, temario pegado y carga de textos | 2 y 2.5 |
+| `/cursos/:plantilla/:código/secciones/:sec`, `/modulos/:mod`, `/notas/:nota` | Lectura de secciones, síntesis y notas | 1 |
+| `/cola`, `/revision`, `/cuenta` | Cola de trabajos, revisión de borradores, cambio de contraseña | 2 |
+
+Redirecciones: `/cursos/:id/*` (sin plantilla, fase 0) y `/cursos/:plantilla/roadmap` (antes de la fase 2.6).
+
 ## Estructura del backend
 
 Sigue siendo **un proyecto Nest con varios puntos de entrada**, como hoy:

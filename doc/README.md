@@ -24,13 +24,28 @@ doc/
     ├── 05-flujos.md
     ├── 06-tipos-de-cuaderno.md
     ├── 07-infraestructura.md
-    └── 08-plan-de-migracion.md
+    ├── 08-plan-de-migracion.md
+    ├── 09-cuadernos-materiales-y-plantillas.md
+    └── 10-roadmap.md
 ```
 
 | Carpeta | Qué contiene | Empieza por |
 |---|---|---|
-| [as-is/](as-is/README.md) | Visor de notas de cursos de Udemy hasta la fase 0: frontend con el contenido en el bundle, backend solo para el login. Los cambios de la fase 1 se resumen al inicio. | [as-is/README.md](as-is/README.md) |
+| [as-is/](as-is/README.md) | Visor de notas de cursos de Udemy hasta la fase 0: frontend con el contenido en el bundle, backend solo para el login. Los cambios de las fases 1 a 2.6 se resumen al inicio. | [as-is/README.md](as-is/README.md) |
 | [as-to-be/](as-to-be/README.md) | Cuadernos de estudio con el contenido en PostgreSQL: cursos de Udemy, libros en PDF, documentación oficial, estados de procesamiento, MCP para Claude Code y material de estudio. | [as-to-be/README.md](as-to-be/README.md) y luego [08-plan-de-migracion.md](as-to-be/08-plan-de-migracion.md) |
+
+## Estado de la implementación
+
+| Fase | Qué se construyó | Fecha | Commit | Detalle |
+|---|---|---|---|---|
+| 0 | `content-service` vacío, PostgreSQL con pgvector, decisiones D1 a D5 y D7, documentación de arquitectura | 2026-12-09 | `062ec8a` | [resultado](as-to-be/08-plan-de-migracion.md#resultado-de-la-fase-0) |
+| 1 | Contenido de los cursos en PostgreSQL (`aula migrar`), catálogo por la API, roadmap en la base | 2026-12-09 | `4aa8086` | [resultado](as-to-be/08-plan-de-migracion.md#resultado-de-la-fase-1) |
+| 2 | Estructura desde la web, temario pegado, transcripciones, cola de trabajos, revisión, `aula importar`, cambio de contraseña | 2026-12-09 | `bc2d40a` (y `bf4018e`: la interfaz dice «cuaderno») | [resultado](as-to-be/08-plan-de-migracion.md#resultado-de-la-fase-2) |
+| 2.5 | Cuaderno = tema con varios materiales; plantillas de material como datos (D8) | 2026-12-09 | `5e6015e` | [resultado](as-to-be/08-plan-de-migracion.md#resultado-de-la-fase-25), [diseño](as-to-be/09-cuadernos-materiales-y-plantillas.md) |
+| 2.6 | Roadmap de materiales de cualquier plantilla en cuadernos reales; «Empezar» (D9) | 2026-12-10 | `bc041b5` | [resultado](as-to-be/08-plan-de-migracion.md#resultado-de-la-fase-26), [diseño](as-to-be/10-roadmap.md) |
+| 3 | MCP + skill `aula-procesar` | — | — | pendiente |
+
+Lo construido (API y pantallas) está resumido al inicio de [as-to-be/04-componentes.md](as-to-be/04-componentes.md#implementado-hasta-la-fase-26).
 
 Ambas carpetas usan la misma numeración para los mismos temas siempre que se puede (contexto y contenedores, modelo de datos, componentes, flujos), así se comparan lado a lado. A medida que se implementen las fases, lo construido pasa de `as-to-be/` a `as-is/`.
 

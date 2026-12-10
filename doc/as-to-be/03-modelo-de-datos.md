@@ -5,6 +5,8 @@ Dos esquemas en la misma base:
 - **`auth`**: lo que ya existe (`users`) más los tokens de API. Desde la fase 1, `users` y el historial de migraciones de auth-service están en `auth` (antes estaban en `public`).
 - **`content`**: todo el dominio de cuadernos. Existe desde la fase 0 (lo crea `content-service` al arrancar).
 
+> **Decisión D9 (fase 2.6):** el roadmap son materiales de cualquier plantilla con `roadmap_position`, cada uno en un cuaderno real; uno planificado no tiene código hasta que se empieza (`POST /api/materials/:id/start`). Ver [10-roadmap.md](10-roadmap.md).
+>
 > **Decisión D8 (fase 2.5):** el cuaderno pasa a ser el tema y aparecen `materials` y `material_templates`. Lo que este documento dice del cuaderno (tipo, código, estado, estructura, recursos) pasa al **material**. El modelo vigente está en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
 
 **Decisión D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. En los demás documentos, los estados se nombran por su etiqueta ("Pendiente", "Planificado"); aquí está la correspondencia con el valor real. Los enums ya definidos están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
@@ -327,7 +329,9 @@ stateDiagram-v2
 
 Cada edición crea una **nueva versión** (`version + 1`, `is_current = true`); la anterior queda como historial.
 
-### Cuaderno (`notebooks.status`)
+### Material (`materials.status`; antes `notebooks.status`)
+
+Desde la fase 2.5 el estado es del material. `planned → in_progress` es «Empezar» (fase 2.6): el material recibe su código en ese momento.
 
 ```mermaid
 stateDiagram-v2
@@ -338,7 +342,7 @@ stateDiagram-v2
     state "archived · Archivado" as archived
     [*] --> planned : lo agregas al roadmap
     [*] --> in_progress : lo creas para empezar ya
-    planned --> in_progress
+    planned --> in_progress : Empezar (recibe su código)
     in_progress --> paused
     paused --> in_progress
     in_progress --> completed

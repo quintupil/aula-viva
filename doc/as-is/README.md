@@ -7,7 +7,12 @@
 > - El roadmap se edita con `POST/PUT/DELETE /api/roadmap` (content-service); se quitaron `roadmapPlugin` y `watchNotesPlugin`.
 > - `users` pasó del esquema `public` al esquema `auth`.
 >
-> El detalle está en [resultado de la fase 1](../as-to-be/08-plan-de-migracion.md#resultado-de-la-fase-1), y el modelo implementado en [as-to-be/03-modelo-de-datos.md](../as-to-be/03-modelo-de-datos.md).
+> **Cambios posteriores (fases 2, 2.5 y 2.6, 2026-12-09 y 2026-12-10):**
+> - Fase 2: edición desde la web (estructura, temario pegado, transcripciones), tabla `processing_jobs` con cola y estados, revisión de borradores, `aula importar` y cambio de contraseña.
+> - Fase 2.5 (D8): el cuaderno es un tema que agrupa **materiales** (curso de Udemy, libro, documentación…); cada tipo es una **plantilla** guardada en `material_templates`. La estructura, los recursos y los trabajos cuelgan del material.
+> - Fase 2.6 (D9): el roadmap es una lista de materiales de cualquier plantilla en cuadernos reales, en `/roadmap`; un material planificado recibe su código al empezarlo.
+>
+> El detalle está en los resultados de cada fase en [08-plan-de-migracion.md](../as-to-be/08-plan-de-migracion.md), la API y las pantallas construidas en [as-to-be/04-componentes.md](../as-to-be/04-componentes.md#implementado-hasta-la-fase-26), y el modelo vigente en [as-to-be/09-cuadernos-materiales-y-plantillas.md](../as-to-be/09-cuadernos-materiales-y-plantillas.md) y [as-to-be/10-roadmap.md](../as-to-be/10-roadmap.md).
 
 | Documento | Qué responde |
 |---|---|
