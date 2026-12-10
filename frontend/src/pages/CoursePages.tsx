@@ -187,6 +187,84 @@ export function PlatformPage() {
   )
 }
 
+const toolbarButton = 'rounded-md px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-60 dark:hover:bg-slate-800'
+
+/** Secciones del material como acordeón: cada una muestra u oculta sus capítulos. */
+function CourseSections({ course }: { course: Course }) {
+  const [openSlugs, setOpenSlugs] = useState<Set<string>>(() => new Set())
+  const all = course.sections.map((s) => s.slug)
+  const allOpen = all.every((slug) => openSlugs.has(slug))
+  const toggle = (slug: string) =>
+    setOpenSlugs((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(slug)) next.add(slug)
+      return next
+    })
+
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Secciones</h2>
+        <span className="flex gap-2">
+          <button type="button" className={toolbarButton} disabled={allOpen} onClick={() => setOpenSlugs(new Set(all))}>
+            ⊞ Expandir todo
+          </button>
+          <button type="button" className={toolbarButton} disabled={openSlugs.size === 0} onClick={() => setOpenSlugs(new Set())}>
+            ⊟ Contraer todo
+          </button>
+        </span>
+      </div>
+      <div className="space-y-4">
+        {course.sections.map((section) => {
+          const open = openSlugs.has(section.slug)
+          const count = section.chapters.length
+          return (
+            <Card key={section.slug} className="p-5">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  title={open ? 'Ocultar los capítulos' : 'Mostrar los capítulos'}
+                  onClick={() => toggle(section.slug)}
+                  className="shrink-0 rounded px-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <span className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden>
+                    ▶
+                  </span>
+                </button>
+                <Link
+                  to={`${coursePath(course)}/secciones/${section.slug}`}
+                  className="min-w-0 flex-1 font-semibold hover:text-indigo-600 dark:hover:text-indigo-400"
+                >
+                  Sección {section.number}: {section.title}
+                </Link>
+                <button type="button" onClick={() => toggle(section.slug)} className="shrink-0 text-xs text-slate-400 hover:underline">
+                  {count} {count === 1 ? 'capítulo' : 'capítulos'}
+                </button>
+              </div>
+              {open && (
+                <ul className="mt-3 space-y-1 text-sm">
+                  {section.chapters.map((chapter) => (
+                    <li key={chapter.moduleSlug}>
+                      <Link
+                        to={`${coursePath(course)}/modulos/${chapter.moduleSlug}`}
+                        className="text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
+                      >
+                        <span className="inline-block w-8 text-slate-400">{chapter.number}.</span>
+                        {chapter.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
 export function CoursePage() {
   const { plataformaId, cursoId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
@@ -298,35 +376,13 @@ export function CoursePage() {
         </>
       )}
 
-      <h2 className="mb-4 text-lg font-semibold">Secciones</h2>
       {course.sections.length === 0 ? (
-        <EmptyState>Este material todavía no tiene secciones procesadas.</EmptyState>
+        <>
+          <h2 className="mb-4 text-lg font-semibold">Secciones</h2>
+          <EmptyState>Este material todavía no tiene secciones procesadas.</EmptyState>
+        </>
       ) : (
-        <div className="space-y-4">
-          {course.sections.map((section) => (
-            <Card key={section.slug} className="p-5">
-              <Link
-                to={`${coursePath(course)}/secciones/${section.slug}`}
-                className="font-semibold hover:text-indigo-600 dark:hover:text-indigo-400"
-              >
-                Sección {section.number}: {section.title}
-              </Link>
-              <ul className="mt-3 space-y-1 text-sm">
-                {section.chapters.map((chapter) => (
-                  <li key={chapter.moduleSlug}>
-                    <Link
-                      to={`${coursePath(course)}/modulos/${chapter.moduleSlug}`}
-                      className="text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
-                    >
-                      <span className="inline-block w-8 text-slate-400">{chapter.number}.</span>
-                      {chapter.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ))}
-        </div>
+        <CourseSections course={course} />
       )}
     </div>
   )
