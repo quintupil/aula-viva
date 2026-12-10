@@ -26,7 +26,8 @@ doc/
     ├── 07-infraestructura.md
     ├── 08-plan-de-migracion.md
     ├── 09-cuadernos-materiales-y-plantillas.md
-    └── 10-roadmap.md
+    ├── 10-roadmap.md
+    └── 11-capitulo-recursos-notas-y-edicion.md
 ```
 
 | Carpeta | Qué contiene | Empieza por |
