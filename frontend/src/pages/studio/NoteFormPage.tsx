@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Markdown } from '../../components/Markdown'
 import { Breadcrumbs, Card, NotFound } from '../../components/ui'
-import { coursePath, findCourseIn, notebookOf, notebookPath, reloadCatalog } from '../../content'
+import { coursePath, findCourseIn, notebookOf, notebookPath, reloadCatalog, useCatalogVersion } from '../../content'
 import { errorMessage, studioApi } from '../../studio/api'
 import { dangerButton, inputClass, Notice, primaryButton, secondaryButton } from '../../studio/ui'
 
@@ -13,6 +13,7 @@ const NEW_NOTE = '# Título de la nota\n\n'
  * (la misma regla que los archivos de `notas/`). Rutas: `.../notas/nueva` y `.../notas/:notaId/editar`.
  */
 export function NoteFormPage() {
+  useCatalogVersion()
   const { plataformaId, cursoId, notaId } = useParams()
   const navigate = useNavigate()
   const course = findCourseIn(plataformaId, cursoId)
@@ -23,7 +24,7 @@ export function NoteFormPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (!course || (notaId && !note)) return <NotFound what="Nota" />
+  if (!course || (notaId && !note)) return <NotFound what="Nota" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
   const notebook = notebookOf(course)
   const base = coursePath(course)
 

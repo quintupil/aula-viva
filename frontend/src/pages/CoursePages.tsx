@@ -269,6 +269,7 @@ function CourseSections({ course }: { course: Course }) {
 }
 
 export function CoursePage() {
+  useCatalogVersion()
   const { plataformaId, cursoId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
   if (!course) return <NotFound what="Material" />
@@ -398,10 +399,11 @@ export function CoursePage() {
 }
 
 export function SectionPage() {
+  useCatalogVersion()
   const { plataformaId, cursoId, secId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
   const section = course?.sections.find((s) => s.slug === secId)
-  if (!course || !section) return <NotFound what="Sección" />
+  if (!course || !section) return <NotFound what="Sección" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const available = new Set(course.modules.map((m) => m.slug))
 
@@ -449,10 +451,11 @@ export function SectionPage() {
 }
 
 export function ModulePage() {
+  useCatalogVersion()
   const { plataformaId, cursoId, modId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
   const module = course?.modules.find((m) => m.slug === modId)
-  if (!course || !module) return <NotFound what="Capítulo" />
+  if (!course || !module) return <NotFound what="Capítulo" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const section = sectionOfModule(course, module.slug)
   // Orden de lectura: número de capítulo (el de Udemy es correlativo en todo el curso).
@@ -506,6 +509,7 @@ export function ModulePage() {
 }
 
 export function NotePage() {
+  useCatalogVersion()
   const { plataformaId, cursoId, notaId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
   const note = course?.notes.find((n) => n.slug === notaId)
@@ -513,7 +517,7 @@ export function NotePage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!course || !note) return <NotFound what="Nota" />
+  if (!course || !note) return <NotFound what="Nota" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const remove = async () => {
     setBusy(true)

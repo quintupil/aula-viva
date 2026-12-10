@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { type ReactNode, useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { reloadCatalog } from '../content'
 
 export function StatusBadge({ status }: { status: string }) {
   if (!status) return null
@@ -56,13 +57,56 @@ export function EmptyState({ children }: { children: ReactNode }) {
   )
 }
 
-export function NotFound({ what }: { what: string }) {
+/** Momento de la última recarga del catálogo pedida por `NotFound` (evita repetirla en bucle). */
+let lastNotFoundReload = 0
+
+/**
+ * Pantalla de «no encontrado». Antes de rendirse vuelve a pedir el catálogo una vez (lo que se
+ * creó después de abrir la app, como una síntesis nueva, todavía no está en memoria); la página
+ * que la muestra debe usar `useCatalogVersion()` para repintarse. Ofrece volver a la página
+ * anterior y, si se indica, ir al nivel superior (`up`).
+ */
+export function NotFound({ what, up }: { what: string; up?: { to: string; label: string } }) {
+  const navigate = useNavigate()
+  const [checking, setChecking] = useState(() => Date.now() - lastNotFoundReload > 10_000)
+  useEffect(() => {
+    if (!checking) return
+    lastNotFoundReload = Date.now()
+    let active = true
+    reloadCatalog()
+      .catch(() => undefined)
+      .finally(() => active && setChecking(false))
+    return () => {
+      active = false
+    }
+  }, [checking])
+
+  if (checking) return <p className="py-16 text-center text-sm text-slate-500">Buscando…</p>
+
+  // react-router guarda en history.state el índice de la entrada: > 0 = hay una página anterior de la app.
+  const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
+  const link = 'text-indigo-600 hover:underline dark:text-indigo-400'
   return (
     <div className="py-16 text-center">
       <h1 className="text-2xl font-semibold">{what} no encontrado</h1>
-      <Link to="/" className="mt-4 inline-block text-indigo-600 hover:underline dark:text-indigo-400">
-        Volver al inicio
-      </Link>
+      <p className="mt-2 text-sm text-slate-500">Puede que se haya borrado o movido, o que el enlace esté mal.</p>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+        {canGoBack && (
+          <button type="button" onClick={() => navigate(-1)} className={link}>
+            ← Volver
+          </button>
+        )}
+        {up && (
+          <Link to={up.to} className={link}>
+            {up.label}
+          </Link>
+        )}
+        {(!up || !canGoBack) && (
+          <Link to="/" className={link}>
+            Ir al inicio
+          </Link>
+        )}
+      </div>
     </div>
   )
 }
