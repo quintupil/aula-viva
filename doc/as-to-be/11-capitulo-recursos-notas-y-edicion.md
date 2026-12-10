@@ -17,7 +17,7 @@ En cada capítulo procesado de un material (por ejemplo, un curso de Udemy) quie
 | Página del capítulo | `ModulePage` muestra solo el Markdown de la síntesis vigente. `Module` (`slug`, `number`, `title`, `markdown`) no trae el id del nodo, así que la página no puede pedir ni guardar nada del capítulo. | `frontend/src/pages/CoursePages.tsx`, `frontend/src/content/index.ts` |
 | Síntesis | Artefacto `summary` del nodo. El catálogo entrega el vigente (`is_current`), sea borrador o aprobado. | `content-service/catalog/catalog.service.ts` |
 | Editar una síntesis | Solo desde **Revisión**, y solo si es borrador: `ReviewService.approve(id, contentMd)` crea una versión nueva aprobada. Una síntesis ya aprobada no se puede editar desde la web. | `content-service/studio/review.service.ts` |
-| Notas | Artefactos `note` **del material** (sin nodo), identificados por slug. Editar crea una versión nueva y borrar descarta la vigente. En la interfaz se llaman «Recursos». | `content-service/studio/note.service.ts` |
+| Notas | Artefactos `note` **del material** (sin nodo), identificados por slug. Editar crea una versión nueva y borrar descarta la vigente. En la interfaz se llamaban «Recursos»; desde D10-e se llaman «Notas». | `content-service/studio/note.service.ts` |
 | Archivos | No existen. ADR-06 decidió guardarlos en un volumen Docker detrás de una interfaz `FileStorage`, con la tabla `files` (solo la referencia). No hay tabla, volumen ni código. | `doc/as-to-be/02-contexto-y-contenedores.md` |
 | Título del capítulo | Se edita en **Estructura y transcripciones** (`PATCH` del nodo). | `StructurePage.tsx` |
 
@@ -190,7 +190,7 @@ Inicio / Claude Code / Curso … / Sección 2 / Capítulo 2
 │                                                              │
 │ ▶ Transcripción formateada                       [✎ Editar] │
 └──────────────────────────────────────────────────────────────┘
-┌─ Mis notas (2) ─────────────────────────────[+ Nueva nota]───┐
+┌─ Notas (2) ─────────────────────────────────[+ Nueva nota]───┐
 │ ▼ Dudas sobre los tokens                 [✎ Editar] [🗑]    │
 │   (Markdown de la nota)                                      │
 │ ▶ Comandos que quiero probar             [✎ Editar] [🗑]    │
@@ -209,7 +209,15 @@ Inicio / Claude Code / Curso … / Sección 2 / Capítulo 2
 - Las notas se ven en la misma página como acordeón (como las secciones): la más reciente abierta. «+ Nueva nota» y «✎ Editar» abren el editor en el lugar, sin cambiar de página. El editor parte con `# ` para que el título sea lo primero que escribes.
 - El editor es un `textarea` con vista previa usando el mismo componente `Markdown`, igual que `NoteFormPage`, para no sumar dependencias.
 - En **Estructura y transcripciones**, cada capítulo muestra un contador (📎 2) cuando tiene adjuntos.
-- La palabra «Recursos» ya se usa para las notas del material. Para no confundir, aquí se usan «Mis notas» y «Archivos y enlaces». ❓ **D10-e:** ¿unificar más adelante los nombres de la interfaz?
+- ✅ **D10-e (decidida el 2026-12-10): un mismo vocabulario en el material y en el capítulo.** «Recursos» tenía dos significados (el texto que se procesa, en la cola y en las plantillas, y las notas del material en la ficha del curso) y compartía el ícono 📎 con los adjuntos. Ahora:
+
+  | En la interfaz | Ícono | Qué es | En el código y los datos |
+  |---|---|---|---|
+  | **Notas** | 📝 | Markdown escrito por la persona, del material o del capítulo. | `note` (sin cambios) |
+  | **Archivos y enlaces** | 📎 | Adjuntos del material o del capítulo. | `attachments`, `files` |
+  | **Recurso** | — | Solo el texto de entrada que se procesa (transcripción, Markdown o texto). | `sources` |
+
+  Cambió solo el texto de la interfaz: las rutas (`/notas/...`), la API y los datos siguen igual.
 
 ### MCP (más adelante)
 
@@ -239,4 +247,4 @@ Cada iteración se puede entregar y usar por separado. La 1 no depende del almac
 | D10-d | ¿Lista de tipos permitidos o cualquier tipo hasta 100 MB? | ✅ Cualquier tipo, hasta 100 MB; descarga siempre como adjunto (2026-12-10). |
 | D10-b | ¿Advertir al aprobar un reproceso sobre una síntesis editada a mano? | ✅ Sí, en Revisión; y `aula migrar` conserva lo editado o procesado en la app (2026-12-10). |
 | D10-c | ¿`@nestjs/storage` o `FileStorage` propio? | ✅ `@nestjs/storage`, con `sha256` nulo por ahora (2026-12-10). |
-| D10-e | ¿Unificar «Recursos» (notas del material) con «Mis notas» y «Archivos»? | Después, no en esta entrega. |
+| D10-e | ¿Unificar «Recursos» (notas del material) con «Mis notas» y «Archivos»? | ✅ «Notas» 📝 y «Archivos y enlaces» 📎 en los dos niveles; «recurso» solo para el texto que se procesa (2026-12-10). |

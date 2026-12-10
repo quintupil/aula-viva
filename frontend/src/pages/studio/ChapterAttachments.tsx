@@ -296,7 +296,6 @@ export function MaterialAttachments({ materialId }: { materialId: string }) {
       scope={{ material: materialId }}
       attachments={attachments}
       onChanged={() => setVersion((v) => v + 1)}
-      heading="Archivos y enlaces del curso"
     />
   )
 }

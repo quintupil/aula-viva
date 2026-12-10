@@ -8,7 +8,7 @@ import { dangerButton, inputClass, Notice, primaryButton, secondaryButton } from
 const KIND_LABELS: Record<string, string> = {
   summary: 'Síntesis',
   formatted_transcript: 'Transcripción formateada',
-  note: 'Recurso',
+  note: 'Nota',
   overview: 'Ficha',
 }
 

@@ -361,7 +361,7 @@ function ChapterNotes({
     <Card className="p-6 sm:p-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          Mis notas{notes.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({notes.length})</span>}
+          Notas{notes.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({notes.length})</span>}
         </h2>
         {editing !== 'new' && (
           <button type="button" className={secondaryButton} onClick={() => setEditing('new')}>

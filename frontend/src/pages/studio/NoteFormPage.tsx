@@ -6,7 +6,7 @@ import { coursePath, findCourseIn, notebookOf, notebookPath, reloadCatalog } fro
 import { errorMessage, studioApi } from '../../studio/api'
 import { dangerButton, inputClass, Notice, primaryButton, secondaryButton } from '../../studio/ui'
 
-const NEW_NOTE = '# Título del recurso\n\n'
+const NEW_NOTE = '# Título de la nota\n\n'
 
 /**
  * Crear o editar una nota de un material, en Markdown. El título es el primer `# `
@@ -23,7 +23,7 @@ export function NoteFormPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (!course || (notaId && !note)) return <NotFound what="Recurso" />
+  if (!course || (notaId && !note)) return <NotFound what="Nota" />
   const notebook = notebookOf(course)
   const base = coursePath(course)
 
@@ -64,10 +64,10 @@ export function NoteFormPage() {
           { label: 'Inicio', to: '/' },
           ...(notebook ? [{ label: notebook.title, to: notebookPath(notebook) }] : []),
           { label: course.title, to: base },
-          ...(note ? [{ label: note.title, to: `${base}/notas/${note.slug}` }, { label: 'Editar' }] : [{ label: 'Nuevo recurso' }]),
+          ...(note ? [{ label: note.title, to: `${base}/notas/${note.slug}` }, { label: 'Editar' }] : [{ label: 'Nueva nota' }]),
         ]}
       />
-      <h1 className="mb-4 text-2xl font-bold">{note ? 'Editar recurso' : 'Nuevo recurso'}</h1>
+      <h1 className="mb-4 text-2xl font-bold">{note ? 'Editar nota' : 'Nueva nota'}</h1>
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <div className="flex gap-2 text-sm">
           <button type="button" className={preview ? secondaryButton : `${secondaryButton} bg-slate-100 dark:bg-slate-800`} onClick={() => setPreview(false)}>
@@ -89,12 +89,12 @@ export function NoteFormPage() {
             rows={24}
             maxLength={200_000}
             spellCheck
-            aria-label="Contenido del recurso en Markdown"
+            aria-label="Contenido de la nota en Markdown"
             className={`${inputClass} font-mono`}
           />
         )}
         <p className="text-xs text-slate-500">
-          Markdown. La primera línea que empieza con «# » es el título del recurso{note ? '; su dirección no cambia.' : ' y forma su dirección.'}
+          Markdown. La primera línea que empieza con «# » es el título de la nota{note ? '; su dirección no cambia.' : ' y forma su dirección.'}
         </p>
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-wrap items-center gap-2">
@@ -117,7 +117,7 @@ export function NoteFormPage() {
               </span>
             ) : (
               <button type="button" className={`${dangerButton} ml-auto`} onClick={() => setConfirmDelete(true)}>
-                Borrar recurso
+                Borrar nota
               </button>
             ))}
         </div>

@@ -42,7 +42,7 @@ function CourseItem({ course }: { course: Course }) {
       {course.notes.length > 0 && (
         <details open={(isActive && !!notaId) || undefined} className="group/notas ml-3">
           <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
-            <span>📎 Recursos</span>
+            <span>📝 Notas</span>
             <span aria-hidden className="text-slate-400 transition-transform group-open/notas:rotate-90">
               ›
             </span>
