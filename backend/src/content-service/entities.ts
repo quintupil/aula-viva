@@ -4,6 +4,7 @@
  * se describen las columnas para TypeORM (`synchronize: false`).
  */
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import type { SourceMetadata } from '../contracts/book.contracts.js';
 import type {
   ArtifactKind,
   AttachmentKind,
@@ -151,6 +152,10 @@ export class Source {
   @Column({ type: 'varchar', length: 20 }) status: SourceStatus;
   @Column({ name: 'status_reason', type: 'text', nullable: true }) statusReason: string | null;
   @Column({ name: 'fetched_at', type: 'timestamptz', nullable: true }) fetchedAt: Date | null;
+  /** Archivo de un recurso `pdf` (fase 4, D12-b). */
+  @Column({ name: 'file_id', type: 'uuid', nullable: true }) fileId: string | null;
+  /** Lo que el worker sabe del archivo: páginas, si trae texto, la estructura propuesta. */
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) metadata: SourceMetadata;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
 }
@@ -247,7 +252,17 @@ export class ReadingSession {
   @Column({ name: 'finished_at', type: 'timestamptz', nullable: true }) finishedAt: Date | null;
 }
 
+/** Texto de una página de un PDF (D12-b). `page`: índice en el archivo; `label`: número impreso (D12-f). */
+@Entity({ name: 'source_pages' })
+export class SourcePage {
+  @Column({ name: 'source_id', type: 'uuid', primary: true }) sourceId: string;
+  @Column({ type: 'integer', primary: true }) page: number;
+  @Column({ type: 'varchar', length: 40, nullable: true }) label: string | null;
+  @Column({ type: 'text', default: '' }) text: string;
+}
+
 export const CONTENT_ENTITIES = [
+  SourcePage,
   Category,
   Notebook,
   MaterialTemplate,

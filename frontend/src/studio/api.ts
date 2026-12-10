@@ -33,6 +33,7 @@ export const JOB_TASK_LABELS: Record<string, string> = {
   format_and_summarize: 'Formatear y sintetizar',
   summarize_book_chapter: 'Sintetizar capítulo de libro',
   summarize_doc_page: 'Sintetizar página de documentación',
+  extract_pdf_outline: 'Leer el PDF (índice y texto)',
 }
 
 export type SourceKind = 'transcript' | 'markdown' | 'pdf' | 'url' | 'text'
@@ -233,7 +234,66 @@ export interface ChapterDetail {
   attachments: Attachment[]
   /** Leído y tiempo de lectura (D11-a). */
   reading: ChapterReading
+  /** Libro en PDF (fase 4): páginas del capítulo en el archivo, si el material tiene PDF. */
+  pdf: { page: number; pageEnd: number | null } | null
 }
+
+// ---------- Libros en PDF (fase 4) ----------
+
+export interface BookChapterDraft {
+  number: number
+  title: string
+  /** Páginas del archivo (1 = primera página del PDF), no las impresas. */
+  pageStart: number
+  pageEnd: number
+}
+export interface BookPartDraft {
+  number: number
+  title: string
+  chapters: BookChapterDraft[]
+}
+export interface BookOutline {
+  parts: BookPartDraft[]
+  chapters: BookChapterDraft[]
+}
+export interface BookView {
+  materialId: string
+  levels: { top: string; child: string }
+  pdf: {
+    sourceId: string
+    fileId: string
+    filename: string
+    sizeBytes: number
+    status: SourceStatus
+    statusReason: string | null
+    pageCount: number | null
+    textPages: number | null
+    extractedAt: string | null
+    warnings: string[]
+  } | null
+  job: { id: string; status: JobStatus; attempts: number; maxAttempts: number; error: string | null } | null
+  /** Estructura que sale del índice del PDF (bookmarks), si trae. */
+  proposal: BookOutline | null
+  /** La estructura que ya existe (solo los nodos con páginas). */
+  current: BookOutline
+  /** Número impreso de cada página (`labels[0]` = página 1); vacío si el PDF no los trae. */
+  labels: (string | null)[]
+}
+export interface ParsedToc {
+  outline: BookOutline
+  ignored: number
+  warnings: string[]
+}
+export interface BookConfirmResult {
+  parts: { created: number; updated: number }
+  chapters: { created: number; updated: number }
+  sources: { created: number; updated: number; unchanged: number; kept: number }
+  jobs: number
+  warnings: string[]
+}
+
+export const bookPdfUrl = (materialId: string, page?: number) =>
+  `/api/materials/${materialId}/book/pdf?inline=1${page ? `#page=${page}` : ''}`
 
 export interface ChapterReading {
   readAt: string | null
@@ -319,16 +379,29 @@ export function uploadAttachment(
   file: File,
   onProgress: (fraction: number) => void,
 ): { promise: Promise<Attachment>; abort: () => void } {
+  return uploadFile<Attachment>(`/api${scopePath(scope)}/attachments`, file, onProgress)
+}
+
+/** El PDF de un libro (fase 4): reemplaza el anterior, si tenía. */
+export function uploadBookPdf(
+  materialId: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+): { promise: Promise<{ sourceId: string; jobId: string }>; abort: () => void } {
+  return uploadFile(`/api/materials/${materialId}/book/pdf`, file, onProgress)
+}
+
+function uploadFile<T>(url: string, file: File, onProgress: (fraction: number) => void): { promise: Promise<T>; abort: () => void } {
   const xhr = new XMLHttpRequest()
-  const promise = new Promise<Attachment>((resolve, reject) => {
-    xhr.open('POST', `/api${scopePath(scope)}/attachments`)
+  const promise = new Promise<T>((resolve, reject) => {
+    xhr.open('POST', url)
     xhr.withCredentials = true
     xhr.responseType = 'json'
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total)
     }
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as Attachment)
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as T)
       else if (xhr.status === 413) reject(new ApiError(413, 'El archivo supera el tamaño máximo permitido.'))
       else reject(new ApiError(xhr.status, messageFrom(xhr.response, xhr.status)))
     }
@@ -409,6 +482,12 @@ export const studioApi = {
   updateAttachment: (id: string, body: { title?: string; description?: string | null; position?: number }) =>
     request<Attachment>(`/attachments/${id}`, json('PATCH', body)),
   deleteAttachment: (id: string) => request<void>(`/attachments/${id}`, json('DELETE')),
+
+  book: (materialId: string) => request<BookView>(`/materials/${materialId}/book`),
+  parseBookToc: (materialId: string, text: string, offset?: number) =>
+    request<ParsedToc>(`/materials/${materialId}/book/toc`, json('POST', offset ? { text, offset } : { text })),
+  confirmBook: (materialId: string, outline: BookOutline) =>
+    request<BookConfirmResult>(`/materials/${materialId}/book/confirm`, json('POST', outline)),
 
   templates: () => request<TemplateView[]>('/material-templates'),
   createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),

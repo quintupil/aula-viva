@@ -23,7 +23,7 @@ const byNumber = (a: OutlineNode, b: OutlineNode) =>
   (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) || a.position - b.position;
 
 /** Primer slug libre del material para ese tipo de nodo: `08-x`, `08-x-2`, ... */
-async function freeSlug(m: EntityManager, materialId: string, kind: string, base: string) {
+export async function freeSlug(m: EntityManager, materialId: string, kind: string, base: string) {
   const taken = new Set(
     (await m.find(OutlineNode, { where: { materialId, kind, slug: Like(`${base}%`) }, select: { slug: true } })).map(
       (n) => n.slug,

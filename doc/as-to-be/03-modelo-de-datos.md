@@ -19,7 +19,7 @@ Decisiones que dan forma al modelo:
 
 ## Diagrama entidad-relación
 
-### Vigente (fases 1 a 3 y D10)
+### Vigente (fases 1 a 3, D10, D11 y fase 4, iteración 1)
 
 ```mermaid
 erDiagram
@@ -47,6 +47,8 @@ erDiagram
     outline_nodes |o--o{ attachments : "adjunto de"
     files |o--o{ attachments : "se usa en"
     outline_nodes ||--o{ reading_sessions : "se lee en"
+    files |o--o{ sources : "PDF de"
+    sources ||--o{ source_pages : "páginas de"
 
     users {
         uuid id PK
@@ -140,7 +142,9 @@ erDiagram
         uuid id PK
         uuid material_id FK
         uuid node_id FK "null: recurso del material entero"
-        uuid parent_source_id FK "ej. capítulo extraído del PDF"
+        uuid parent_source_id FK "capítulo extraído del PDF (fase 4)"
+        uuid file_id FK "el archivo de un recurso pdf (fase 4)"
+        jsonb metadata "pdf: páginas, índice propuesto, avisos"
         varchar kind "transcript, markdown, pdf, url, text"
         varchar channel "web, filesystem, migration, crawler"
         varchar title
@@ -203,6 +207,12 @@ erDiagram
         bigint size_bytes
         char sha256 "null por ahora (D10-c)"
         timestamptz created_at
+    }
+    source_pages {
+        uuid source_id PK "FK sources, cascade"
+        int page PK "página del archivo, desde 1"
+        varchar label "número impreso (iv, 47); null si el PDF no trae"
+        text text "texto extraído por el worker"
     }
     reading_sessions {
         uuid id PK
@@ -312,6 +322,7 @@ erDiagram
 | (índices de `artifacts` para varias notas por capítulo, D10-a) | `content` | ✅ D10, iteración 1 | `1797100000000-chapter-notes` |
 | `files`, `attachments` | `content` | ✅ D10, iteración 2 | `1797200000000-files-and-attachments` |
 | `reading_sessions` y `outline_nodes.read_at` | `content` | ✅ D11-a | `1797300000000-reading-progress` |
+| `source_pages`, `sources.file_id` y `sources.metadata` | `content` | ✅ fase 4, iteración 1 | `1797400000000-book-pdf` |
 | `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
@@ -355,6 +366,12 @@ Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` 
 - **`attachments`** es el uso de un archivo o de un enlace en un lugar. Con `node_id`, es del capítulo; con `node_id` nulo, del material entero (iteración 3). `position` da el orden dentro de ese lugar (se cambia con `PUT …/attachments/order`).
 - Borrar un capítulo o un material borra sus adjuntos en cascada; `files` queda huérfano y el gateway lo limpia (`content.files.purgeOrphans`) y borra el archivo del disco.
 - Un archivo podría usarse en varios lugares (`file_id` no es único en `attachments`), aunque hoy cada subida crea uno nuevo.
+
+### Libros en PDF (`sources.file_id`, `source_pages`, fase 4)
+
+- El PDF de un libro es un recurso `pdf` del material (`node_id` nulo) con `file_id` hacia `files`; hay uno vigente por material (subir otro descarta el anterior, le quita el archivo y lo borra del disco). `files` no se purga mientras un recurso lo use (`ON DELETE RESTRICT` y `purgeOrphans` lo excluye).
+- El worker guarda el texto de cada página en `source_pages`, con su número impreso (`label`, de los `PageLabels` del PDF), y en `sources.metadata` el total de páginas, cuántas tienen texto, la estructura que propone el índice (bookmarks) y los avisos. Sin texto en ninguna página, el recurso queda `failed` («requiere OCR»).
+- Al confirmar la estructura, los nodos guardan sus páginas **del archivo** en `page_start`/`page_end` (D12-f) y cada capítulo recibe un recurso hijo (`parent_source_id` = el PDF) con su texto armado desde `source_pages`, con una marca `[p. 47]` por página (la etiqueta impresa) para que la síntesis cite páginas.
 
 ### Lectura (`outline_nodes.read_at` y `reading_sessions`, D11-a)
 

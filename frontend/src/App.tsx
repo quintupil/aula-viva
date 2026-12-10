@@ -15,6 +15,7 @@ import {
 } from './pages/CoursePages'
 import { RoadmapPage } from './pages/RoadmapPage'
 import { AccountPage } from './pages/studio/AccountPage'
+import { BookPage } from './pages/studio/BookPage'
 import { MaterialFormPage } from './pages/studio/MaterialFormPage'
 import { NewNotebookPage, NotebookPage } from './pages/studio/NotebookPage'
 import { NoteFormPage } from './pages/studio/NoteFormPage'
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
       { path: 'cursos/:plataformaId/:cursoId', element: <CoursePage /> },
       { path: 'cursos/:plataformaId/:cursoId/editar', element: <MaterialFormPage /> },
       { path: 'cursos/:plataformaId/:cursoId/estructura', element: <StructurePage /> },
+      { path: 'cursos/:plataformaId/:cursoId/libro', element: <BookPage /> },
       { path: 'cursos/:plataformaId/:cursoId/secciones/:secId', element: <SectionPage /> },
       { path: 'cursos/:plataformaId/:cursoId/modulos/:modId', element: <ModulePage /> },
       // `nueva` es un segmento fijo: gana a :notaId (el backend no usa ese slug).

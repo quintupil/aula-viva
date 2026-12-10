@@ -13,6 +13,7 @@ import { AuthController } from './auth/auth.controller.js';
 import { CookieAuth } from './auth/cookie-auth.provider.js';
 import { TokensController } from './auth/tokens.controller.js';
 import { AttachmentsController } from './content/attachments.controller.js';
+import { BookController } from './content/book.controller.js';
 import { CatalogController } from './content/catalog.controller.js';
 import { ContentClient } from './content/content-client.service.js';
 import { FileJanitor } from './content/file-janitor.service.js';
@@ -62,7 +63,7 @@ const tcpClient = (name: string, hostVar: string, portVar: string, defaultPort: 
       instructions: MCP_INSTRUCTIONS,
     }),
   ],
-  controllers: [AuthController, TokensController, HealthController, CatalogController, StudioController, AttachmentsController],
+  controllers: [AuthController, TokensController, HealthController, CatalogController, StudioController, AttachmentsController, BookController],
   providers: [AuthClient, CookieAuth, ApiKeyAuth, ContentClient, FileJanitor, AulaTools],
 })
 export class ApiGatewayModule {}

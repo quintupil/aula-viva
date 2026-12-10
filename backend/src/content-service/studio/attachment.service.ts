@@ -161,6 +161,7 @@ export class AttachmentService {
         `SELECT f."id", f."storage_key" FROM "content"."files" f
          WHERE f."owner_id" = $1
            AND NOT EXISTS (SELECT 1 FROM "content"."attachments" a WHERE a."file_id" = f."id")
+           AND NOT EXISTS (SELECT 1 FROM "content"."sources" s WHERE s."file_id" = f."id")
          FOR UPDATE OF f`,
         [ownerId],
       );

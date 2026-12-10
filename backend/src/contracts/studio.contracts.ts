@@ -277,6 +277,8 @@ export interface ChapterDetail {
   attachments: AttachmentView[];
   /** Leído y tiempo de lectura (D11-a). */
   reading: ChapterReadingView;
+  /** Libro en PDF (fase 4): sus páginas, si el material tiene PDF (`GET /api/materials/:id/book/pdf`). */
+  pdf: { page: number; pageEnd: number | null } | null;
 }
 
 /** Lectura de un capítulo (D11-a). */

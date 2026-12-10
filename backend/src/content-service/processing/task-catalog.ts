@@ -86,26 +86,56 @@ A partir del texto ya formateado, **siempre en español**:
   {
     task: 'summarize_book_chapter',
     label: 'Sintetizar capítulo de libro',
-    version: 1,
+    version: 2,
     processor: 'claude_code',
-    instructions: `Sintetizas un capítulo (o un tramo) de un libro a partir de su texto. Produces **un artefacto**: la síntesis.
+    instructions: `Sintetizas un capítulo (o un tramo) de un libro a partir de su texto, extraído del PDF. Produces **un artefacto**: la síntesis.
 
 ## Reglas generales
 ${COMMON_RULES}
 
+## El texto y sus páginas
+- El texto trae una marca al empezar cada página: \`[p. 47]\`. Es el número impreso en el libro.
+- **Toda afirmación lleva su página**: en los conceptos, en cada paso del argumento, en los ejemplos y en las citas, escribe la página de donde sale, así: \`(p. 47)\`. Si abarca varias, \`(pp. 47–49)\`.
+- El texto extraído puede traer encabezados, pies de página o números sueltos repetidos en cada página: ignóralos.
+- Si el texto se corta a mitad de una idea (el capítulo sigue en otro tramo), dilo en una línea al final en vez de completarlo.
+
 ## Síntesis (\`summary\`)
-- El título es \`Capítulo {número}: {título}\` (del nodo del contexto). Sin número, solo el título.
-- Normalmente bastan **entre 4 y 8 conceptos clave**.
-- Respeta la estructura del autor: el «Desarrollo» sigue el orden de sus apartados, con un \`###\` por apartado importante.
+- El título es \`Capítulo {número}: {título}\` (del nodo del contexto), seguido del rango de páginas impresas entre paréntesis: \`(págs. 47–68)\`.
+- **Idea central**: una o dos frases con lo que sostiene el autor en el capítulo.
+- Normalmente bastan **entre 4 y 8 conceptos clave**, con la definición en palabras del libro.
+- El «argumento paso a paso» sigue el orden del autor.
+- Las **citas** son textuales y cortas (una o dos frases), entre comillas, solo si el texto las trae tal cual.
+- Las **preguntas para repasar** son de recuperación activa y van **sin respuesta**.
 - Si el texto cita figuras, tablas o listados, descríbelos en una línea en vez de omitirlos.
-- Los «puntos a recordar» son ideas memorables o accionables, no un índice del capítulo.`,
+- «Para aplicar» solo si el capítulo permite una acción concreta; si no, omite la sección.`,
     outputs: [
       {
         kind: 'summary',
         label: 'Síntesis',
         required: true,
-        description: 'Síntesis de estudio del capítulo, en español.',
-        format: SUMMARY_FORMAT.replace('# {Título}', '# Capítulo {número}: {Título}'),
+        description: 'Síntesis de estudio del capítulo, en español, con las páginas citadas.',
+        format: `# Capítulo {número}: {Título} (págs. {inicio}–{fin})
+
+## Idea central
+{una o dos frases}
+
+## Conceptos clave
+- **{Concepto}** (p. {n}): {definición breve en palabras del libro}
+
+## Argumento paso a paso
+1. {premisa o paso} (p. {n})
+
+## Ejemplos y casos que usa el autor
+- {ejemplo} (p. {n})
+
+## Citas para recordar
+> «{cita textual corta}» (p. {n})
+
+## Preguntas para repasar
+- {pregunta, sin la respuesta}
+
+## Para aplicar
+- {acción concreta, si el capítulo la permite}`,
       },
     ],
   },

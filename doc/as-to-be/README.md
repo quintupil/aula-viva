@@ -22,6 +22,7 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [10-roadmap.md](10-roadmap.md) | Decisión D9: el roadmap es una lista de materiales planificados de cualquier plantilla, cada uno en un cuaderno real. |
 | [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md) | D10 (implementado): archivos, enlaces, notas, edición e historial de cada capítulo. |
 | [12-visor-de-avance.md](12-visor-de-avance.md) | D11 (implementado): capítulo leído, tiempo de lectura y el roadmap como visor de avance de los cursos. |
+| [13-libros-pdf.md](13-libros-pdf.md) | Propuesta (fase 4, D12, en diseño): libros en PDF, con worker, estructura desde el índice y lector. |
 
 ## Resumen de la propuesta
 

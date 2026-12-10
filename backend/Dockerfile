@@ -1,4 +1,4 @@
-# Una sola imagen para los dos servicios; APP elige cuál arranca.
+# Una sola imagen para todos los servicios (gateway, auth, content, worker); APP elige cuál arranca.
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

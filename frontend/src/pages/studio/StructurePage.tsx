@@ -123,6 +123,11 @@ export function StructurePage() {
           </p>
         </div>
         <span className="flex gap-2">
+          {template?.levels.some((l) => l.sources?.includes('pdf')) && (
+            <Link to={`${coursePath(course)}/libro`} className={secondaryButton}>
+              📕 Libro en PDF
+            </Link>
+          )}
           <Link to={`${coursePath(course)}/editar`} className={secondaryButton}>
             Editar material
           </Link>

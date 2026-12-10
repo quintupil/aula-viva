@@ -298,6 +298,11 @@ export function CoursePage() {
           <Link to={`${coursePath(course)}/estructura`} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
             Estructura y transcripciones
           </Link>
+          {findTemplate(course.platformSlug)?.levels.some((l) => l.sources?.includes('pdf')) && (
+            <Link to={`${coursePath(course)}/libro`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+              📕 Libro en PDF
+            </Link>
+          )}
           <Link to={`${coursePath(course)}/editar`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
             Editar material
           </Link>

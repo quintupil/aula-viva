@@ -25,7 +25,7 @@ El directorio padre tiene su propio `CLAUDE.md`, con las skills (`publicar-curso
 
 ```bash
 # Todo con Docker (requiere ../.env: copia .env.example y completa JWT_SECRET y POSTGRES_PASSWORD)
-docker compose up -d --build                     # postgres + auth-service + content-service + api-gateway
+docker compose up -d --build                     # postgres + auth-service + content-service + api-gateway + worker
 docker compose logs -f api-gateway auth-service content-service
 curl localhost:3000/api/ready                    # 200 si cada microservicio y su BD responden; 503 si no
 docker compose down                              # -v también borra la base de datos
@@ -45,6 +45,7 @@ npm run dev:build    # terminal 1: nest build --watch
 npm run dev:auth     # terminal 2
 npm run dev:content  # terminal 3
 npm run dev:gateway  # terminal 4
+npm run dev:worker   # terminal 5 (opcional): lee los PDF de los libros
 # Si los contenedores también corren, los puertos 3000, 3001 y 3002 quedan ocupados.
 
 # Cargar o actualizar los .md en la base (desde la raíz 01-udemy-v1; no necesita npm install)
@@ -84,7 +85,8 @@ El frontend no tiene pruebas. Para comprobarlo, usa `npm run build` (incluye el 
 - Es un solo build con varios puntos de entrada y no hay `src/main.ts`:
   - `src/api-gateway/main.ts`: HTTP, `GATEWAY_PORT`;
   - `src/auth-service/main.ts`: microservicio TCP, `AUTH_SERVICE_PORT`;
-  - `src/content-service/main.ts`: microservicio TCP, `CONTENT_SERVICE_PORT` (3002).
+  - `src/content-service/main.ts`: microservicio TCP, `CONTENT_SERVICE_PORT` (3002);
+  - `src/worker/main.ts` (fase 4): contexto de aplicación sin puertos que toma los trabajos `worker_local`.
 
   El `Dockerfile` construye una imagen por servicio con `ARG APP`.
 - `src/contracts/auth.contracts.ts` lo comparten el gateway y auth-service:
@@ -107,6 +109,7 @@ El frontend no tiene pruebas. Para comprobarlo, usa `npm run build` (incluye el 
 - Archivos adjuntos (D10-c, `doc/as-to-be/11-capitulo-recursos-notas-y-edicion.md`): los guarda y los sirve **solo el gateway** con `@nestjs/storage` (`StorageModule` con un `LocalDisk` en `FILES_DIR`, el volumen `files` en Docker; cambiar a `S3Disk` no toca nada más). `AttachmentsController` sube con `FileInterceptor` + `uploadToDisk` (límite `FILES_MAX_BYTES`, 500 MB, que el frontend lee de `GET /api/attachments/limits`; el tipo se detecta por los primeros bytes; la clave es `xx/{uuid}`, ver `attachment-storage.ts`) y descarga con `serveFile` (adjunto por omisión, `?inline=1` solo para PDF e imágenes, `Range`, `ETag`). content-service guarda los metadatos y decide el dueño; si rechaza una subida, el gateway borra el archivo. Al borrar un capítulo, material o cuaderno, `FileJanitor` pide los archivos huérfanos (`content.files.purgeOrphans`) y los borra del disco. `pg_dump` no respalda el volumen.
 - MCP (fase 3): `McpModule` de `@nestjs/mcp` en `api-gateway.module.ts`, Streamable HTTP sin estado en `/mcp` (excluido del prefijo `/api` en `main.ts`). Las herramientas `aula_*` están en `api-gateway/mcp/aula-tools.ts`: no tienen lógica propia, cada una es un mensaje `content.processing.*` con el dueño de la sesión o del token (`@CurrentUser()`), y responden en Markdown (`mcp/format.ts`).
 - content-service, `processing/` (fase 3): `ProcessingService` toma un trabajo con `FOR UPDATE SKIP LOCKED` y un lease (`JOB_LEASE_SECONDS`, 900), guarda los artefactos en borrador (`generatedBy: claude_code`, versión nueva del artefacto del nodo; volver a guardar el mismo `kind` en el mismo trabajo lo reemplaza), completa (exige los artefactos obligatorios de la tarea; el recurso pasa a `processed`) o libera el trabajo (descarta sus borradores; a la cola o `failed` según los intentos). `releaseExpiredJobs` libera los leases vencidos al listar, tomar o abrir la cola. El catálogo de tareas (`task-catalog.ts`: instrucciones, artefactos y formato por tarea) es la fuente de las reglas de redacción; `aula_tomar_trabajo` lo entrega con el texto. Reglas puras en `processing-rules.ts`.
+- Libros en PDF (fase 4, `doc/as-to-be/13-libros-pdf.md`): content-service, `book/`. `BookService` lleva el PDF del material (un recurso `pdf` con `sources.file_id`; subir otro reemplaza al anterior y devuelve su `storage_key` para borrarlo), encola `extract_pdf_outline` para `worker_local`, guarda lo que el worker extrae (`source_pages`: texto y número impreso por página; `sources.metadata`: páginas, índice propuesto, avisos) y confirma la estructura: nodos por número con `page_start`/`page_end` (páginas del archivo) y un recurso hijo por capítulo (`parent_source_id`) con su texto marcado `[p. 47]`, en cola. Reglas puras en `book-rules.ts`. El worker (`src/worker/`) habla con content-service por TCP (`content.worker.*`, sin dueño: solo dentro de la red de Docker), lee el archivo con el mismo `StorageModule` (en Docker, el volumen `files` en solo lectura) y extrae con `unpdf`. Un PDF sin texto falla con «requiere OCR». Las rutas están en `api-gateway/content/book.controller.ts` (`/api/materials/:id/book`, `…/book/pdf`, `…/book/toc`, `…/book/confirm`) y la página en `frontend/src/pages/studio/BookPage.tsx` (`/cursos/:plataforma/:id/libro`); el capítulo muestra el PDF en su página (`ChapterPdf` en `ChapterWorkspace.tsx`).
 - PostgreSQL usa la imagen `pgvector/pgvector:pg17`: la primera migración de content-service ejecuta `CREATE EXTENSION vector`, así que una imagen sin pgvector falla al arrancar.
 - Convenciones ESM: los imports relativos terminan en `.js`, se usa `import.meta.dirname` en lugar de `__dirname`, y los mocks se crean con `vi.fn()`. Las pruebas son `*.spec.ts` junto al código. `@nestjs/observe` se quitó a propósito.
 - Los servicios leen `../.env` cuando corren fuera de Docker. En Docker, las variables vienen de `docker-compose.yml`; auth-service y content-service no publican puertos y solo se alcanzan dentro de la red de Docker.

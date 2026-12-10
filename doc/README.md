@@ -28,7 +28,8 @@ doc/
     ├── 09-cuadernos-materiales-y-plantillas.md
     ├── 10-roadmap.md
     ├── 11-capitulo-recursos-notas-y-edicion.md
-    └── 12-visor-de-avance.md
+    ├── 12-visor-de-avance.md
+    └── 13-libros-pdf.md
 ```
 
 | Carpeta | Qué contiene | Empieza por |

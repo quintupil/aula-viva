@@ -8,6 +8,7 @@ import {
   type ChapterDetail,
   type ChapterEditableKind,
   type ChapterNote,
+  bookPdfUrl,
   errorMessage,
   studioApi,
 } from '../../studio/api'
@@ -62,6 +63,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
   return (
     <div className="space-y-6">
       <ChapterReadingBar nodeId={nodeId} reading={detail.reading} onChanged={reload} />
+      {detail.pdf && <ChapterPdf materialId={detail.material.id} page={detail.pdf.page} pageEnd={detail.pdf.pageEnd} />}
       <ArtifactCard
         key={`summary-${detail.summary?.id ?? 'none'}`}
         nodeId={nodeId}
@@ -90,6 +92,31 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
       <ChapterNotes key={nodeId} nodeId={nodeId} courseId={courseId} notes={detail.notes} onChanged={reload} />
       <ChapterAttachments scope={{ node: nodeId }} attachments={detail.attachments} onChanged={reload} />
     </div>
+  )
+}
+
+/**
+ * Libro en PDF (fase 4, D12-e): el capítulo en el visor del navegador, abierto en su primera
+ * página (`#page=N`). Se carga solo al desplegarlo, porque el PDF puede pesar mucho.
+ */
+function ChapterPdf({ materialId, page, pageEnd }: { materialId: string; page: number; pageEnd: number | null }) {
+  const [open, setOpen] = useState(false)
+  const url = bookPdfUrl(materialId, page)
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" className="font-semibold hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? '▾' : '▸'} 📕 Leer en el PDF
+          <span className="ml-2 text-sm font-normal text-slate-500">
+            {pageEnd && pageEnd !== page ? `págs. ${page}–${pageEnd} del archivo` : `pág. ${page} del archivo`}
+          </span>
+        </button>
+        <a href={url} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+          Abrir en otra pestaña ↗
+        </a>
+      </div>
+      {open && <iframe title="PDF del capítulo" src={url} className="mt-3 h-[80vh] w-full rounded border border-slate-200 dark:border-slate-700" />}
+    </Card>
   )
 }
 

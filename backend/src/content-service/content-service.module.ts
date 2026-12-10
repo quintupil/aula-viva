@@ -15,6 +15,8 @@ import { AttachmentService } from './studio/attachment.service.js';
 import { ChapterService } from './studio/chapter.service.js';
 import { ReadingService } from './studio/reading.service.js';
 import { ProgressService } from './progress/progress.service.js';
+import { BookController } from './book/book.controller.js';
+import { BookService } from './book/book.service.js';
 import { NoteService } from './studio/note.service.js';
 import { NotebookService } from './studio/notebook.service.js';
 import { OutlineService } from './studio/outline.service.js';
@@ -29,6 +31,7 @@ import { NotebooksMaterialsTemplates1796880000000 } from './migrations/179688000
 import { ChapterNotes1797100000000 } from './migrations/1797100000000-chapter-notes.js';
 import { FilesAndAttachments1797200000000 } from './migrations/1797200000000-files-and-attachments.js';
 import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading-progress.js';
+import { BookPdf1797400000000 } from './migrations/1797400000000-book-pdf.js';
 
 @Module({
   imports: [
@@ -57,6 +60,7 @@ import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading
           ChapterNotes1797100000000,
           FilesAndAttachments1797200000000,
           ReadingProgress1797300000000,
+          BookPdf1797400000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
@@ -67,7 +71,7 @@ import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading
       },
     }),
   ],
-  controllers: [HealthController, CatalogController, StudioController, ProcessingController],
+  controllers: [HealthController, CatalogController, StudioController, ProcessingController, BookController],
   providers: [
     CatalogService,
     ImportService,
@@ -82,6 +86,7 @@ import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading
     AttachmentService,
     ReadingService,
     ProgressService,
+    BookService,
     ProcessingService,
   ],
 })

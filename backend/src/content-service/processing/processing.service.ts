@@ -392,7 +392,7 @@ export async function releaseExpiredJobs(m: EntityManager): Promise<number> {
  * Libera un trabajo tomado que no terminó: descarta los borradores que guardó (la versión
  * anterior vuelve a ser la vigente) y lo deja en cola o fallido según sus intentos.
  */
-async function releaseJob(m: EntityManager, job: ProcessingJob, message: string): Promise<'queued' | 'failed'> {
+export async function releaseJob(m: EntityManager, job: ProcessingJob, message: string): Promise<'queued' | 'failed'> {
   await discardJobDrafts(m, job.id);
   const status = statusAfterFailure(job.attempts, job.maxAttempts);
   assertJobMove(job.status, status);

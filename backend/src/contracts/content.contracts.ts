@@ -49,6 +49,17 @@ export const ContentPatterns = {
   materialReading: 'content.material.reading',
   // D11: visor de avance del roadmap.
   progressGet: 'content.progress.get',
+  // Fase 4: libros en PDF (doc/as-to-be/13-libros-pdf.md).
+  bookAttachPdf: 'content.book.attachPdf',
+  bookGet: 'content.book.get',
+  bookParseToc: 'content.book.parseToc',
+  bookConfirm: 'content.book.confirm',
+  bookResolvePdf: 'content.book.resolvePdf',
+  // Worker (sin dueño: solo se alcanza dentro de la red de Docker).
+  workerClaim: 'content.worker.claim',
+  workerSavePages: 'content.worker.savePages',
+  workerCompletePdf: 'content.worker.completePdf',
+  workerFail: 'content.worker.fail',
   chapterArtifactRestore: 'content.chapter.artifactRestore',
   // D10, iteración 2: archivos y enlaces. Los bytes los guarda el gateway; aquí van los metadatos.
   attachmentFileCreate: 'content.attachment.fileCreate',

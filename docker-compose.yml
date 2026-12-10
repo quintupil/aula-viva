@@ -63,6 +63,24 @@ services:
       postgres:
         condition: service_healthy
 
+  # Fase 4 (D12-a): toma los trabajos worker_local (leer PDF) y lee los archivos del volumen
+  # `files` en solo lectura. Sin puertos: solo habla con content-service por TCP.
+  worker:
+    build:
+      context: ./backend
+      args:
+        APP: worker
+    restart: unless-stopped
+    environment:
+      CONTENT_SERVICE_HOST: content-service
+      CONTENT_SERVICE_PORT: 3002
+      FILES_DIR: /data/files
+      WORKER_POLL_MS: ${WORKER_POLL_MS:-5000}
+    volumes:
+      - files:/data/files:ro
+    depends_on:
+      - content-service
+
   # Única entrada HTTP pública del backend.
   api-gateway:
     build:

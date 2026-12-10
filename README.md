@@ -60,6 +60,7 @@ npm run dev:build        # terminal 1: compila en modo watch
 npm run dev:auth         # terminal 2
 npm run dev:content      # terminal 3
 npm run dev:gateway      # terminal 4
+npm run dev:worker       # terminal 5 (opcional): lee los PDF de los libros (fase 4)
 ```
 
 Los servicios leen `../.env`. Ojo: si los contenedores también están corriendo, los puertos 3000, 3001 y 3002 quedan ocupados.

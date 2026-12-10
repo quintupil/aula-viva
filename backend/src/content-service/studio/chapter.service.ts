@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, In, QueryFailedError } from 'typeorm';
+import { DataSource, In, IsNull, Not, QueryFailedError } from 'typeorm';
 import type {
   ChapterArtifactVersionView,
   ChapterArtifactView,
@@ -73,6 +73,11 @@ export class ChapterService {
       source: source ? { id: source.id, status: source.status } : null,
       attachments: await this.attachments.listForNode(m, node),
       reading: await chapterReading(m, node.id),
+      pdf:
+        node.pageStart !== null &&
+        (await m.exists(Source, { where: { materialId: material.id, kind: 'pdf', nodeId: IsNull(), fileId: Not(IsNull()), status: Not('discarded') } }))
+          ? { page: node.pageStart, pageEnd: node.pageEnd }
+          : null,
     };
   }
 
