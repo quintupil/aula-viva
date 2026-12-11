@@ -5,6 +5,7 @@ import {
   artifactTitle,
   assertOutputKind,
   cleanArtifactMarkdown,
+  keepsSourceStatus,
   leaseUntil,
   missingOutputs,
   nodePath,
@@ -64,17 +65,27 @@ describe('processing-rules', () => {
     expect([...AGENT_TASKS].sort()).toEqual([
       'format_and_summarize',
       'generate_guiding_questions',
+      'generate_quiz',
       'generate_study_guide',
       'propose_book_outline',
       'summarize_book_chapter',
       'summarize_doc_page',
       'translate_book_chapter',
     ]);
-    expect(taskTemplate('generate_quiz')).toBeUndefined();
+    expect(taskTemplate('generate_flashcards')).toBeUndefined();
     // Las tareas que encola un nivel de plantilla dejan el texto de estudio del capítulo.
     for (const task of ['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page', 'translate_book_chapter'] as const) {
       expect(taskTemplate(task)!.outputs.some((o) => o.kind === 'summary')).toBe(true);
     }
+  });
+
+  it('fase 6, iteración 1: generate_quiz entrega por aula_guardar_preguntas y no toca el recurso', () => {
+    const quiz = taskTemplate('generate_quiz')!;
+    expect(quiz.outputs).toEqual([]);
+    expect(quiz.instructions).toContain('aula_guardar_preguntas');
+    expect(keepsSourceStatus('generate_quiz')).toBe(true);
+    expect(keepsSourceStatus('translate_book_chapter')).toBe(false);
+    expect(keepsSourceStatus('generate_guiding_questions')).toBe(false);
   });
 
   it('fase 4, iteración 2: preguntas guía, guía de estudio e índice', () => {

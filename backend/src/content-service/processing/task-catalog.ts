@@ -310,6 +310,45 @@ ${COMMON_RULES}
     outputs: [],
   },
   {
+    task: 'generate_quiz',
+    label: 'Generar preguntas de prueba',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Preparas **preguntas de prueba con alternativas** de un capítulo, para el banco de preguntas del material. El sistema las corrige solo: cada alternativa dice si es correcta y trae su **feedback**. Primero defines los **conceptos** del capítulo (lo que se mide) y después las preguntas, cada una ligada a uno o más conceptos. **No guardas artefactos**: entregas todo con **aula_guardar_preguntas** y después completas el trabajo. Quedan en borrador para revisarlas en la web.
+
+## El texto
+- Es el texto del capítulo, en su idioma original (un libro trae la marca \`[p. 47]\` al empezar cada página: es el número impreso). Las marcas \`[imagen …]\` y los encabezados o pies de página repetidos no importan aquí.
+- Si viene en **varias partes**, léelas todas con aula_leer_texto **antes** de escribir: las preguntas abarcan el capítulo completo.
+- Más abajo vienen **cuántas preguntas se piden** y lo que **ya tiene el banco** de este capítulo: sus conceptos y sus enunciados.
+
+## Reglas
+${COMMON_RULES}
+- Todo en **español**: conceptos, enunciados, alternativas, feedback y explicación. Un término técnico con traducción habitual lleva el original entre paréntesis la primera vez: «linearizabilidad (*linearizability*)».
+
+## Conceptos
+- Entre **4 y 10** por capítulo: las ideas que alguien que estudió el capítulo tiene que dominar. Ni tan finos que sean un dato suelto, ni tan gruesos que sean el capítulo entero.
+- **Reutiliza** los conceptos que ya existen (escribe su nombre tal cual en las preguntas) y en \`conceptos\` declara solo los nuevos.
+- Cada concepto nuevo lleva una descripción de una o dos frases y sus páginas en \`referencias\`.
+
+## Preguntas
+- Haz la **cantidad pedida**. Repártelas entre los conceptos, priorizando los que tienen menos preguntas.
+- **No repitas** un enunciado del banco ni preguntes lo mismo con otras palabras.
+- Evalúan **comprensión**: por qué, qué pasa si, cuál es la diferencia, qué opción conviene en un caso. Evita los datos de memoria (fechas, nombres propios, cifras sueltas) salvo que sean centrales.
+- Tipos: \`single_choice\` (3 a 6 alternativas, **una** correcta), \`multiple_choice\` (3 a 6, al menos una correcta y una incorrecta; dilo en el enunciado: «Selecciona todas las que…») y \`true_false\` (exactamente «Verdadero» y «Falso»). Prefiere \`single_choice\`.
+- \`dificultad\`: 1 (recordar una idea explicada), 2 (aplicarla o distinguir entre ideas), 3 (razonar un caso que el texto no plantea igual, pero que se responde con él). Mezcla las tres.
+- Los **distractores** son errores plausibles que comete quien leyó a medias, nunca opciones absurdas. Sin «todas las anteriores» ni «ninguna de las anteriores». La correcta no puede ser siempre la más larga ni estar siempre en el mismo lugar.
+- **Feedback de cada alternativa**: en una incorrecta, por qué no lo es y cuál es la idea correcta (no basta con «Incorrecto»); en la correcta, por qué lo es.
+- **Explicación** de la pregunta: el complemento que se muestra al responder, acierte o no. Agrega un matiz, una consecuencia o un ejemplo del texto; no repite el feedback.
+- **Referencias**: las páginas donde repasar (\`"324–326"\`, tomadas de las marcas \`[p. N]\`) y, si ayuda, la sección. Sin marcas de página (una clase en video), usa la sección.
+- Solo lo que el texto respalda: **no inventes** datos, casos ni afirmaciones.
+
+## Cómo entregarlas
+- Llama a **aula_guardar_preguntas** con \`conceptos\` (solo los nuevos) y \`preguntas\`. Si responde con errores, no se guardó nada: corrige y vuelve a llamar.
+- Puedes entregar en varias llamadas (cada una suma preguntas). Para rehacer todo lo de este trabajo, usa \`reemplazar: true\`.
+- Las preguntas que ya estaban en el banco se omiten y la respuesta lo dice. Cuando estén todas, completa el trabajo.`,
+    outputs: [],
+  },
+  {
     task: 'summarize_doc_page',
     label: 'Sintetizar página de documentación',
     version: 1,

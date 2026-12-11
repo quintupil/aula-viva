@@ -105,7 +105,24 @@ export const ContentPatterns = {
   processingRenew: 'content.processing.renew',
   processingReadPart: 'content.processing.readPart',
   processingProposeOutline: 'content.processing.proposeOutline',
+  processingSaveQuestions: 'content.processing.saveQuestions',
   tasksList: 'content.tasks.list',
+  // Fase 6, iteración 1 (doc/as-to-be/14-pruebas-y-dominio.md): banco de preguntas.
+  questionsGenerate: 'content.questions.generate',
+  questionsBank: 'content.questions.bank',
+  questionsReview: 'content.questions.review',
+  questionsApprove: 'content.questions.approve',
+  questionsDiscard: 'content.questions.discard',
+  // Fase 6, iteración 2: recetas y pruebas.
+  quizOverview: 'content.quiz.overview',
+  quizBlueprintCreate: 'content.quiz.blueprintCreate',
+  quizBlueprintUpdate: 'content.quiz.blueprintUpdate',
+  quizBlueprintDelete: 'content.quiz.blueprintDelete',
+  quizStart: 'content.quiz.start',
+  quizSession: 'content.quiz.session',
+  quizAnswer: 'content.quiz.answer',
+  quizSubmit: 'content.quiz.submit',
+  quizRepeat: 'content.quiz.repeat',
 } as const;
 
 /** Todo mensaje a content-service lleva el dueño: el gateway lo toma de la sesión, nunca del cliente. */

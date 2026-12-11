@@ -19,6 +19,15 @@ import type {
   SourceKind,
   SourceStatus,
 } from '../contracts/content.contracts.js';
+import type {
+  BankStatus,
+  QuestionType,
+  QuizConfig,
+  QuizSessionStatus,
+  QuizSettings,
+  SelectionStrategy,
+  SourceRef,
+} from '../contracts/study.contracts.js';
 import type { OutlineImporter, TemplateField, TemplateLevel } from '../contracts/template.contracts.js';
 
 @Entity('categories')
@@ -273,7 +282,117 @@ export class SourcePageImage {
   @Column({ type: 'integer' }) height: number;
 }
 
+/** Lo que se mide (fase 6, D13-a): una idea de un capítulo, con las páginas donde se explica. */
+@Entity({ name: 'concepts' })
+export class Concept {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ name: 'job_id', type: 'uuid', nullable: true }) jobId: string | null;
+  @Column({ type: 'varchar', length: 120 }) name: string;
+  @Column({ type: 'text', nullable: true }) description: string | null;
+  @Column({ name: 'source_refs', type: 'jsonb', default: () => `'[]'::jsonb` }) sourceRefs: SourceRef[];
+  @Column({ name: 'review_status', type: 'varchar', length: 20, default: 'draft' }) reviewStatus: BankStatus;
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+}
+
+/** Pregunta del banco (fase 6): solo las `approved` entran en las pruebas. */
+@Entity({ name: 'questions' })
+export class Question {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ name: 'job_id', type: 'uuid', nullable: true }) jobId: string | null;
+  @Column({ type: 'varchar', length: 20 }) type: QuestionType;
+  @Column({ type: 'text' }) stem: string;
+  @Column({ type: 'smallint', default: 2 }) difficulty: number;
+  /** El complemento que se muestra siempre, también al acertar. */
+  @Column({ type: 'text', default: '' }) explanation: string;
+  @Column({ name: 'source_refs', type: 'jsonb', default: () => `'[]'::jsonb` }) sourceRefs: SourceRef[];
+  @Column({ name: 'review_status', type: 'varchar', length: 20, default: 'draft' }) reviewStatus: BankStatus;
+  @Column({ type: 'integer', default: 1 }) version: number;
+  @Column({ type: 'char', length: 64 }) checksum: string;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** Alternativa de una pregunta, con el feedback de elegirla (D13-b). */
+@Entity({ name: 'question_options' })
+export class QuestionOption {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'question_id', type: 'uuid' }) questionId: string;
+  @Column({ type: 'smallint' }) position: number;
+  @Column({ type: 'text' }) text: string;
+  @Column({ name: 'is_correct', type: 'boolean' }) isCorrect: boolean;
+  @Column({ type: 'text' }) feedback: string;
+}
+
+@Entity({ name: 'question_concepts' })
+export class QuestionConcept {
+  @Column({ name: 'question_id', type: 'uuid', primary: true }) questionId: string;
+  @Column({ name: 'concept_id', type: 'uuid', primary: true }) conceptId: string;
+  @Column({ type: 'real', default: 1 }) weight: number;
+}
+
+/** Receta de prueba (fase 6, iteración 2, D13-c): lo que se filtra en columnas, el resto en `settings`. */
+@Entity({ name: 'quiz_blueprints' })
+export class QuizBlueprint {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
+  @Column({ type: 'varchar', length: 120 }) name: string;
+  @Column({ name: 'question_count', type: 'smallint' }) questionCount: number;
+  @Column({ name: 'time_limit_seconds', type: 'integer', nullable: true }) timeLimitSeconds: number | null;
+  @Column({ name: 'scope_node_ids', type: 'uuid', array: true, default: () => `'{}'` }) scopeNodeIds: string[];
+  @Column({ name: 'selection_strategy', type: 'varchar', length: 20, default: 'random' }) selectionStrategy: SelectionStrategy;
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` }) settings: Partial<QuizSettings>;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** Una prueba rendida (D13-d, D13-e): copia de la configuración y el plazo que fija el servidor. */
+@Entity({ name: 'quiz_sessions' })
+export class QuizSession {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ name: 'material_id', type: 'uuid' }) materialId: string;
+  @Column({ name: 'blueprint_id', type: 'uuid', nullable: true }) blueprintId: string | null;
+  @Column({ type: 'varchar', length: 120 }) name: string;
+  @Column({ name: 'config_snapshot', type: 'jsonb' }) config: QuizConfig;
+  @Column({ type: 'varchar', length: 20, default: 'in_progress' }) status: QuizSessionStatus;
+  @Column({ type: 'jsonb', default: () => `'[]'::jsonb` }) warnings: string[];
+  @Column({ name: 'started_at', type: 'timestamptz', default: () => 'now()' }) startedAt: Date;
+  @Column({ name: 'deadline_at', type: 'timestamptz', nullable: true }) deadlineAt: Date | null;
+  @Column({ name: 'submitted_at', type: 'timestamptz', nullable: true }) submittedAt: Date | null;
+  @Column({ name: 'question_total', type: 'smallint' }) questionTotal: number;
+  @Column({ name: 'correct_count', type: 'smallint', default: 0 }) correctCount: number;
+  @Column({ type: 'real', nullable: true }) score: number | null;
+}
+
+/** Pregunta sorteada en una prueba, con el orden de sus alternativas y la respuesta. */
+@Entity({ name: 'quiz_session_items' })
+export class QuizSessionItem {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'session_id', type: 'uuid' }) sessionId: string;
+  @Column({ name: 'question_id', type: 'uuid' }) questionId: string;
+  @Column({ name: 'question_version', type: 'integer' }) questionVersion: number;
+  @Column({ type: 'smallint' }) position: number;
+  @Column({ name: 'option_order', type: 'uuid', array: true }) optionOrder: string[];
+  @Column({ name: 'selected_option_ids', type: 'uuid', array: true, nullable: true }) selectedOptionIds: string[] | null;
+  @Column({ name: 'is_correct', type: 'boolean', nullable: true }) isCorrect: boolean | null;
+  @Column({ name: 'answered_at', type: 'timestamptz', nullable: true }) answeredAt: Date | null;
+  @Column({ name: 'time_spent_ms', type: 'integer', nullable: true }) timeSpentMs: number | null;
+}
+
 export const CONTENT_ENTITIES = [
+  QuizBlueprint,
+  QuizSession,
+  QuizSessionItem,
+  Concept,
+  Question,
+  QuestionOption,
+  QuestionConcept,
   SourcePage,
   SourcePageImage,
   Category,

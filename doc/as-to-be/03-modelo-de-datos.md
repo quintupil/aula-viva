@@ -257,6 +257,8 @@ erDiagram
 
 PDF como recurso procesable (`sources.file_id`), repaso espaciado, pruebas y RAG. Cuelgan del material o del cuaderno, igual que los artefactos.
 
+> **Pruebas:** el diseño de `quiz_questions` y `quiz_attempts` de este diagrama quedó reemplazado por [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md). Ese documento propone un banco de preguntas con conceptos y alternativas con feedback, recetas de prueba, pruebas rendidas y el dominio por concepto. Aquí quedan solo las flashcards y el RAG.
+
 ```mermaid
 erDiagram
     files |o--o{ sources : "archivo de"
@@ -335,7 +337,10 @@ erDiagram
 | `reading_sessions` y `outline_nodes.read_at` | `content` | ✅ D11-a | `1797300000000-reading-progress` |
 | `source_pages`, `sources.file_id` y `sources.metadata` | `content` | ✅ fase 4, iteración 1 | `1797400000000-book-pdf` |
 | `source_page_images` | `content` | ✅ fase 4 | `1797600000000-book-images` |
-| `flashcards`, `review_logs`, `quiz_questions`, `quiz_attempts`, `chunks` | `content` | 🔜 | — |
+| `flashcards`, `review_logs`, `chunks` | `content` | 🔜 | — |
+| `concepts`, `questions`, `question_options`, `question_concepts` | `content` | ✅ fase 6, iteración 1 ([14](14-pruebas-y-dominio.md)) | `1797800000000-question-bank` |
+| `quiz_blueprints`, `quiz_sessions`, `quiz_session_items` | `content` | ✅ fase 6, iteración 2 ([14](14-pruebas-y-dominio.md)) | `1797900000000-quiz-sessions` |
+| `concept_mastery` | `content` | 🔜 fase 6, iteración 3 ([14](14-pruebas-y-dominio.md)) | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
 

@@ -1,0 +1,323 @@
+/**
+ * Contratos del estudio (fase 6, doc/as-to-be/14-pruebas-y-dominio.md). Iteración 1: el banco
+ * de preguntas. Claude Code genera conceptos y preguntas con alternativas (`generate_quiz` y la
+ * herramienta MCP `aula_guardar_preguntas`); quedan en borrador y se aprueban en Revisión.
+ */
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Max,
+  Min,
+  MinLength,
+} from 'class-validator';
+
+/** `open` queda para la iteración 4 (la corrige el worker): el agente todavía no puede guardarla. */
+export const QUESTION_TYPES = ['single_choice', 'multiple_choice', 'true_false', 'open'] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
+export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  single_choice: 'Selección única',
+  multiple_choice: 'Selección múltiple',
+  true_false: 'Verdadero o falso',
+  open: 'Abierta',
+};
+/** Tipos que acepta `aula_guardar_preguntas` en la iteración 1. */
+export const GENERATED_QUESTION_TYPES = ['single_choice', 'multiple_choice', 'true_false'] as const;
+
+/** Estado de una pregunta o un concepto del banco: solo los `approved` se usan en las pruebas. */
+export const BANK_STATUSES = ['draft', 'approved', 'retired'] as const;
+export type BankStatus = (typeof BANK_STATUSES)[number];
+
+/** Dónde se explica algo: las páginas impresas (`"324–330"`) y, si sirve, la sección. */
+export interface SourceRef {
+  pages?: string;
+  section?: string;
+}
+
+// ---------- Lo que entrega el agente (aula_guardar_preguntas) ----------
+
+export interface ConceptInput {
+  name: string;
+  description?: string;
+  sourceRefs?: SourceRef[];
+}
+
+export interface OptionInput {
+  text: string;
+  isCorrect: boolean;
+  feedback: string;
+}
+
+export interface QuestionInput {
+  type: QuestionType;
+  stem: string;
+  difficulty: number;
+  /** Nombres de conceptos: nuevos (en `concepts`) o que ya existen en el capítulo. */
+  concepts: string[];
+  explanation: string;
+  sourceRefs: SourceRef[];
+  options: OptionInput[];
+}
+
+export interface SaveQuestionsDto {
+  jobId: string;
+  concepts: ConceptInput[];
+  questions: QuestionInput[];
+  /** Borra antes las preguntas en borrador que guardó este trabajo. */
+  replace?: boolean;
+}
+
+export interface SavedQuestionsView {
+  jobId: string;
+  saved: number;
+  /** Preguntas que no se guardaron porque ya estaban en el banco (o repetidas en la llamada). */
+  skipped: string[];
+  conceptsCreated: number;
+  /** Preguntas en borrador de este trabajo después de guardar. */
+  jobDrafts: number;
+}
+
+/** Contexto del banco que recibe el agente al tomar un `generate_quiz`. */
+export interface QuestionBankContext {
+  requested: number;
+  concepts: { name: string; description: string | null; status: BankStatus }[];
+  /** Enunciados que ya existen en el capítulo (no retirados): no hay que repetirlos. */
+  stems: string[];
+}
+
+// ---------- Web ----------
+
+/** Pedir preguntas de prueba de capítulos con texto (por número; vacío = los que no tienen). */
+export class GenerateQuestionsDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsInt({ each: true }) @Min(0, { each: true }) chapters?: number[];
+  @IsOptional() @IsInt() @Min(1) @Max(30) count?: number;
+}
+
+export interface QuestionQueueResult {
+  queued: number;
+  skipped: string[];
+}
+
+export class QuestionIdsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsUUID('all', { each: true }) ids: string[];
+}
+
+export interface QuestionBankChapter {
+  nodeId: string;
+  number: number | null;
+  title: string;
+  hasText: boolean;
+  approved: number;
+  draft: number;
+  concepts: number;
+  /** Hay un `generate_quiz` en cola o tomado para este capítulo. */
+  queued: boolean;
+}
+
+export interface QuestionBankView {
+  materialId: string;
+  /** Etiqueta del nivel de los capítulos («Capítulo», «Clase»…). */
+  chapterLabel: string;
+  chapters: QuestionBankChapter[];
+  totals: { approved: number; draft: number; concepts: number; queued: number };
+}
+
+export interface ReviewQuestionOption {
+  id: string;
+  text: string;
+  isCorrect: boolean;
+  feedback: string;
+}
+
+export interface ReviewQuestion {
+  id: string;
+  type: QuestionType;
+  stem: string;
+  difficulty: number;
+  explanation: string;
+  sourceRefs: SourceRef[];
+  concepts: string[];
+  options: ReviewQuestionOption[];
+}
+
+/** Preguntas en borrador de un mismo trabajo (un capítulo), para revisarlas juntas. */
+export interface ReviewQuestionGroup {
+  jobId: string | null;
+  createdAt: string;
+  material: { id: string; code: string | null; title: string; notebookId: string; notebookTitle: string } | null;
+  node: { id: string; number: number | null; title: string } | null;
+  /** Conceptos en borrador que usan estas preguntas (se aprueban con ellas). */
+  newConcepts: { id: string; name: string; description: string | null; sourceRefs: SourceRef[] }[];
+  questions: ReviewQuestion[];
+}
+
+export interface QuestionReviewResult {
+  approved?: number;
+  discarded?: number;
+  conceptsApproved?: number;
+  conceptsRemoved?: number;
+}
+
+// ---------- Iteración 2: recetas y pruebas (D13-c, D13-d, D13-e) ----------
+
+/** Estrategias de sorteo. La iteración 2 solo acepta `random`; las demás llegan con el dominio. */
+export const SELECTION_STRATEGIES = ['random', 'weak_first', 'unseen_first', 'spaced'] as const;
+export type SelectionStrategy = (typeof SELECTION_STRATEGIES)[number];
+export const AVAILABLE_STRATEGIES = ['random'] as const;
+
+export const QUIZ_SESSION_STATUSES = ['in_progress', 'submitted', 'expired', 'abandoned'] as const;
+export type QuizSessionStatus = (typeof QUIZ_SESSION_STATUSES)[number];
+
+/** Cuándo se ve el feedback: al responder cada pregunta, o recién al entregar la prueba. */
+export const FEEDBACK_MODES = ['immediate', 'end'] as const;
+export type FeedbackMode = (typeof FEEDBACK_MODES)[number];
+
+/** Opciones de `settings` (jsonb): crecen sin cambiar el esquema (D13-c). */
+export interface QuizSettings {
+  /** `end`: las respuestas se pueden cambiar hasta entregar y el resultado se ve al final. */
+  feedbackMode: FeedbackMode;
+  /** Barajar las alternativas al sortear (por omisión, sí). */
+  shuffleOptions: boolean;
+  /** No repetir preguntas de las últimas N pruebas cerradas del material, mientras alcancen (por omisión, 2). */
+  avoidRecent: number;
+}
+
+/** La configuración completa de una prueba: la de la receta, o la de una prueba rápida. */
+export interface QuizConfig {
+  questionCount: number;
+  /** null: sin límite de tiempo. */
+  timeLimitSeconds: number | null;
+  /** Capítulos del alcance; vacío = todo el material. */
+  scopeNodeIds: string[];
+  selectionStrategy: SelectionStrategy;
+  settings: QuizSettings;
+}
+
+/** Campos de la configuración en un DTO plano (sin objetos anidados que validar). */
+export class QuizConfigDto {
+  @IsOptional() @IsInt() @Min(1) @Max(100) questionCount?: number;
+  /** null o ausente: sin límite. Entre 1 minuto y 24 horas. */
+  @IsOptional() @IsInt() @Min(60) @Max(86_400) timeLimitSeconds?: number | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsUUID('all', { each: true }) scopeNodeIds?: string[];
+  @IsOptional() @IsIn(AVAILABLE_STRATEGIES) selectionStrategy?: SelectionStrategy;
+  @IsOptional() @IsBoolean() shuffleOptions?: boolean;
+  @IsOptional() @IsIn(FEEDBACK_MODES) feedbackMode?: FeedbackMode;
+  @IsOptional() @IsInt() @Min(0) @Max(20) avoidRecent?: number;
+}
+
+export class QuizBlueprintDto extends QuizConfigDto {
+  @IsString() @MinLength(1) @MaxLength(120) name: string;
+}
+
+/** Empezar una prueba: con una receta guardada, o rápida con su configuración. */
+export class StartQuizDto extends QuizConfigDto {
+  @IsOptional() @IsUUID() blueprintId?: string;
+  @IsOptional() @IsUUID() materialId?: string;
+}
+
+export class AnswerQuizItemDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(6) @IsUUID('all', { each: true }) selectedOptionIds: string[];
+}
+
+export interface QuizBlueprintView extends QuizConfig {
+  id: string;
+  materialId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuizSessionSummary {
+  id: string;
+  blueprintId: string | null;
+  /** Nombre de la receta al empezar (o «Prueba rápida»). */
+  name: string;
+  status: QuizSessionStatus;
+  startedAt: string;
+  deadlineAt: string | null;
+  submittedAt: string | null;
+  total: number;
+  answered: number;
+  /** null mientras una prueba con feedback al final sigue en curso (no se revela). */
+  correctCount: number | null;
+  /** 0 a 1; null mientras la prueba sigue en curso. */
+  score: number | null;
+  /** Cuánto se demoró, del inicio a la entrega (o al plazo); null mientras sigue en curso. */
+  durationSeconds: number | null;
+}
+
+export interface QuizChapter {
+  nodeId: string;
+  number: number | null;
+  title: string;
+  /** Preguntas aprobadas del capítulo: las que se pueden sortear. */
+  approved: number;
+}
+
+/** Pantalla «Pruebas» de un material: recetas, capítulos con preguntas e historial. */
+export interface QuizOverview {
+  materialId: string;
+  chapterLabel: string;
+  approvedQuestions: number;
+  chapters: QuizChapter[];
+  blueprints: QuizBlueprintView[];
+  sessions: QuizSessionSummary[];
+}
+
+/** Dónde repasar una pregunta: su capítulo, sus páginas y los conceptos que evalúa. */
+export interface QuizReview {
+  node: { id: string; number: number | null; title: string } | null;
+  sourceRefs: SourceRef[];
+  concepts: { name: string; sourceRefs: SourceRef[] }[];
+}
+
+/** Lo que se ve de una pregunta después de responderla (o al cerrar la prueba). */
+export interface QuizItemResult {
+  isCorrect: boolean;
+  correctOptionIds: string[];
+  /** El feedback de cada alternativa elegida (correcta o no). */
+  feedback: { optionId: string; text: string; isCorrect: boolean }[];
+  explanation: string;
+  review: QuizReview;
+}
+
+export interface QuizItemView {
+  id: string;
+  position: number;
+  type: QuestionType;
+  stem: string;
+  difficulty: number;
+  /** En el orden en que se muestran; sin decir cuál es la correcta. */
+  options: { id: string; text: string }[];
+  selectedOptionIds: string[] | null;
+  answeredAt: string | null;
+  /** Tiempo dedicado a la pregunta (se suma si la respuesta se cambia). */
+  timeSpentMs: number | null;
+  /** Solo si ya se respondió o la prueba está cerrada. */
+  result: QuizItemResult | null;
+}
+
+export interface QuizSessionView extends QuizSessionSummary {
+  materialId: string;
+  config: QuizConfig;
+  /** Hora del servidor al responder: la interfaz la usa para corregir la cuenta regresiva. */
+  serverNow: string;
+  /** Avisos al empezar (p. ej. el banco no alcanzó para la cantidad pedida). */
+  warnings: string[];
+  items: QuizItemView[];
+}
+
+/** Respuesta a una pregunta: el resultado y cómo va la prueba. */
+export interface QuizAnswerView {
+  item: QuizItemView;
+  answered: number;
+  correctCount: number | null;
+  total: number;
+}

@@ -13,8 +13,9 @@ import type {
   SavedArtifactView,
   TextPartView,
 } from '../../contracts/processing.contracts.js';
+import { GENERATED_QUESTION_TYPES, type SavedQuestionsView } from '../../contracts/study.contracts.js';
 import { ContentClient } from '../content/content-client.service.js';
-import { formatClaimedJob, formatPendingJobs, formatProposedOutline, formatTextPart } from './format.js';
+import { formatClaimedJob, formatPendingJobs, formatProposedOutline, formatSavedQuestions, formatTextPart } from './format.js';
 
 const jobId = z.uuid().describe('Id del trabajo (`job_id`), tal como lo devolvió aula_listar_pendientes o aula_tomar_trabajo.');
 const task = z.enum(JOB_TASKS).describe('Tarea de la cola, p. ej. format_and_summarize.');
@@ -25,6 +26,37 @@ const proposedChapter = z.object({
   pagina_inicio: z.number().int().min(1).describe('Página **del archivo** donde empieza (la de la marca «archivo N»), no la impresa.'),
 });
 type ProposedChapterInput = z.infer<typeof proposedChapter>;
+
+// aula_guardar_preguntas (fase 6): los límites finos y las reglas por tipo los aplica content-service.
+const reference = z.object({
+  paginas: z.string().max(200).optional().describe('Páginas impresas, p. ej. «324–326».'),
+  seccion: z.string().max(200).optional().describe('Sección del capítulo, si ayuda a ubicarlo.'),
+});
+const newConcept = z.object({
+  nombre: z.string().min(1).max(120).describe('Nombre corto del concepto, en español.'),
+  descripcion: z.string().max(1000).optional().describe('Una o dos frases.'),
+  referencias: z.array(reference).max(5).optional(),
+});
+const quizQuestion = z.object({
+  tipo: z.enum(GENERATED_QUESTION_TYPES).describe('single_choice, multiple_choice o true_false.'),
+  enunciado: z.string().min(1).max(2000),
+  dificultad: z.number().int().min(1).max(3).describe('1 recordar · 2 aplicar o distinguir · 3 razonar un caso.'),
+  conceptos: z.array(z.string().min(1).max(120)).min(1).max(5).describe('Nombres de los conceptos que evalúa: nuevos o ya existentes.'),
+  explicacion: z.string().min(1).max(2000).describe('Complemento que se muestra al responder, acierte o no.'),
+  referencias: z.array(reference).min(1).max(5).describe('Dónde repasar.'),
+  alternativas: z
+    .array(
+      z.object({
+        texto: z.string().min(1).max(500),
+        correcta: z.boolean(),
+        feedback: z.string().min(1).max(1000).describe('Por qué es correcta o por qué no, y cuál es la idea correcta.'),
+      }),
+    )
+    .min(2)
+    .max(6),
+});
+type ReferenceInput = z.infer<typeof reference>;
+const toRefs = (refs: ReferenceInput[] | undefined) => (refs ?? []).map((r) => ({ pages: r.paginas, section: r.seccion }));
 const toChapter = (c: ProposedChapterInput) => ({ number: c.numero, title: c.titulo, pageStart: c.pagina_inicio });
 
 /**
@@ -147,6 +179,42 @@ export class AulaTools {
       },
     });
     return formatProposedOutline(view);
+  }
+
+  @Tool({
+    name: 'aula_guardar_preguntas',
+    title: 'Guardar preguntas de prueba',
+    description:
+      'Solo para la tarea generate_quiz: guarda en borrador los conceptos nuevos del capítulo y las preguntas con alternativas (cada una con su feedback). Si la entrega tiene errores no guarda nada y los lista: corrige y vuelve a llamar. Cada llamada suma preguntas; reemplazar: true borra antes las de este trabajo. Las que ya están en el banco se omiten. Renueva el lease.',
+    inputSchema: z.object({
+      job_id: jobId,
+      conceptos: z.array(newConcept).max(30).describe('Solo los conceptos nuevos; los que ya existen se usan por su nombre.'),
+      preguntas: z.array(quizQuestion).min(1).max(30),
+      reemplazar: z.boolean().optional().describe('true: borra antes las preguntas en borrador de este trabajo.'),
+    }),
+  })
+  async saveQuestions(
+    input: { job_id: string; conceptos: z.infer<typeof newConcept>[]; preguntas: z.infer<typeof quizQuestion>[]; reemplazar?: boolean },
+    _ctx: McpContext,
+    @CurrentUser() user: PublicUser,
+  ) {
+    const view = await this.content.call<SavedQuestionsView>(ContentPatterns.processingSaveQuestions, user.id, {
+      dto: {
+        jobId: input.job_id,
+        replace: input.reemplazar === true,
+        concepts: input.conceptos.map((c) => ({ name: c.nombre, description: c.descripcion, sourceRefs: toRefs(c.referencias) })),
+        questions: input.preguntas.map((q) => ({
+          type: q.tipo,
+          stem: q.enunciado,
+          difficulty: q.dificultad,
+          concepts: q.conceptos,
+          explanation: q.explicacion,
+          sourceRefs: toRefs(q.referencias),
+          options: q.alternativas.map((a) => ({ text: a.texto, isCorrect: a.correcta, feedback: a.feedback })),
+        })),
+      },
+    });
+    return formatSavedQuestions(view);
   }
 
   @Tool({

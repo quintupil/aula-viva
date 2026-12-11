@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Breadcrumbs, Card, EmptyState } from '../../components/ui'
 import { Markdown } from '../../components/Markdown'
 import { reloadCatalog } from '../../content'
-import { errorMessage, type ReviewItem, studioApi } from '../../studio/api'
+import { errorMessage, type ReviewItem, type ReviewQuestionGroup, studioApi } from '../../studio/api'
 import { dangerButton, inputClass, Notice, primaryButton, secondaryButton } from '../../studio/ui'
+import { QuestionGroupCard } from './ReviewQuestions'
 
 const KIND_LABELS: Record<string, string> = {
   summary: 'Síntesis',
@@ -20,14 +21,18 @@ const KIND_LABELS: Record<string, string> = {
  */
 export function ReviewPage() {
   const [items, setItems] = useState<ReviewItem[] | null>(null)
+  const [groups, setGroups] = useState<ReviewQuestionGroup[]>([])
   const [flash, setFlash] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
     let active = true
-    studioApi
-      .review()
-      .then((list) => active && setItems(list))
+    Promise.all([studioApi.review(), studioApi.reviewQuestions()])
+      .then(([list, questions]) => {
+        if (!active) return
+        setItems(list)
+        setGroups(questions)
+      })
       .catch((error: unknown) => active && setFlash({ kind: 'error', message: errorMessage(error) }))
     return () => {
       active = false
@@ -50,7 +55,8 @@ export function ReviewPage() {
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Revisión' }]} />
       <h1 className="text-2xl font-bold tracking-tight">Revisión</h1>
       <p className="mt-1 mb-6 text-sm text-slate-500">
-        Síntesis y otros artefactos en borrador. Al aprobar todos los de una transcripción, esta pasa a «Aprobado».
+        Síntesis, otros artefactos y preguntas de prueba en borrador. Al aprobar todos los artefactos de una transcripción, esta pasa a
+        «Aprobado». Solo las preguntas aprobadas entran en las pruebas.
       </p>
       {flash && (
         <div className="mb-4">
@@ -59,12 +65,15 @@ export function ReviewPage() {
       )}
       {items === null ? (
         <p className="text-sm text-slate-500">Cargando…</p>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && groups.length === 0 ? (
         <EmptyState>No hay nada por revisar. Lo que procese Claude Code (fase 3) aparecerá aquí.</EmptyState>
       ) : (
         <div className="space-y-6">
           {items.map((item) => (
             <ReviewCard key={item.id} item={item} act={act} />
+          ))}
+          {groups.map((group) => (
+            <QuestionGroupCard key={group.jobId ?? group.node?.id ?? group.createdAt} group={group} act={act} />
           ))}
         </div>
       )}

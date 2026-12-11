@@ -38,6 +38,7 @@ export const JOB_TASK_LABELS: Record<string, string> = {
   generate_study_guide: 'Generar la guía de estudio',
   generate_guiding_questions: 'Generar preguntas guía',
   propose_book_outline: 'Proponer el índice del libro',
+  generate_quiz: 'Generar preguntas de prueba',
 }
 
 export type SourceKind = 'transcript' | 'markdown' | 'pdf' | 'url' | 'text'
@@ -298,6 +299,167 @@ export interface BookTaskState {
   status: JobStatus
   error: string | null
 }
+// ---------- Fase 6, iteración 1: banco de preguntas ----------
+
+export type QuestionType = 'single_choice' | 'multiple_choice' | 'true_false' | 'open'
+export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  single_choice: 'Selección única',
+  multiple_choice: 'Selección múltiple',
+  true_false: 'Verdadero o falso',
+  open: 'Abierta',
+}
+export interface SourceRef {
+  pages?: string
+  section?: string
+}
+export interface QuestionBankChapter {
+  nodeId: string
+  number: number | null
+  title: string
+  hasText: boolean
+  approved: number
+  draft: number
+  concepts: number
+  queued: boolean
+}
+export interface QuestionBankView {
+  materialId: string
+  chapterLabel: string
+  chapters: QuestionBankChapter[]
+  totals: { approved: number; draft: number; concepts: number; queued: number }
+}
+export interface ReviewQuestion {
+  id: string
+  type: QuestionType
+  stem: string
+  difficulty: number
+  explanation: string
+  sourceRefs: SourceRef[]
+  concepts: string[]
+  options: { id: string; text: string; isCorrect: boolean; feedback: string }[]
+}
+export interface ReviewQuestionGroup {
+  jobId: string | null
+  createdAt: string
+  material: MaterialRef | null
+  node: { id: string; number: number | null; title: string } | null
+  newConcepts: { id: string; name: string; description: string | null; sourceRefs: SourceRef[] }[]
+  questions: ReviewQuestion[]
+}
+export interface QuestionReviewResult {
+  approved?: number
+  discarded?: number
+  conceptsApproved?: number
+  conceptsRemoved?: number
+}
+// ---------- Fase 6, iteración 2: pruebas ----------
+
+export type QuizSessionStatus = 'in_progress' | 'submitted' | 'expired' | 'abandoned'
+export const QUIZ_STATUS_LABELS: Record<QuizSessionStatus, string> = {
+  in_progress: 'En curso',
+  submitted: 'Entregada',
+  expired: 'Se acabó el tiempo',
+  abandoned: 'Abandonada',
+}
+export type FeedbackMode = 'immediate' | 'end'
+export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
+  immediate: 'feedback al responder',
+  end: 'feedback al entregar',
+}
+export interface QuizSettings {
+  feedbackMode: FeedbackMode
+  shuffleOptions: boolean
+  avoidRecent: number
+}
+export interface QuizConfig {
+  questionCount: number
+  timeLimitSeconds: number | null
+  scopeNodeIds: string[]
+  selectionStrategy: 'random' | 'weak_first' | 'unseen_first' | 'spaced'
+  settings: QuizSettings
+}
+/** Lo que se envía al crear una receta o empezar una prueba rápida. */
+export interface QuizConfigForm {
+  questionCount: number
+  timeLimitSeconds: number | null
+  scopeNodeIds: string[]
+  feedbackMode: FeedbackMode
+  shuffleOptions: boolean
+  avoidRecent: number
+}
+export interface QuizBlueprint extends QuizConfig {
+  id: string
+  materialId: string
+  name: string
+  createdAt: string
+  updatedAt: string
+}
+export interface QuizSessionSummary {
+  id: string
+  blueprintId: string | null
+  name: string
+  status: QuizSessionStatus
+  startedAt: string
+  deadlineAt: string | null
+  submittedAt: string | null
+  total: number
+  answered: number
+  /** null mientras una prueba con feedback al entregar sigue en curso. */
+  correctCount: number | null
+  score: number | null
+  durationSeconds: number | null
+}
+export interface QuizOverview {
+  materialId: string
+  chapterLabel: string
+  approvedQuestions: number
+  chapters: { nodeId: string; number: number | null; title: string; approved: number }[]
+  blueprints: QuizBlueprint[]
+  sessions: QuizSessionSummary[]
+}
+export interface QuizItemResult {
+  isCorrect: boolean
+  correctOptionIds: string[]
+  feedback: { optionId: string; text: string; isCorrect: boolean }[]
+  explanation: string
+  review: {
+    node: { id: string; number: number | null; title: string } | null
+    sourceRefs: SourceRef[]
+    concepts: { name: string; sourceRefs: SourceRef[] }[]
+  }
+}
+export interface QuizItem {
+  id: string
+  position: number
+  type: QuestionType
+  stem: string
+  difficulty: number
+  options: { id: string; text: string }[]
+  selectedOptionIds: string[] | null
+  answeredAt: string | null
+  timeSpentMs: number | null
+  result: QuizItemResult | null
+}
+export interface QuizSession extends QuizSessionSummary {
+  materialId: string
+  config: QuizConfig
+  serverNow: string
+  warnings: string[]
+  items: QuizItem[]
+}
+export interface QuizAnswer {
+  item: QuizItem
+  answered: number
+  correctCount: number | null
+  total: number
+}
+
+/** «pp. 324–326 · Linearizabilidad»: una página es «p.», un rango o una lista, «pp.». */
+export const formatRefs = (refs: SourceRef[]) =>
+  refs
+    .map((r) => [r.pages ? `${/[–—\-,]/.test(r.pages) ? 'pp.' : 'p.'} ${r.pages}` : '', r.section ?? ''].filter(Boolean).join(' · '))
+    .join('; ')
+
 export interface BookQueueResult {
   queued: number
   skipped: string[]
@@ -555,6 +717,29 @@ export const studioApi = {
   jobs: (params: { status?: JobStatus; materialId?: string } = {}) => request<JobView[]>(`/jobs${query(params)}`),
   retryJob: (id: string) => request<unknown>(`/jobs/${id}/retry`, json('POST')),
   cancelJob: (id: string) => request<unknown>(`/jobs/${id}/cancel`, json('POST')),
+
+  questionBank: (materialId: string) => request<QuestionBankView>(`/materials/${materialId}/questions/bank`),
+  generateQuestions: (materialId: string, chapters: number[], count?: number) =>
+    request<BookQueueResult>(
+      `/materials/${materialId}/questions/generate`,
+      json('POST', { ...(chapters.length ? { chapters } : {}), ...(count ? { count } : {}) }),
+    ),
+  reviewQuestions: (materialId?: string) => request<ReviewQuestionGroup[]>(`/review/questions${query({ materialId })}`),
+  approveQuestions: (ids: string[]) => request<QuestionReviewResult>('/questions/approve', json('POST', { ids })),
+  discardQuestions: (ids: string[]) => request<QuestionReviewResult>('/questions/discard', json('POST', { ids })),
+
+  quizOverview: (materialId: string) => request<QuizOverview>(`/materials/${materialId}/quizzes`),
+  createQuizBlueprint: (materialId: string, body: QuizConfigForm & { name: string }) =>
+    request<QuizBlueprint>(`/materials/${materialId}/quiz-blueprints`, json('POST', body)),
+  updateQuizBlueprint: (id: string, body: QuizConfigForm & { name: string }) => request<QuizBlueprint>(`/quiz-blueprints/${id}`, json('PUT', body)),
+  deleteQuizBlueprint: (id: string) => request<unknown>(`/quiz-blueprints/${id}`, json('DELETE')),
+  startQuiz: (body: { blueprintId: string } | ({ materialId: string } & QuizConfigForm)) => request<QuizSession>('/quiz-sessions', json('POST', body)),
+  quizSession: (id: string) => request<QuizSession>(`/quiz-sessions/${id}`),
+  answerQuiz: (id: string, itemId: string, selectedOptionIds: string[]) =>
+    request<QuizAnswer>(`/quiz-sessions/${id}/items/${itemId}`, json('PUT', { selectedOptionIds })),
+  repeatQuiz: (id: string, body: { timeLimitSeconds?: number | null; feedbackMode?: FeedbackMode } = {}) =>
+    request<QuizSession>(`/quiz-sessions/${id}/repeat`, json('POST', body)),
+  submitQuiz: (id: string) => request<QuizSession>(`/quiz-sessions/${id}/submit`, json('POST')),
 
   review: (materialId?: string) => request<ReviewItem[]>(`/review${query({ materialId })}`),
   approveArtifact: (id: string, contentMd?: string) =>

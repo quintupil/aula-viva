@@ -18,6 +18,7 @@ import {
   uploadBookPdf,
 } from '../../studio/api'
 import { Field, inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
+import { QuestionBankBox } from './QuestionBankBox'
 
 type Flash = { kind: 'ok' | 'error' | 'info'; message: string } | null
 
@@ -669,8 +670,8 @@ function BookStudy({
     <Card className="mb-6 p-4">
       <h2 className="mb-1 font-semibold">4. Estudio del libro</h2>
       <p className="mb-4 text-sm text-slate-500">
-        Antes de leer: la guía de estudio del libro y las preguntas guía de cada {child}. Las genera Claude Code con /aula-procesar y
-        quedan en borrador para revisarlas.
+        Antes de leer: la guía de estudio del libro y las preguntas guía de cada {child}. Después de leer: las preguntas de prueba. Las
+        genera Claude Code con /aula-procesar y quedan en borrador para revisarlas.
       </p>
 
       <div className="mb-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -735,6 +736,8 @@ function BookStudy({
           </ul>
         )}
       </div>
+
+      <QuestionBankBox materialId={view.materialId} quizzesLink={`${courseLink}/pruebas`} onQueued={onQueued} onError={onError} />
     </Card>
   )
 }

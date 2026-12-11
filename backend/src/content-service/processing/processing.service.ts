@@ -21,17 +21,20 @@ import type {
   TextPartView,
   TaskTemplate,
 } from '../../contracts/processing.contracts.js';
+import type { SavedQuestionsView, SaveQuestionsDto } from '../../contracts/study.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import { isNoOutlineWarning, outlineFromProposal } from '../book/book-rules.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Material, MaterialTemplate, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
 import { ownedJob } from '../studio/ownership.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
+import { bankContext, countJobDrafts, discardJobQuestions, saveJobQuestions } from '../study/question-bank.service.js';
 import {
   appendBase,
   artifactTitle,
   assertOutputKind,
   cleanArtifactMarkdown,
+  keepsSourceStatus,
   leaseUntil,
   splitText,
   missingOutputs,
@@ -164,8 +167,10 @@ export class ProcessingService {
         error: null,
       });
       await m.save(job);
-      assertSourceMove(source.status, 'processing');
-      await m.update(Source, { id: source.id }, { status: 'processing', statusReason: null });
+      if (!keepsSourceStatus(job.task)) {
+        assertSourceMove(source.status, 'processing');
+        await m.update(Source, { id: source.id }, { status: 'processing', statusReason: null });
+      }
 
       const material = materials.find((x) => x.id === job.materialId)!;
       const template_ = await m.findOneByOrFail(MaterialTemplate, { id: material.templateId });
@@ -203,6 +208,7 @@ export class ProcessingService {
           return { id: source.id, kind: source.kind, title: source.title, text: parts[0], characters: source.rawText.length, part: 1, parts: parts.length };
         })(),
         template,
+        bank: job.task === 'generate_quiz' ? await bankContext(m, job) : null,
       };
     });
   }
@@ -278,6 +284,9 @@ export class ProcessingService {
       if (job.task === 'propose_book_outline' && job.payload.proposed !== true) {
         throw rpcError(409, 'Primero entrega la estructura con aula_proponer_estructura.');
       }
+      if (job.task === 'generate_quiz' && (await countJobDrafts(m, job.id)) === 0) {
+        throw rpcError(409, 'Primero guarda las preguntas con aula_guardar_preguntas.');
+      }
       const artifacts = await m.find(Artifact, { where: { jobId: job.id, isCurrent: true, reviewStatus: 'draft' } });
       const missing = missingOutputs(template, artifacts.map((a) => a.kind));
       if (missing.length) {
@@ -292,8 +301,9 @@ export class ProcessingService {
         payload: { ...job.payload, ...(dto.summary?.trim() ? { summary: dto.summary.trim().slice(0, 2000) } : {}) },
       });
       await m.save(job);
-      if (job.sourceId) {
-        const source = await m.findOneByOrFail(Source, { id: job.sourceId });
+      const touchesSource = job.sourceId !== null && !keepsSourceStatus(job.task);
+      if (touchesSource) {
+        const source = await m.findOneByOrFail(Source, { id: job.sourceId! });
         assertSourceMove(source.status, 'processed');
         await m.update(Source, { id: source.id }, { status: 'processed', statusReason: null });
       }
@@ -303,7 +313,7 @@ export class ProcessingService {
       return {
         jobId: job.id,
         status: 'completed',
-        sourceStatus: 'processed',
+        sourceStatus: touchesSource ? 'processed' : null,
         artifacts: artifacts.map((a) => ({ id: a.id, kind: a.kind, version: a.version })),
         remaining,
       };
@@ -359,6 +369,20 @@ export class ProcessingService {
     });
   }
 
+  /**
+   * `generate_quiz` (fase 6, iteración 1): guarda conceptos y preguntas en borrador. Se puede
+   * llamar varias veces (suma preguntas) o con `replace` (reemplaza las de este trabajo).
+   */
+  saveQuestions(ownerId: string, dto: SaveQuestionsDto): Promise<SavedQuestionsView> {
+    return this.dataSource.transaction(async (m) => {
+      const job = await this.activeJob(m, ownerId, dto.jobId);
+      if (job.task !== 'generate_quiz') throw rpcError(409, `Ese trabajo es de la tarea ${job.task}: no guarda preguntas.`);
+      job.leaseUntil = leaseUntil(new Date(), this.leaseSeconds);
+      await m.save(job);
+      return saveJobQuestions(m, job, dto);
+    });
+  }
+
   /** Otra parte del texto de un trabajo tomado (la 1 llega con el trabajo); renueva el lease. */
   readPart(ownerId: string, dto: ReadPartDto): Promise<TextPartView> {
     return this.dataSource.transaction(async (m) => {
@@ -370,7 +394,7 @@ export class ProcessingService {
       }
       job.leaseUntil = leaseUntil(new Date(), this.leaseSeconds);
       await m.save(job);
-      return { jobId: job.id, part: dto.part, parts: parts.length, text: parts[dto.part - 1], characters: parts[dto.part - 1].length, leaseUntil: job.leaseUntil.toISOString() };
+      return { jobId: job.id, task: job.task, part: dto.part, parts: parts.length, text: parts[dto.part - 1], characters: parts[dto.part - 1].length, leaseUntil: job.leaseUntil.toISOString() };
     });
   }
 
@@ -462,6 +486,7 @@ export async function releaseExpiredJobs(m: EntityManager): Promise<number> {
  */
 export async function releaseJob(m: EntityManager, job: ProcessingJob, message: string): Promise<'queued' | 'failed'> {
   await discardJobDrafts(m, job.id);
+  await discardJobQuestions(m, job.id);
   const status = statusAfterFailure(job.attempts, job.maxAttempts);
   assertJobMove(job.status, status);
   Object.assign(job, {

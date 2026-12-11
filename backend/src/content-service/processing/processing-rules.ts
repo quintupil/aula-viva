@@ -2,7 +2,7 @@
  * Reglas puras del procesamiento de la cola (fase 3): ruta legible de un nodo, qué pasa
  * cuando un trabajo falla o vence su lease y qué artefactos le faltan a un trabajo.
  */
-import type { ArtifactKind } from '../../contracts/content.contracts.js';
+import type { ArtifactKind, JobTask } from '../../contracts/content.contracts.js';
 import type { TaskTemplate } from '../../contracts/processing.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
@@ -27,6 +27,13 @@ export function nodeLabel(levels: readonly TemplateLevel[], node: PathNode): str
 export function nodePath(levels: readonly TemplateLevel[], chain: readonly PathNode[]): string {
   return chain.map((n) => `${nodeLabel(levels, n)}: ${n.title}`).join(' › ');
 }
+
+/**
+ * Tareas que leen el texto de un recurso ya procesado sin volver a procesarlo: no cambian su
+ * estado (el que muestra el avance del capítulo) al tomarse, completarse ni reintentarse.
+ */
+const READS_PROCESSED_SOURCE: ReadonlySet<JobTask> = new Set<JobTask>(['generate_quiz']);
+export const keepsSourceStatus = (task: JobTask): boolean => READS_PROCESSED_SOURCE.has(task);
 
 /** Después de un fallo (o de un lease vencido): vuelve a la cola si le quedan intentos. */
 export const statusAfterFailure = (attempts: number, maxAttempts: number): 'queued' | 'failed' =>

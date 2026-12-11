@@ -11,6 +11,7 @@ import type {
 } from '../../contracts/studio.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Material, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
+import { keepsSourceStatus } from '../processing/processing-rules.js';
 import { releaseExpiredJobs } from '../processing/processing.service.js';
 import { ownedJob, ownedNode, ownedSource, templateOf } from './ownership.js';
 import { assertJobMove, assertSourceMove } from './state-rules.js';
@@ -193,7 +194,10 @@ export class QueueService {
     return this.dataSource.transaction(async (m) => {
       const job = await ownedJob(m, ownerId, id);
       assertJobMove(job.status, 'queued');
-      if (job.sourceId) {
+      if (job.sourceId && keepsSourceStatus(job.task)) {
+        const active = await m.findOne(ProcessingJob, { where: { sourceId: job.sourceId, status: ACTIVE_JOB } });
+        if (active) throw rpcError(409, 'El texto de ese capítulo ya tiene otro trabajo en cola.');
+      } else if (job.sourceId) {
         const active = await m.findOne(ProcessingJob, { where: { sourceId: job.sourceId, status: ACTIVE_JOB } });
         if (active) throw rpcError(409, 'Esa transcripción ya tiene otro trabajo en cola.');
         const source = await m.findOneOrFail(Source, { where: { id: job.sourceId } });
@@ -226,7 +230,7 @@ export class QueueService {
       assertJobMove(job.status, 'cancelled');
       Object.assign(job, { status: 'cancelled', error: 'Cancelado a mano', finishedAt: new Date() });
       await m.save(job);
-      if (job.sourceId) {
+      if (job.sourceId && !keepsSourceStatus(job.task)) {
         const source = await m.findOneOrFail(Source, { where: { id: job.sourceId } });
         if (source.status === 'pending') {
           source.status = 'discarded';

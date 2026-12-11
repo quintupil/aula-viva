@@ -4,6 +4,7 @@
  * herramientas); content-service vuelve a comprobar estados y propiedad.
  */
 import type { ArtifactKind, JobProcessor, JobTask, SourceKind } from './content.contracts.js';
+import type { QuestionBankContext } from './study.contracts.js';
 
 /** Un artefacto que una tarea debe (o puede) producir, con el formato esperado. */
 export interface TaskOutputSpec {
@@ -79,6 +80,8 @@ export interface ClaimedJobView {
   /** `text` es la parte 1 de `parts`; las demás se piden con `content.processing.readPart`. */
   source: { id: string; kind: SourceKind; title: string; text: string; characters: number; part: number; parts: number };
   template: TaskTemplate;
+  /** Solo en `generate_quiz`: cuántas preguntas se piden y lo que ya tiene el banco del capítulo. */
+  bank: QuestionBankContext | null;
 }
 
 export interface SaveArtifactDto {
@@ -109,7 +112,8 @@ export interface CompleteJobDto {
 export interface CompletedJobView {
   jobId: string;
   status: 'completed';
-  sourceStatus: 'processed';
+  /** null si la tarea no cambia el estado del recurso (`generate_quiz`). */
+  sourceStatus: 'processed' | null;
   artifacts: { id: string; kind: ArtifactKind; version: number }[];
   /** Trabajos que siguen en cola para la misma tarea en ese material. */
   remaining: number;
@@ -164,6 +168,8 @@ export interface ReadPartDto {
 /** Una parte del texto de un trabajo tomado. */
 export interface TextPartView {
   jobId: string;
+  /** La tarea decide qué dice el aviso de cada parte (guardar por partes o leer todo antes). */
+  task: JobTask;
   part: number;
   parts: number;
   text: string;

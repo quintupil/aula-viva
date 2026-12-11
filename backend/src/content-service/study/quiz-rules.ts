@@ -1,0 +1,107 @@
+/**
+ * Reglas puras de las pruebas (fase 6, iteración 2; doc/as-to-be/14-pruebas-y-dominio.md).
+ * Sin base de datos: configuración, sorteo, corrección, plazo y nota.
+ */
+import { FEEDBACK_MODES, type QuestionType, type QuizConfig, type QuizConfigDto, type QuizSettings } from '../../contracts/study.contracts.js';
+
+export const QUIZ_DEFAULTS = { questionCount: 10, avoidRecent: 2, shuffleOptions: true, feedbackMode: 'immediate' } as const;
+/** Margen para una respuesta que salió a tiempo pero llegó tarde por la red (D13-e). */
+export const DEADLINE_GRACE_MS = 3_000;
+/** Tope del tiempo que se registra por pregunta (una pestaña olvidada no infla la cifra). */
+export const MAX_TIME_SPENT_MS = 60 * 60 * 1000;
+
+export type Random = () => number;
+
+/** Settings con sus valores por omisión (una receta vieja puede no traer alguno). */
+export function quizSettings(raw: Partial<QuizSettings> | null | undefined): QuizSettings {
+  return {
+    feedbackMode: FEEDBACK_MODES.includes(raw?.feedbackMode as never) ? raw!.feedbackMode! : QUIZ_DEFAULTS.feedbackMode,
+    shuffleOptions: typeof raw?.shuffleOptions === 'boolean' ? raw.shuffleOptions : QUIZ_DEFAULTS.shuffleOptions,
+    avoidRecent: Number.isInteger(raw?.avoidRecent) && raw!.avoidRecent! >= 0 ? raw!.avoidRecent! : QUIZ_DEFAULTS.avoidRecent,
+  };
+}
+
+/** Configuración completa a partir del DTO (validado por class-validator), con los valores por omisión. */
+export function quizConfig(dto: QuizConfigDto, base?: QuizConfig): QuizConfig {
+  const settings = quizSettings({
+    feedbackMode: dto.feedbackMode ?? base?.settings.feedbackMode,
+    shuffleOptions: dto.shuffleOptions ?? base?.settings.shuffleOptions,
+    avoidRecent: dto.avoidRecent ?? base?.settings.avoidRecent,
+  });
+  return {
+    questionCount: dto.questionCount ?? base?.questionCount ?? QUIZ_DEFAULTS.questionCount,
+    timeLimitSeconds: dto.timeLimitSeconds !== undefined ? (dto.timeLimitSeconds ?? null) : (base?.timeLimitSeconds ?? null),
+    scopeNodeIds: [...new Set(dto.scopeNodeIds ?? base?.scopeNodeIds ?? [])],
+    selectionStrategy: dto.selectionStrategy ?? base?.selectionStrategy ?? 'random',
+    settings,
+  };
+}
+
+/** Fisher–Yates sobre una copia. */
+export function shuffle<T>(items: readonly T[], random: Random = Math.random): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * Sorteo `random`: al azar entre las candidatas, primero las que no salieron en las pruebas
+ * recientes; si no alcanzan, se completa con las recientes. Devuelve los ids elegidos.
+ */
+export function pickQuestions(candidates: readonly string[], recent: ReadonlySet<string>, count: number, random: Random = Math.random): string[] {
+  const fresh = shuffle(candidates.filter((id) => !recent.has(id)), random);
+  const repeated = shuffle(candidates.filter((id) => recent.has(id)), random);
+  return [...fresh, ...repeated].slice(0, count);
+}
+
+/** Avisos del sorteo: el banco no alcanzó, o hubo que repetir preguntas recientes. */
+export function pickWarnings(requested: number, picked: string[], recent: ReadonlySet<string>): string[] {
+  const warnings: string[] = [];
+  if (picked.length < requested) {
+    warnings.push(`El banco tiene ${picked.length} pregunta(s) aprobada(s) en este alcance; pediste ${requested}. Genera más en el libro y apruébalas en Revisión.`);
+  }
+  const repeated = picked.filter((id) => recent.has(id)).length;
+  if (repeated > 0) warnings.push(`${repeated} pregunta(s) ya salieron en tus pruebas recientes: no alcanzaban las nuevas.`);
+  return warnings;
+}
+
+/** Errores de forma de una respuesta: alternativas de la pregunta, y una sola donde corresponde. */
+export function answerErrors(type: QuestionType, selected: readonly string[], optionIds: readonly string[]): string | null {
+  const unique = new Set(selected);
+  if (unique.size === 0) return 'Elige al menos una alternativa.';
+  if (unique.size !== selected.length) return 'Hay alternativas repetidas.';
+  if ([...unique].some((id) => !optionIds.includes(id))) return 'Alguna alternativa no es de esta pregunta.';
+  if (type !== 'multiple_choice' && unique.size !== 1) return 'Esta pregunta tiene una sola respuesta: elige una alternativa.';
+  return null;
+}
+
+/** Correcta si se eligieron exactamente las alternativas correctas (sin puntaje parcial). */
+export function isCorrectAnswer(selected: readonly string[], correct: readonly string[]): boolean {
+  const s = new Set(selected);
+  return s.size === correct.length && correct.every((id) => s.has(id));
+}
+
+export const deadlineFor = (startedAt: Date, timeLimitSeconds: number | null): Date | null =>
+  timeLimitSeconds ? new Date(startedAt.getTime() + timeLimitSeconds * 1000) : null;
+
+/** Venció el plazo (con el margen de red). */
+export const isPastDeadline = (deadline: Date | null, now: Date): boolean => deadline !== null && now.getTime() > deadline.getTime() + DEADLINE_GRACE_MS;
+
+/** Tiempo dedicado a una pregunta: desde la última respuesta de la prueba (o su inicio), acotado. */
+export function timeSpent(since: Date, now: Date): number {
+  return Math.max(0, Math.min(MAX_TIME_SPENT_MS, now.getTime() - since.getTime()));
+}
+
+/** El resultado de una pregunta se ve al cerrar la prueba, o al responderla si el feedback es inmediato. */
+export const revealsResult = (feedbackMode: QuizSettings['feedbackMode'], closed: boolean, answered: boolean): boolean =>
+  closed || (answered && feedbackMode === 'immediate');
+
+/** Segundos entre el inicio y la entrega (una prueba vencida termina en su plazo). */
+export const quizDuration = (startedAt: Date, endedAt: Date | null): number | null =>
+  endedAt ? Math.max(0, Math.round((endedAt.getTime() - startedAt.getTime()) / 1000)) : null;
+
+/** Nota de 0 a 1: las preguntas sin responder cuentan como incorrectas. */
+export const quizScore = (correct: number, total: number): number => (total > 0 ? Math.round((correct / total) * 1000) / 1000 : 0);

@@ -35,6 +35,11 @@ import { BookPdf1797400000000 } from './migrations/1797400000000-book-pdf.js';
 import { TranslateBookChapter1797500000000 } from './migrations/1797500000000-translate-book-chapter.js';
 import { BookImages1797600000000 } from './migrations/1797600000000-book-images.js';
 import { BookStudy1797700000000 } from './migrations/1797700000000-book-study.js';
+import { QuestionBank1797800000000 } from './migrations/1797800000000-question-bank.js';
+import { QuizSessions1797900000000 } from './migrations/1797900000000-quiz-sessions.js';
+import { QuestionBankService } from './study/question-bank.service.js';
+import { QuizService } from './study/quiz.service.js';
+import { StudyController } from './study/study.controller.js';
 
 @Module({
   imports: [
@@ -67,6 +72,8 @@ import { BookStudy1797700000000 } from './migrations/1797700000000-book-study.js
           TranslateBookChapter1797500000000,
           BookImages1797600000000,
           BookStudy1797700000000,
+          QuestionBank1797800000000,
+          QuizSessions1797900000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
@@ -77,7 +84,7 @@ import { BookStudy1797700000000 } from './migrations/1797700000000-book-study.js
       },
     }),
   ],
-  controllers: [HealthController, CatalogController, StudioController, ProcessingController, BookController],
+  controllers: [HealthController, CatalogController, StudioController, ProcessingController, BookController, StudyController],
   providers: [
     CatalogService,
     ImportService,
@@ -94,6 +101,8 @@ import { BookStudy1797700000000 } from './migrations/1797700000000-book-study.js
     ProgressService,
     BookService,
     ProcessingService,
+    QuestionBankService,
+    QuizService,
   ],
 })
 export class ContentServiceModule {}

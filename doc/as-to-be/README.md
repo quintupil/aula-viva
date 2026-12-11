@@ -23,6 +23,7 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md) | D10 (implementado): archivos, enlaces, notas, edición e historial de cada capítulo. |
 | [12-visor-de-avance.md](12-visor-de-avance.md) | D11 (implementado): capítulo leído, tiempo de lectura y el roadmap como visor de avance de los cursos. |
 | [13-libros-pdf.md](13-libros-pdf.md) | Propuesta (fase 4, D12, en diseño): libros en PDF, con worker, estructura desde el índice y lector. |
+| [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md) | Fase 6, D13 (aprobadas; iteraciones 1 y 2 implementadas: banco de preguntas y pruebas): banco de preguntas con alternativas y feedback, pruebas configurables con tiempo y medición del dominio por concepto. |
 
 ## Resumen de la propuesta
 

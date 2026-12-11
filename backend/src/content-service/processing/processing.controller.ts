@@ -11,6 +11,7 @@ import type {
   RenewLeaseDto,
   SaveArtifactDto,
 } from '../../contracts/processing.contracts.js';
+import type { SaveQuestionsDto } from '../../contracts/study.contracts.js';
 import { ProcessingService } from './processing.service.js';
 
 /** Mensajes del procesamiento de la cola (fase 3). Los envían las herramientas MCP del gateway. */
@@ -56,6 +57,11 @@ export class ProcessingController {
   @MessagePattern(ContentPatterns.processingProposeOutline)
   proposeOutline(@Payload() { ownerId, dto }: OwnedPayload & { dto: ProposeOutlineDto }) {
     return this.processing.proposeOutline(ownerId, dto);
+  }
+
+  @MessagePattern(ContentPatterns.processingSaveQuestions)
+  saveQuestions(@Payload() { ownerId, dto }: OwnedPayload & { dto: SaveQuestionsDto }) {
+    return this.processing.saveQuestions(ownerId, dto);
   }
 
   @MessagePattern(ContentPatterns.processingRenew)
