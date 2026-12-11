@@ -25,6 +25,7 @@ import { Artifact, Material, MaterialTemplate, Notebook, OutlineNode, Processing
 import { ownedJob } from '../studio/ownership.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
 import {
+  appendBase,
   artifactTitle,
   assertOutputKind,
   cleanArtifactMarkdown,
@@ -213,13 +214,12 @@ export class ProcessingService {
       const job = await this.activeJob(m, ownerId, dto.jobId);
       const template = taskTemplate(job.task)!;
       assertOutputKind(template, dto.kind);
-      const contentMd = cleanArtifactMarkdown(dto.contentMd);
+      let contentMd = cleanArtifactMarkdown(dto.contentMd);
       const node = job.nodeId ? await m.findOne(OutlineNode, { where: { id: job.nodeId } }) : null;
       const source = job.sourceId ? await m.findOne(Source, { where: { id: job.sourceId } }) : null;
       const fallback = node?.title ?? source?.title ?? template.label;
       // El título de una síntesis es el del capítulo (como en la migración); el del resto, su primer `# `.
       const title = dto.kind === 'summary' ? artifactTitle(dto.title, '', fallback) : artifactTitle(dto.title, contentMd, fallback);
-      const checksum = sha256(contentMd);
 
       // Guardar es señal de vida: renueva el lease (un texto largo se guarda por partes).
       await m.update(ProcessingJob, { id: job.id }, { leaseUntil: leaseUntil(new Date(), this.leaseSeconds) });
@@ -231,6 +231,15 @@ export class ProcessingService {
       }
 
       const scope = { materialId: job.materialId, kind: dto.kind, nodeId: job.nodeId ?? IsNull() };
+      // Agregar cuando el borrador de este trabajo ya se aprobó (o editó) en la web a mitad del
+      // trabajo: la versión nueva parte de la vigente, para no perder las partes ya guardadas.
+      if (dto.append) {
+        const lastOfJob = await m.findOne(Artifact, { where: { jobId: job.id, kind: dto.kind }, order: { version: 'DESC' } });
+        const current = lastOfJob ? await m.findOne(Artifact, { where: { ...scope, isCurrent: true } }) : null;
+        const base = appendBase(current, lastOfJob);
+        if (base) contentMd = cleanArtifactMarkdown(`${base.trimEnd()}\n\n${contentMd}`);
+      }
+
       const last = await m.findOne(Artifact, { where: scope, order: { version: 'DESC' } });
       await m.update(Artifact, { ...scope, isCurrent: true }, { isCurrent: false });
       const saved = await m.save(
@@ -251,7 +260,7 @@ export class ProcessingService {
           generatedBy: 'claude_code',
           sourceRefs: null,
           originPath: null,
-          checksum,
+          checksum: sha256(contentMd),
         }),
       );
       return { id: saved.id, kind: saved.kind, version: saved.version, reviewStatus: 'draft', replaced: false, characters: contentMd.length };

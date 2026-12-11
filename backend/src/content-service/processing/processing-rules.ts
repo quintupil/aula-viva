@@ -98,3 +98,23 @@ export function artifactTitle(given: string | undefined, contentMd: string, fall
   const heading = /^#\s+(.+)$/m.exec(contentMd)?.[1]?.trim();
   return (given?.trim() || heading || fallback).slice(0, 300);
 }
+
+/** Lo que `appendBase` necesita de un artefacto. */
+export interface AppendCandidate {
+  version: number;
+  reviewStatus: string;
+  contentMd: string | null;
+}
+
+/**
+ * Texto sobre el que se agrega una parte cuando el trabajo ya no tiene su borrador vigente
+ * (se aprobó o se editó en la web a mitad del trabajo): la versión vigente del nodo, si es la
+ * del trabajo o una posterior (una edición en la página del capítulo no lleva `jobId`). Si el
+ * borrador se descartó, la vigente vuelve a ser una anterior al trabajo y no se usa: se empieza
+ * de cero. Sin parte guardada antes por el trabajo, no hay base.
+ */
+export function appendBase(current: AppendCandidate | null, lastOfJob: Pick<AppendCandidate, 'version'> | null): string | null {
+  if (!current || !lastOfJob || !current.contentMd) return null;
+  if (current.reviewStatus === 'discarded' || current.version < lastOfJob.version) return null;
+  return current.contentMd;
+}

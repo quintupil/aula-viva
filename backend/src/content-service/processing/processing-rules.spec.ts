@@ -1,6 +1,7 @@
 import { RpcException } from '@nestjs/microservices';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import {
+  appendBase,
   artifactTitle,
   assertOutputKind,
   cleanArtifactMarkdown,
@@ -101,5 +102,26 @@ describe('splitText', () => {
     expect(parts.every((p) => p.length <= 100 && p.startsWith('párrafo'))).toBe(true);
     expect(splitText('a'.repeat(250), 100).map((p) => p.length)).toEqual([100, 100, 50]);
   });
-});
 
+  describe('appendBase', () => {
+    const v = (version: number, reviewStatus: string, contentMd = `v${version}`) => ({ version, reviewStatus, contentMd });
+
+    it('parte de la versión del trabajo aprobada en la web', () => {
+      expect(appendBase(v(3, 'approved'), v(3, 'approved'))).toBe('v3');
+    });
+
+    it('parte de la edición hecha en la página del capítulo (versión posterior, sin trabajo)', () => {
+      expect(appendBase(v(4, 'approved', 'editado'), v(3, 'approved'))).toBe('editado');
+    });
+
+    it('no revive un borrador descartado ni usa la versión anterior al trabajo', () => {
+      expect(appendBase(v(2, 'approved'), v(3, 'discarded'))).toBeNull();
+      expect(appendBase(v(3, 'discarded'), v(3, 'discarded'))).toBeNull();
+    });
+
+    it('sin parte guardada antes por el trabajo, o sin versión vigente, no hay base', () => {
+      expect(appendBase(v(2, 'approved'), null)).toBeNull();
+      expect(appendBase(null, v(3, 'approved'))).toBeNull();
+    });
+  });
+});
