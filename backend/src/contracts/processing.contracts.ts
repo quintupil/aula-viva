@@ -76,7 +76,8 @@ export interface ClaimedJobView {
     /** Los demás nodos del mismo padre, para dar contexto (sin su contenido). */
     siblings: { number: number | null; title: string }[];
   } | null;
-  source: { id: string; kind: SourceKind; title: string; text: string; characters: number };
+  /** `text` es la parte 1 de `parts`; las demás se piden con `content.processing.readPart`. */
+  source: { id: string; kind: SourceKind; title: string; text: string; characters: number; part: number; parts: number };
   template: TaskTemplate;
 }
 
@@ -85,6 +86,8 @@ export interface SaveArtifactDto {
   kind: ArtifactKind;
   title?: string;
   contentMd: string;
+  /** Agrega el contenido al borrador de este trabajo en vez de reemplazarlo (textos largos, por partes). */
+  append?: boolean;
 }
 
 export interface SavedArtifactView {
@@ -94,6 +97,8 @@ export interface SavedArtifactView {
   reviewStatus: 'draft';
   /** true si reemplazó un borrador de este mismo trabajo (sin versión nueva). */
   replaced: boolean;
+  /** Largo del borrador después de guardar (al agregar, el acumulado). */
+  characters: number;
 }
 
 export interface CompleteJobDto {
@@ -125,4 +130,19 @@ export interface FailedJobView {
 
 export interface RenewLeaseDto {
   jobId: string;
+}
+
+export interface ReadPartDto {
+  jobId: string;
+  part: number;
+}
+
+/** Una parte del texto de un trabajo tomado. */
+export interface TextPartView {
+  jobId: string;
+  part: number;
+  parts: number;
+  text: string;
+  characters: number;
+  leaseUntil: string;
 }

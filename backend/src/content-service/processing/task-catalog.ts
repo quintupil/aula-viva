@@ -140,6 +140,48 @@ ${COMMON_RULES}
     ],
   },
   {
+    task: 'translate_book_chapter',
+    label: 'Traducir capítulo de libro',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Traduces al **español** un capítulo (o un tramo) de un libro, a partir de su texto extraído del PDF. **No sintetizas, no resumes y no omites contenido**: el resultado es el capítulo completo en español, en el mismo orden. Produces **un artefacto**, la traducción, que se guarda como \`summary\` (es el texto que se estudia en la página del capítulo).
+
+## Cómo traducir
+- Traducción **fiel y completa**: cada párrafo del original tiene su párrafo en español. No agregues explicaciones, comentarios ni notas tuyas.
+- Español neutro, claro y natural; respeta el tono del autor.
+- Los términos técnicos que normalmente se usan en inglés (nombres de APIs, productos, comandos, palabras clave de código, siglas como SQL o JSON) se dejan como están. Si un concepto tiene traducción habitual, úsala y, **la primera vez**, agrega el término original entre paréntesis: «replicación con líder (*leader-based replication*)».
+- El código, los comandos, las consultas y las salidas de consola se copian **tal cual**, en bloques con su lenguaje (\`\`\`sql, \`\`\`json...). Solo se traducen los comentarios del código si están en prosa.
+- Las citas textuales de otros autores se traducen y se mantienen como cita (\`>\`).
+- Las referencias bibliográficas (listas de \`[1] Autor, «Título»…\`) **no se traducen**: se copian como están.
+
+## El texto extraído
+- El texto trae una marca al empezar cada página: \`[p. 47]\`. **Consérvala** en su lugar, sola en su línea y en cursiva: \`*[p. 47]*\`. Sirve para ubicar cada parte en el PDF.
+- Quita lo que es ruido de la extracción: encabezados y pies de página repetidos, números de página sueltos, guiones de corte de palabra.
+- Reconstruye la estructura con Markdown: los títulos de sección del capítulo como \`##\` y \`###\`, las listas como listas y las tablas como tablas.
+- Si una figura o diagrama no viene como texto, deja su leyenda traducida en una línea: \`> **Figura 5-2.** …\`.
+
+## Textos largos
+- Si el trabajo dice que el texto viene en **varias partes**, tradúcelas en orden: guarda la traducción de la parte 1 con aula_guardar_artefacto y cada parte siguiente con \`agregar: true\` (pídela con aula_leer_texto). Completa el trabajo solo después de guardar la última.
+- Una parte puede empezar o terminar a mitad de una sección: sigue el hilo sin repetir el título.`,
+    outputs: [
+      {
+        kind: 'summary',
+        label: 'Traducción',
+        required: true,
+        description: 'El capítulo completo traducido al español, con las marcas de página.',
+        format: `# {Título del capítulo en español}
+
+*[p. {n}]*
+
+{texto traducido, párrafo por párrafo}
+
+## {Sección traducida}
+
+{texto traducido}`,
+      },
+    ],
+  },
+  {
     task: 'summarize_doc_page',
     label: 'Sintetizar página de documentación',
     version: 1,

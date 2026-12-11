@@ -125,10 +125,17 @@ El criterio de la fase se cumple con las iteraciones 1 y 2.
 
 Probado de punta a punta con un usuario desechable y PDFs generados: con índice y etiquetas (propuesta de 2 partes, 4 capítulos y etiquetas `i, ii, 1…`), sin índice (aviso; índice pegado con desfase), escaneado («requiere OCR», sin reintentos), reemplazo (el anterior se borra del disco), confirmar dos veces (la segunda no cambia textos ni encola), rangos inválidos (400), sin sesión (401) y borrar el cuaderno (los PDF se borran del disco).
 
+### Traducir en vez de sintetizar (2026-12-10)
+
+Los capítulos de un libro se **traducen** al español en vez de sintetizarse: la tarea `translate_book_chapter` entrega el capítulo completo, sin resumir, con las marcas `*[p. N]*`, el código tal cual y las referencias sin traducir. Se guarda como `summary` (es el texto que se estudia en la página del capítulo). La migración `1797500000000-translate-book-chapter` la agrega al CHECK de `processing_jobs.task`, la pone en la plantilla del sistema `book` y pasó a traducción los `summarize_book_chapter` que seguían en cola. `summarize_book_chapter` sigue disponible para plantillas propias.
+
+Un capítulo puede pasar de 150 000 caracteres, más de lo que cabe en una respuesta de una herramienta MCP o en un solo guardado. Por eso `aula_tomar_trabajo` entrega el texto en partes de unos 30 000 caracteres (`splitText`, que corta antes de una marca de página o en un párrafo), `aula_leer_texto` da las siguientes y `aula_guardar_artefacto` con `agregar: true` suma cada parte al borrador. Leer y guardar renuevan el lease.
+
 Pendiente o conocido:
 
 - Un capítulo sin síntesis no tiene página propia (como en un curso), así que el PDF del capítulo se ve recién cuando se procesa.
 - Un capítulo suelto (sin parte, como un prólogo) se guarda, pero el catálogo de la fase 1 solo muestra los capítulos dentro de una sección.
+- En la página del capítulo, la traducción aparece bajo el título «Síntesis».
 
 ## Riesgos
 

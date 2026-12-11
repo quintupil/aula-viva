@@ -51,6 +51,35 @@ export function missingOutputs(template: TaskTemplate, saved: Iterable<ArtifactK
   return template.outputs.filter((o) => o.required && !have.has(o.kind)).map((o) => o.kind);
 }
 
+/** Caracteres por parte del texto que se entrega por MCP (las respuestas de una herramienta tienen límite). */
+export const TEXT_PART_CHARS = 30_000;
+
+/**
+ * Parte un texto largo en trozos de hasta `max` caracteres, cortando de preferencia antes de una
+ * marca de página (`[p. 47]`), si no en un párrafo, si no en una línea. Un texto corto es una parte.
+ */
+export function splitText(text: string, max = TEXT_PART_CHARS): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const window = rest.slice(0, max + 1);
+    const minCut = Math.floor(max / 2);
+    const lastAt = (re: RegExp) => {
+      let at = -1;
+      for (const m of window.matchAll(re)) if (m.index >= minCut) at = m.index;
+      return at;
+    };
+    let cut = lastAt(/\n(?=\[p\. [^\]\n]{1,20}\]\n)/g);
+    if (cut < 0) cut = lastAt(/\n\n/g);
+    if (cut < 0) cut = lastAt(/\n/g);
+    if (cut < 0) cut = max;
+    parts.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).replace(/^\n+/, '');
+  }
+  if (rest.trim() || parts.length === 0) parts.push(rest);
+  return parts;
+}
+
 /** Límite del Markdown de un artefacto (una transcripción formateada larga cabe de sobra). */
 export const MAX_ARTIFACT_CHARS = 400_000;
 

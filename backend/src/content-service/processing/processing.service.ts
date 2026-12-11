@@ -12,9 +12,11 @@ import type {
   FailJobDto,
   ListPendingQuery,
   PendingJobsView,
+  ReadPartDto,
   RenewLeaseDto,
   SaveArtifactDto,
   SavedArtifactView,
+  TextPartView,
   TaskTemplate,
 } from '../../contracts/processing.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
@@ -27,6 +29,7 @@ import {
   assertOutputKind,
   cleanArtifactMarkdown,
   leaseUntil,
+  splitText,
   missingOutputs,
   nodeLabel,
   nodePath,
@@ -191,13 +194,10 @@ export class ProcessingService {
               siblings: siblings.filter((s) => s.id !== node.id).map((s) => ({ number: s.number, title: s.title })),
             }
           : null,
-        source: {
-          id: source.id,
-          kind: source.kind,
-          title: source.title,
-          text: source.rawText,
-          characters: source.rawText.length,
-        },
+        source: (() => {
+          const parts = splitText(source.rawText);
+          return { id: source.id, kind: source.kind, title: source.title, text: parts[0], characters: source.rawText.length, part: 1, parts: parts.length };
+        })(),
         template,
       };
     });
@@ -221,10 +221,13 @@ export class ProcessingService {
       const title = dto.kind === 'summary' ? artifactTitle(dto.title, '', fallback) : artifactTitle(dto.title, contentMd, fallback);
       const checksum = sha256(contentMd);
 
+      // Guardar es señal de vida: renueva el lease (un texto largo se guarda por partes).
+      await m.update(ProcessingJob, { id: job.id }, { leaseUntil: leaseUntil(new Date(), this.leaseSeconds) });
       const own = await m.findOne(Artifact, { where: { jobId: job.id, kind: dto.kind, isCurrent: true, reviewStatus: 'draft' } });
       if (own) {
-        await m.update(Artifact, { id: own.id }, { contentMd, title, checksum });
-        return { id: own.id, kind: own.kind, version: own.version, reviewStatus: 'draft', replaced: true };
+        const merged = dto.append ? cleanArtifactMarkdown(`${(own.contentMd ?? "").trimEnd()}\n\n${contentMd}`) : contentMd;
+        await m.update(Artifact, { id: own.id }, { contentMd: merged, title: dto.append ? own.title : title, checksum: sha256(merged) });
+        return { id: own.id, kind: own.kind, version: own.version, reviewStatus: 'draft', replaced: !dto.append, characters: merged.length };
       }
 
       const scope = { materialId: job.materialId, kind: dto.kind, nodeId: job.nodeId ?? IsNull() };
@@ -251,7 +254,7 @@ export class ProcessingService {
           checksum,
         }),
       );
-      return { id: saved.id, kind: saved.kind, version: saved.version, reviewStatus: 'draft', replaced: false };
+      return { id: saved.id, kind: saved.kind, version: saved.version, reviewStatus: 'draft', replaced: false, characters: contentMd.length };
     });
   }
 
@@ -303,6 +306,21 @@ export class ProcessingService {
       const message = dto.message.trim().slice(0, 2000) || 'Error sin detalle';
       const status = await releaseJob(m, job, message);
       return { jobId: job.id, status, attempts: job.attempts, maxAttempts: job.maxAttempts };
+    });
+  }
+
+  /** Otra parte del texto de un trabajo tomado (la 1 llega con el trabajo); renueva el lease. */
+  readPart(ownerId: string, dto: ReadPartDto): Promise<TextPartView> {
+    return this.dataSource.transaction(async (m) => {
+      const job = await this.activeJob(m, ownerId, dto.jobId);
+      const source = job.sourceId ? await m.findOne(Source, { where: { id: job.sourceId } }) : null;
+      const parts = splitText(source?.rawText ?? '');
+      if (!Number.isInteger(dto.part) || dto.part < 1 || dto.part > parts.length) {
+        throw rpcError(400, `El texto tiene ${parts.length} parte(s); pide un número del 1 al ${parts.length}.`);
+      }
+      job.leaseUntil = leaseUntil(new Date(), this.leaseSeconds);
+      await m.save(job);
+      return { jobId: job.id, part: dto.part, parts: parts.length, text: parts[dto.part - 1], characters: parts[dto.part - 1].length, leaseUntil: job.leaseUntil.toISOString() };
     });
   }
 

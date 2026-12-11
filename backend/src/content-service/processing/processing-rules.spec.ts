@@ -7,6 +7,7 @@ import {
   leaseUntil,
   missingOutputs,
   nodePath,
+  splitText,
   statusAfterFailure,
 } from './processing-rules.js';
 import { AGENT_TASKS, taskTemplate } from './task-catalog.js';
@@ -59,7 +60,7 @@ describe('processing-rules', () => {
   });
 
   it('el catálogo cubre las tareas que encolan las plantillas del sistema', () => {
-    expect([...AGENT_TASKS].sort()).toEqual(['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page']);
+    expect([...AGENT_TASKS].sort()).toEqual(['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page', 'translate_book_chapter']);
     expect(taskTemplate('generate_quiz')).toBeUndefined();
     for (const task of AGENT_TASKS) expect(taskTemplate(task)!.outputs.some((o) => o.kind === 'summary')).toBe(true);
   });
@@ -75,3 +76,30 @@ describe('processing-rules', () => {
     expect(artifactTitle('  ', 'sin título', 'Nodo')).toBe('Nodo');
   });
 });
+
+describe('splitText', () => {
+  it('un texto corto es una sola parte', () => {
+    expect(splitText('hola', 100)).toEqual(['hola']);
+    expect(splitText('', 100)).toEqual(['']);
+  });
+
+  it('corta antes de una marca de página y no pierde texto', () => {
+    const page = (n: number) => `[p. ${n}]\n${'palabra '.repeat(10).trim()}`;
+    const text = [1, 2, 3, 4, 5].map(page).join('\n\n');
+    const parts = splitText(text, 160);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) {
+      expect(part.length).toBeLessThanOrEqual(160);
+      expect(part.startsWith('[p. ')).toBe(true);
+    }
+    expect(parts.join('\n\n')).toBe(text);
+  });
+
+  it('sin marcas corta en un párrafo; sin saltos, en el límite', () => {
+    const paragraphs = Array.from({ length: 6 }, (_, i) => `párrafo ${i} ${'x'.repeat(30)}`).join('\n\n');
+    const parts = splitText(paragraphs, 100);
+    expect(parts.every((p) => p.length <= 100 && p.startsWith('párrafo'))).toBe(true);
+    expect(splitText('a'.repeat(250), 100).map((p) => p.length)).toEqual([100, 100, 50]);
+  });
+});
+

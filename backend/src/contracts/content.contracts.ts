@@ -96,6 +96,7 @@ export const ContentPatterns = {
   processingComplete: 'content.processing.complete',
   processingFail: 'content.processing.fail',
   processingRenew: 'content.processing.renew',
+  processingReadPart: 'content.processing.readPart',
   tasksList: 'content.tasks.list',
 } as const;
 
@@ -215,6 +216,7 @@ export const JOB_TASKS = [
   'extract_pdf_outline',
   'extract_pdf_text',
   'summarize_book_chapter',
+  'translate_book_chapter',
   'discover_docs',
   'capture_doc_page',
   'summarize_doc_page',
@@ -230,6 +232,7 @@ export const JOB_TASK_LABELS = labels<JobTask>({
   extract_pdf_outline: 'Extraer índice del PDF',
   extract_pdf_text: 'Extraer texto del PDF',
   summarize_book_chapter: 'Sintetizar capítulo del libro',
+  translate_book_chapter: 'Traducir capítulo del libro',
   discover_docs: 'Descubrir páginas',
   capture_doc_page: 'Capturar página',
   summarize_doc_page: 'Sintetizar página',

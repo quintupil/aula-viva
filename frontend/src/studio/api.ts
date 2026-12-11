@@ -32,6 +32,7 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 export const JOB_TASK_LABELS: Record<string, string> = {
   format_and_summarize: 'Formatear y sintetizar',
   summarize_book_chapter: 'Sintetizar capítulo de libro',
+  translate_book_chapter: 'Traducir capítulo de libro',
   summarize_doc_page: 'Sintetizar página de documentación',
   extract_pdf_outline: 'Leer el PDF (índice y texto)',
 }
@@ -48,7 +49,7 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
 }
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = { text: 'Texto', url: 'URL', number: 'Número', date: 'Fecha' }
 /** Tareas que una plantilla puede encolar (las demás llegan con sus fases). */
-export const TEMPLATE_TASKS = ['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page'] as const
+export const TEMPLATE_TASKS = ['format_and_summarize', 'summarize_book_chapter', 'translate_book_chapter', 'summarize_doc_page'] as const
 
 export interface TemplateLevel {
   kind: string

@@ -6,6 +6,7 @@ import type {
   CompleteJobDto,
   FailJobDto,
   ListPendingQuery,
+  ReadPartDto,
   RenewLeaseDto,
   SaveArtifactDto,
 } from '../../contracts/processing.contracts.js';
@@ -44,6 +45,11 @@ export class ProcessingController {
   @MessagePattern(ContentPatterns.processingFail)
   fail(@Payload() { ownerId, dto }: OwnedPayload & { dto: FailJobDto }) {
     return this.processing.fail(ownerId, dto);
+  }
+
+  @MessagePattern(ContentPatterns.processingReadPart)
+  readPart(@Payload() { ownerId, dto }: OwnedPayload & { dto: ReadPartDto }) {
+    return this.processing.readPart(ownerId, dto);
   }
 
   @MessagePattern(ContentPatterns.processingRenew)

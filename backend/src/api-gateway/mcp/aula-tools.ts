@@ -10,9 +10,10 @@ import type {
   FailedJobView,
   PendingJobsView,
   SavedArtifactView,
+  TextPartView,
 } from '../../contracts/processing.contracts.js';
 import { ContentClient } from '../content/content-client.service.js';
-import { formatClaimedJob, formatPendingJobs } from './format.js';
+import { formatClaimedJob, formatPendingJobs, formatTextPart } from './format.js';
 
 const jobId = z.uuid().describe('Id del trabajo (`job_id`), tal como lo devolvió aula_listar_pendientes o aula_tomar_trabajo.');
 const task = z.enum(JOB_TASKS).describe('Tarea de la cola, p. ej. format_and_summarize.');
@@ -72,22 +73,41 @@ export class AulaTools {
     name: 'aula_guardar_artefacto',
     title: 'Guardar un artefacto',
     description:
-      'Guarda en borrador un artefacto del trabajo tomado (Markdown). Volver a guardarlo con el mismo kind reemplaza el borrador de este trabajo. Solo se aceptan los kind que pide la plantilla de la tarea.',
+      'Guarda en borrador un artefacto del trabajo tomado (Markdown). Volver a guardarlo con el mismo kind reemplaza el borrador de este trabajo, salvo con agregar: true, que lo suma al final (para textos largos, parte por parte). Solo se aceptan los kind que pide la plantilla de la tarea. Guardar renueva el lease.',
     inputSchema: z.object({
       job_id: jobId,
       kind: z.enum(ARTIFACT_KINDS).describe('Tipo de artefacto: formatted_transcript, summary...'),
       title: z.string().max(300).optional().describe('Título; por omisión, el del capítulo (síntesis) o el primer «# » del Markdown.'),
-      content_md: z.string().min(1).describe('Contenido completo en Markdown, con el formato de la plantilla.'),
+      content_md: z.string().min(1).describe('Contenido en Markdown, con el formato de la plantilla (completo, o la parte que sigue si agregar es true).'),
+      agregar: z.boolean().optional().describe('true: agrega content_md al final del borrador de este trabajo en vez de reemplazarlo.'),
     }),
   })
   saveArtifact(
-    input: { job_id: string; kind: string; title?: string; content_md: string },
+    input: { job_id: string; kind: string; title?: string; content_md: string; agregar?: boolean },
     _ctx: McpContext,
     @CurrentUser() user: PublicUser,
   ) {
     return this.content.call<SavedArtifactView>(ContentPatterns.processingSaveArtifact, user.id, {
-      dto: { jobId: input.job_id, kind: input.kind, title: input.title, contentMd: input.content_md },
+      dto: { jobId: input.job_id, kind: input.kind, title: input.title, contentMd: input.content_md, append: input.agregar === true },
     });
+  }
+
+  @Tool({
+    name: 'aula_leer_texto',
+    title: 'Leer otra parte del texto',
+    description:
+      'Devuelve otra parte del texto de un trabajo tomado, cuando aula_tomar_trabajo indica que el texto viene en varias partes (la 1 llega con el trabajo). Renueva el lease.',
+    inputSchema: z.object({
+      job_id: jobId,
+      parte: z.number().int().min(1).describe('Número de la parte, desde 2.'),
+    }),
+    annotations: { readOnlyHint: true },
+  })
+  async readPart(input: { job_id: string; parte: number }, _ctx: McpContext, @CurrentUser() user: PublicUser) {
+    const view = await this.content.call<TextPartView>(ContentPatterns.processingReadPart, user.id, {
+      dto: { jobId: input.job_id, part: input.parte },
+    });
+    return formatTextPart(view);
   }
 
   @Tool({
