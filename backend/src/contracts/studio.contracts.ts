@@ -230,7 +230,7 @@ export class UpdateMaterialDto {
 }
 
 /** Artefactos de un capítulo que se editan desde su página (D10). */
-export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript'] as const;
+export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript', 'guiding_questions'] as const;
 export type ChapterEditableKind = (typeof CHAPTER_EDITABLE_KINDS)[number];
 
 /** Versión vigente de un artefacto del capítulo. */
@@ -269,6 +269,8 @@ export interface ChapterDetail {
   material: { id: string; code: string | null; title: string };
   summary: ChapterArtifactView | null;
   formattedTranscript: ChapterArtifactView | null;
+  /** Preguntas guía para leer antes del capítulo (libros, fase 4, iteración 2). */
+  guidingQuestions: ChapterArtifactView | null;
   /** Ordenadas por fecha de creación. */
   notes: ChapterNoteView[];
   /** Transcripción cruda (solo su estado; el texto se pide aparte con `GET /api/sources/:id`). */

@@ -10,6 +10,8 @@ const KIND_LABELS: Record<string, string> = {
   formatted_transcript: 'Transcripción formateada',
   note: 'Nota',
   overview: 'Ficha',
+  guiding_questions: 'Preguntas guía',
+  study_guide: 'Guía de estudio',
 }
 
 /**

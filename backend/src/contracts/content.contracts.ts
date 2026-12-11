@@ -58,6 +58,9 @@ export const ContentPatterns = {
   bookRebuild: 'content.book.rebuild',
   bookReextract: 'content.book.reextract',
   bookResolveImage: 'content.book.resolveImage',
+  bookStudyGuide: 'content.book.studyGuide',
+  bookGuidingQuestions: 'content.book.guidingQuestions',
+  bookOutlineRequest: 'content.book.outlineRequest',
   // Worker (sin dueño: solo se alcanza dentro de la red de Docker).
   workerClaim: 'content.worker.claim',
   workerSavePages: 'content.worker.savePages',
@@ -101,6 +104,7 @@ export const ContentPatterns = {
   processingFail: 'content.processing.fail',
   processingRenew: 'content.processing.renew',
   processingReadPart: 'content.processing.readPart',
+  processingProposeOutline: 'content.processing.proposeOutline',
   tasksList: 'content.tasks.list',
 } as const;
 
@@ -229,6 +233,8 @@ export const JOB_TASKS = [
   'generate_quiz',
   'chunk_and_embed',
   'detect_doc_changes',
+  'generate_guiding_questions',
+  'propose_book_outline',
 ] as const;
 export type JobTask = (typeof JOB_TASKS)[number];
 export const JOB_TASK_LABELS = labels<JobTask>({
@@ -245,4 +251,6 @@ export const JOB_TASK_LABELS = labels<JobTask>({
   generate_quiz: 'Generar prueba',
   chunk_and_embed: 'Indexar para búsqueda',
   detect_doc_changes: 'Detectar cambios',
+  generate_guiding_questions: 'Generar preguntas guía',
+  propose_book_outline: 'Proponer el índice del libro',
 });

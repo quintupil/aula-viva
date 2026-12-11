@@ -9,15 +9,23 @@ import type {
   CompletedJobView,
   FailedJobView,
   PendingJobsView,
+  ProposedOutlineView,
   SavedArtifactView,
   TextPartView,
 } from '../../contracts/processing.contracts.js';
 import { ContentClient } from '../content/content-client.service.js';
-import { formatClaimedJob, formatPendingJobs, formatTextPart } from './format.js';
+import { formatClaimedJob, formatPendingJobs, formatProposedOutline, formatTextPart } from './format.js';
 
 const jobId = z.uuid().describe('Id del trabajo (`job_id`), tal como lo devolvió aula_listar_pendientes o aula_tomar_trabajo.');
 const task = z.enum(JOB_TASKS).describe('Tarea de la cola, p. ej. format_and_summarize.');
 const material = z.string().min(1).max(120).describe('Código del material, p. ej. UD-002-sh-claude-code-01.');
+const proposedChapter = z.object({
+  numero: z.number().int().min(0).max(100_000).describe('Número del capítulo, como en el libro.'),
+  titulo: z.string().min(1).max(300).describe('Título tal como aparece en el libro.'),
+  pagina_inicio: z.number().int().min(1).describe('Página **del archivo** donde empieza (la de la marca «archivo N»), no la impresa.'),
+});
+type ProposedChapterInput = z.infer<typeof proposedChapter>;
+const toChapter = (c: ProposedChapterInput) => ({ number: c.numero, title: c.titulo, pageStart: c.pagina_inicio });
 
 /**
  * Herramientas MCP de aula-viva (fase 3, ADR-03): la skill `aula-procesar` trabaja la cola sin
@@ -108,6 +116,37 @@ export class AulaTools {
       dto: { jobId: input.job_id, part: input.parte },
     });
     return formatTextPart(view);
+  }
+
+  @Tool({
+    name: 'aula_proponer_estructura',
+    title: 'Proponer el índice de un libro',
+    description:
+      'Solo para la tarea propose_book_outline: entrega la estructura del libro (partes con sus capítulos y capítulos sueltos) con la página del archivo donde empieza cada capítulo; el final de cada uno se calcula. Queda como propuesta para revisarla y confirmarla en la web. Si responde con errores, corrige y vuelve a llamarla; después completa el trabajo.',
+    inputSchema: z.object({
+      job_id: jobId,
+      partes: z
+        .array(z.object({ numero: z.number().int().min(0).max(100_000), titulo: z.string().min(1).max(300), capitulos: z.array(proposedChapter).max(500) }))
+        .max(100)
+        .describe('Partes del libro con sus capítulos; vacío si el libro no tiene partes.'),
+      capitulos: z.array(proposedChapter).max(500).describe('Capítulos fuera de toda parte (o todos, si el libro no tiene partes).'),
+      avisos: z.array(z.string().min(1).max(500)).max(20).optional().describe('Lo que no quedó claro, para que la persona lo revise.'),
+    }),
+  })
+  async proposeOutline(
+    input: { job_id: string; partes: { numero: number; titulo: string; capitulos: ProposedChapterInput[] }[]; capitulos: ProposedChapterInput[]; avisos?: string[] },
+    _ctx: McpContext,
+    @CurrentUser() user: PublicUser,
+  ) {
+    const view = await this.content.call<ProposedOutlineView>(ContentPatterns.processingProposeOutline, user.id, {
+      dto: {
+        jobId: input.job_id,
+        parts: input.partes.map((p) => ({ number: p.numero, title: p.titulo, chapters: p.capitulos.map(toChapter) })),
+        chapters: input.capitulos.map(toChapter),
+        warnings: input.avisos,
+      },
+    });
+    return formatProposedOutline(view);
   }
 
   @Tool({

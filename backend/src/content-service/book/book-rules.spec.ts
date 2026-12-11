@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { type BookmarkItem, chapterText, keepImage, outlineErrors, outlineFromBookmarks, parseBookToc } from './book-rules.js';
+import {
+  type BookmarkItem,
+  CHAPTER_OPENING_CHARS,
+  chapterText,
+  FRONT_MATTER_PAGES,
+  isNoOutlineWarning,
+  NO_OUTLINE_WARNING,
+  keepImage,
+  OUTLINE_FULL_PAGES,
+  OUTLINE_HEAD_CHARS,
+  outlineErrors,
+  outlineFromBookmarks,
+  outlineFromProposal,
+  outlineRequestText,
+  parseBookToc,
+  studyGuideText,
+  withClosedRanges,
+} from './book-rules.js';
 
 const item = (title: string, page: number | null, children: BookmarkItem[] = []): BookmarkItem => ({ title, page, children });
 
@@ -98,3 +115,83 @@ describe('chapterText con imágenes', () => {
   });
 });
 
+
+describe('estudio del libro (iteración 2)', () => {
+  const page = (n: number, text: string, label: string | null = null) => ({ page: n, label, text });
+
+  it('withClosedRanges cierra los rangos sin tocar la entrada', () => {
+    const outline = {
+      parts: [{ number: 1, title: 'Fundamentos', chapters: [{ number: 1, title: 'Uno', pageStart: 10, pageEnd: 10 }, { number: 2, title: 'Dos', pageStart: 30, pageEnd: 30 }] }],
+      chapters: [{ number: 3, title: 'Apéndice', pageStart: 50, pageEnd: 50 }],
+    };
+    const closed = withClosedRanges(outline, 60);
+    expect(closed.parts[0].chapters.map((c) => [c.pageStart, c.pageEnd])).toEqual([[10, 29], [30, 49]]);
+    expect(closed.chapters[0].pageEnd).toBe(60);
+    expect(outline.parts[0].chapters[0].pageEnd).toBe(10);
+  });
+
+  it('studyGuideText trae la estructura con páginas impresas, el prefacio y el comienzo de cada capítulo', () => {
+    const outline = {
+      parts: [{ number: 1, title: 'Fundamentos', chapters: [{ number: 1, title: 'Uno', pageStart: 3, pageEnd: 4 }] }],
+      chapters: [{ number: 2, title: 'Dos', pageStart: 5, pageEnd: 5 }],
+    };
+    const pages = [page(1, 'Copyright'), page(2, 'Prefacio: este libro trata de datos', 'xi'), page(3, 'Capítulo uno empieza', '1'), page(4, 'sigue', '2'), page(5, 'x'.repeat(2000), '3')];
+    const text = studyGuideText(outline, pages);
+    expect(text).toContain('- Parte 1: Fundamentos\n  - Capítulo 1: Uno (págs. 1–2)\n- Capítulo 2: Dos (p. 3)');
+    expect(text).toContain('[p. xi]\nPrefacio: este libro trata de datos');
+    expect(text).toContain('## Capítulo 1: Uno\n\n[p. 1]\nCapítulo uno empieza');
+    expect(text).not.toContain('sigue');
+    expect(text).toContain(`${'x'.repeat(CHAPTER_OPENING_CHARS)} […]`);
+    expect(studyGuideText({ parts: [], chapters: [] }, pages)).toBe('');
+  });
+
+  it('studyGuideText toma solo las últimas páginas antes del primer capítulo', () => {
+    const pages = Array.from({ length: FRONT_MATTER_PAGES + 5 }, (_, i) => page(i + 1, `pág ${i + 1}`));
+    const text = studyGuideText({ parts: [], chapters: [{ number: 1, title: 'Uno', pageStart: FRONT_MATTER_PAGES + 5, pageEnd: FRONT_MATTER_PAGES + 5 }] }, pages);
+    expect(text).not.toContain('[p. 4]\npág 4');
+    expect(text).toContain('[p. 5]\npág 5');
+  });
+
+  it('outlineRequestText da las primeras páginas enteras y el comienzo de las demás', () => {
+    const pages = [page(1, 'Contents\n1. Intro ..... 1'), page(OUTLINE_FULL_PAGES + 1, `CHAPTER 3\n\nStorage   and retrieval ${'z'.repeat(300)}`, '15'), page(OUTLINE_FULL_PAGES + 2, '  ')];
+    const text = outlineRequestText(pages);
+    expect(text).toContain('[archivo 1]\nContents\n1. Intro ..... 1');
+    const head = text.split('\n').find((l) => l.startsWith(`[archivo ${OUTLINE_FULL_PAGES + 1}`))!;
+    expect(head.startsWith(`[archivo ${OUTLINE_FULL_PAGES + 1} · p. 15] CHAPTER 3 Storage and retrieval`)).toBe(true);
+    expect(head.length).toBeLessThan(OUTLINE_HEAD_CHARS + 40);
+    expect(text).not.toContain(`[archivo ${OUTLINE_FULL_PAGES + 2}`);
+  });
+});
+
+describe('outlineFromProposal', () => {
+  const ch = (number: number, title: string, pageStart: number) => ({ number, title, pageStart });
+
+  it('arma la estructura con los rangos cerrados', () => {
+    const { outline, errors } = outlineFromProposal([{ number: 1, title: ' Base ', chapters: [ch(1, 'Uno', 12), ch(2, 'Dos', 30)] }, { number: 2, title: 'Vacía', chapters: [] }], [ch(3, 'Apéndice', 80)], 90);
+    expect(errors).toEqual([]);
+    expect(outline.parts).toHaveLength(1);
+    expect(outline.parts[0].title).toBe('Base');
+    expect(outline.parts[0].chapters.map((c) => [c.pageStart, c.pageEnd])).toEqual([[12, 29], [30, 79]]);
+    expect(outline.chapters[0]).toEqual({ number: 3, title: 'Apéndice', pageStart: 80, pageEnd: 90 });
+  });
+
+  it('rechaza páginas fuera del PDF, números repetidos y propuestas vacías', () => {
+    expect(outlineFromProposal([], [ch(1, 'Uno', 0), ch(2, 'Dos', 120)], 100).errors[0]).toContain('fuera del PDF (1–100): 1, 2');
+    expect(outlineFromProposal([], [ch(1, 'Uno', 5), ch(1, 'Otro', 9)], 100).errors).toEqual(['Capítulos con el mismo número: 1.']);
+    expect(outlineFromProposal([], [], 100).errors).toEqual(['La propuesta no trae ningún capítulo.']);
+  });
+});
+
+describe('avisos del índice', () => {
+  it('reconoce el aviso de «sin índice», también con la redacción anterior', () => {
+    expect(isNoOutlineWarning(NO_OUTLINE_WARNING)).toBe(true);
+    expect(isNoOutlineWarning('El PDF no trae índice: pega el índice del libro.')).toBe(true);
+    expect(isNoOutlineWarning('3 entradas del índice no apuntan a una página y se omitieron.')).toBe(false);
+  });
+
+  it('la guía avisa cuando el PDF no trae números impresos', () => {
+    const outline = { parts: [], chapters: [{ number: 1, title: 'Uno', pageStart: 2, pageEnd: 2 }] };
+    expect(studyGuideText(outline, [{ page: 2, label: null, text: 'x' }])).toContain('las páginas son las del archivo');
+    expect(studyGuideText(outline, [{ page: 2, label: '1', text: 'x' }])).not.toContain('las páginas son las del archivo');
+  });
+});

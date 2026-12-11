@@ -34,6 +34,7 @@ import { ReadingProgress1797300000000 } from './migrations/1797300000000-reading
 import { BookPdf1797400000000 } from './migrations/1797400000000-book-pdf.js';
 import { TranslateBookChapter1797500000000 } from './migrations/1797500000000-translate-book-chapter.js';
 import { BookImages1797600000000 } from './migrations/1797600000000-book-images.js';
+import { BookStudy1797700000000 } from './migrations/1797700000000-book-study.js';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { BookImages1797600000000 } from './migrations/1797600000000-book-images.
           BookPdf1797400000000,
           TranslateBookChapter1797500000000,
           BookImages1797600000000,
+          BookStudy1797700000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,

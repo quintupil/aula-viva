@@ -6,8 +6,12 @@ import type {
   BookChapterDraft,
   BookConfirmResult,
   BookOutline,
+  BookQueueResult,
+  BookSourceRole,
+  BookTaskState,
   BookView,
   ConfirmBookDto,
+  GuidingQuestionsDto,
   ParsedToc,
   ParseTocDto,
   WorkerClaim,
@@ -20,20 +24,35 @@ import type { JobTask, SourceKind } from '../../contracts/content.contracts.js';
 import type { ResolvedFile } from '../../contracts/studio.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
-import { Material, type MaterialTemplate, OutlineNode, ProcessingJob, Source, SourcePage, SourcePageImage, StoredFile } from '../entities.js';
+import { Artifact, Material, type MaterialTemplate, OutlineNode, ProcessingJob, Source, SourcePage, SourcePageImage, StoredFile } from '../entities.js';
 import { leaseUntil } from '../processing/processing-rules.js';
 import { releaseExpiredJobs, releaseJob } from '../processing/processing.service.js';
+import { artifactView } from '../studio/chapter.service.js';
 import { freeSlug } from '../studio/outline.service.js';
 import { ownedMaterial, templateOf } from '../studio/ownership.js';
 import { enqueueSummary } from '../studio/queue.service.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
 import { levelIndex, textSourceKind } from '../studio/template-rules.js';
 import { nodeSlug } from '../studio/text-rules.js';
-import { chapterText, outlineErrors, type PageImageRef, parseBookToc } from './book-rules.js';
+import { chapterText, outlineErrors, outlineRequestText, type PageImageRef, parseBookToc, studyGuideText } from './book-rules.js';
 
 const DEFAULT_LEASE_SECONDS = 900;
 const WORKER_TASKS = ['extract_pdf_outline'] as const;
 const NO_TEXT = 'El PDF no tiene texto extraíble (parece escaneado): requiere OCR, que todavía no está disponible.';
+const ACTIVE = In(['queued', 'claimed'] as const);
+const CHAPTER_TEXT_KINDS = In(['text', 'markdown', 'transcript'] as SourceKind[]);
+const ROLE_TITLES: Record<BookSourceRole, string> = {
+  study_guide: 'Guía de estudio',
+  outline_request: 'Índice del libro (para Claude Code)',
+};
+const emptyResult = (): BookConfirmResult => ({
+  parts: { created: 0, updated: 0 },
+  chapters: { created: 0, updated: 0 },
+  sources: { created: 0, updated: 0, unchanged: 0, kept: 0 },
+  jobs: 0,
+  studyGuide: false,
+  warnings: [],
+});
 
 export interface AttachPdfPayload {
   fileId: string;
@@ -143,6 +162,8 @@ export class BookService {
     const file = pdf?.fileId ? await m.findOne(StoredFile, { where: { id: pdf.fileId } }) : null;
     const job = pdf ? await m.findOne(ProcessingJob, { where: { sourceId: pdf.id }, order: { createdAt: 'DESC' } }) : null;
     const labels = pdf ? await pageLabels(m, pdf.id) : [];
+    const roles = pdf ? await roleSources(m, pdf.id) : new Map<BookSourceRole, Source>();
+    const studyArtifact = await m.findOne(Artifact, { where: { materialId: material.id, kind: 'study_guide', nodeId: IsNull(), isCurrent: true } });
     return {
       materialId: material.id,
       levels: { top: top?.label ?? '', child: child.label },
@@ -164,6 +185,10 @@ export class BookService {
           : null,
       job: job ? { id: job.id, status: job.status, attempts: job.attempts, maxAttempts: job.maxAttempts, error: job.error } : null,
       proposal: pdf?.metadata.outline ?? null,
+      proposalBy: pdf?.metadata.outline ? (pdf.metadata.outlineBy ?? 'bookmarks') : null,
+      outlineRequest: await lastTask(m, roles.get('outline_request')),
+      studyGuide: { task: await lastTask(m, roles.get('study_guide')), artifact: artifactView(studyArtifact ?? undefined) },
+      guidingQuestions: await this.questionsSummary(m, material.id, child),
       current: await currentOutline(m, material.id, top, child),
       labels: labels.some((l) => l !== null) ? labels : [],
     };
@@ -198,13 +223,7 @@ export class BookService {
       const errors = outlineErrors(outline, pageCount);
       if (errors.length) throw rpcError(400, errors.join(' '));
 
-      const result: BookConfirmResult = {
-        parts: { created: 0, updated: 0 },
-        chapters: { created: 0, updated: 0 },
-        sources: { created: 0, updated: 0, unchanged: 0, kept: 0 },
-        jobs: 0,
-        warnings: [],
-      };
+      const result = emptyResult();
       const nodes = await m.find(OutlineNode, { where: { materialId: material.id } });
       const byKindNumber = new Map(nodes.map((n) => [`${n.kind}:${n.number}`, n]));
       const kind = textSourceKind(template.levels[levelIndex(template.levels, child.kind)]) ?? 'text';
@@ -250,6 +269,9 @@ export class BookService {
         const node = await upsertNode(child, chapter.number, chapter.title, null, chapter.pageStart, chapter.pageEnd);
         await chapterSource(node, chapter);
       }
+      // Iteración 2: la guía de estudio sale de la estructura confirmada (con los nodos que ya había).
+      const guide = await this.writeStudyGuideSource(m, ctx, await currentOutline(m, material.id, top, child), false);
+      result.studyGuide = guide === 'queued';
       return result;
     });
   }
@@ -275,13 +297,7 @@ export class BookService {
         const found = new Set(nodes.map((n) => n.number));
         throw rpcError(404, `No hay ${child.label.toLowerCase()} con páginas con el número: ${[...wanted].filter((n) => !found.has(n)).join(', ')}.`);
       }
-      const result: BookConfirmResult = {
-        parts: { created: 0, updated: 0 },
-        chapters: { created: 0, updated: 0 },
-        sources: { created: 0, updated: 0, unchanged: 0, kept: 0 },
-        jobs: 0,
-        warnings: [],
-      };
+      const result = emptyResult();
       for (const node of nodes) {
         const draft = { number: node.number ?? 0, title: node.title, pageStart: node.pageStart!, pageEnd: node.pageEnd! };
         await this.writeChapterSource(m, ctx, node, draft, result, true);
@@ -305,6 +321,132 @@ export class BookService {
       );
       return { jobId: job.id };
     });
+  }
+
+  // ---------- Estudio del libro (iteración 2) ----------
+
+  /** Vuelve a armar el texto de la guía de estudio desde la estructura y la pone en cola, aunque ya exista. */
+  studyGuide(ownerId: string, materialId: string): Promise<BookQueueResult> {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const { top, child } = bookLevels(await templateOf(m, material));
+      const pdf = await extractedPdf(m, material.id);
+      const ctx = await this.chapterContext(m, material.id, pdf, 'text', null);
+      const outline = await currentOutline(m, material.id, top, child);
+      const state = await this.writeStudyGuideSource(m, ctx, outline, true);
+      if (state === 'empty') throw rpcError(409, 'Primero confirma la estructura del libro: la guía sale de sus capítulos.');
+      if (state === 'busy') throw rpcError(409, 'La guía de estudio ya está en la cola o se está generando.');
+      return { queued: 1, skipped: [] };
+    });
+  }
+
+  /**
+   * Pone en cola las preguntas guía (`generate_guiding_questions`) de capítulos que ya tienen su
+   * texto procesado. Sin números, los que todavía no las tienen; con números, esos, aunque las
+   * tengan. Un capítulo con un trabajo activo se salta: su traducción ya trae las preguntas.
+   */
+  guidingQuestions(ownerId: string, materialId: string, dto: GuidingQuestionsDto): Promise<BookQueueResult> {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const { child } = bookLevels(await templateOf(m, material));
+      const wanted = new Set(dto.chapters ?? []);
+      const nodes = (await m.find(OutlineNode, { where: { materialId: material.id, kind: child.kind }, order: { number: 'ASC' } })).filter(
+        (n) => wanted.size === 0 || wanted.has(n.number ?? -1),
+      );
+      if (wanted.size && nodes.length < wanted.size) {
+        const found = new Set(nodes.map((n) => n.number));
+        throw rpcError(404, `No hay ${child.label.toLowerCase()} con el número: ${[...wanted].filter((n) => !found.has(n)).join(', ')}.`);
+      }
+      const withQuestions = new Set(
+        (await m.find(Artifact, { where: { materialId: material.id, kind: 'guiding_questions', isCurrent: true }, select: { nodeId: true } })).map(
+          (a) => a.nodeId,
+        ),
+      );
+      const result: BookQueueResult = { queued: 0, skipped: [] };
+      const name = (n: OutlineNode) => `${child.label} ${n.number ?? '–'}`;
+      for (const node of nodes) {
+        if (wanted.size === 0 && withQuestions.has(node.id)) continue;
+        const source = await m.findOne(Source, { where: { nodeId: node.id, kind: CHAPTER_TEXT_KINDS }, order: { createdAt: 'ASC' } });
+        if (!source?.rawText?.trim()) {
+          result.skipped.push(`${name(node)}: no tiene texto.`);
+          continue;
+        }
+        if (await m.exists(ProcessingJob, { where: { sourceId: source.id, status: ACTIVE } })) {
+          result.skipped.push(`${name(node)}: ya está en la cola.`);
+          continue;
+        }
+        if (source.status !== 'processed' && source.status !== 'approved') {
+          result.skipped.push(`${name(node)}: su texto todavía no se procesa (${source.status}).`);
+          continue;
+        }
+        assertSourceMove(source.status, 'pending');
+        await m.update(Source, { id: source.id }, { status: 'pending', statusReason: null });
+        await enqueueSummary(m, source, 'generate_guiding_questions');
+        result.queued++;
+      }
+      return result;
+    });
+  }
+
+  /**
+   * Pide a Claude Code que proponga el índice (D12-d, opción 2): un recurso con las primeras
+   * páginas y el comienzo de las demás, y un trabajo `propose_book_outline`. La propuesta llega
+   * por `aula_proponer_estructura` y se revisa y confirma como la de los bookmarks.
+   */
+  requestOutline(ownerId: string, materialId: string): Promise<{ jobId: string }> {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const pdf = await extractedPdf(m, material.id);
+      const existing = (await roleSources(m, pdf.id)).get('outline_request');
+      if (existing && (await m.exists(ProcessingJob, { where: { sourceId: existing.id, status: ACTIVE } }))) {
+        throw rpcError(409, 'Ya se le pidió el índice a Claude Code: está en la cola.');
+      }
+      const pages = await m.find(SourcePage, { where: { sourceId: pdf.id }, order: { page: 'ASC' } });
+      const text = outlineRequestText(pages);
+      const source = await saveRoleSource(m, material.id, pdf, 'outline_request', text, existing);
+      const job = await enqueueSummary(m, source, 'propose_book_outline');
+      return { jobId: job.id };
+    });
+  }
+
+  /** Capítulos con texto, cuántos tienen preguntas guía vigentes y cuántos esperan un trabajo que las genera. */
+  private async questionsSummary(m: EntityManager, materialId: string, child: TemplateLevel): Promise<BookView['guidingQuestions']> {
+    const nodes = await m.find(OutlineNode, { where: { materialId, kind: child.kind }, select: { id: true } });
+    if (!nodes.length) return { chapters: 0, withQuestions: 0, queued: 0 };
+    const ids = nodes.map((n) => n.id);
+    const chapters = await m.count(Source, { where: { nodeId: In(ids), kind: CHAPTER_TEXT_KINDS } });
+    const withQuestions = await m.count(Artifact, { where: { nodeId: In(ids), kind: 'guiding_questions', isCurrent: true } });
+    const tasks: JobTask[] = ['generate_guiding_questions', 'translate_book_chapter'];
+    const queued = await m.count(ProcessingJob, { where: { nodeId: In(ids), status: ACTIVE, task: In(tasks) } });
+    return { chapters, withQuestions, queued };
+  }
+
+  /**
+   * Texto de la guía de estudio (recurso hijo del PDF, sin nodo) y su trabajo en cola. Sin
+   * `force`, como un capítulo: si el texto no cambió o ya se procesó, no se toca.
+   */
+  private async writeStudyGuideSource(
+    m: EntityManager,
+    ctx: ChapterContext,
+    outline: BookOutline,
+    force: boolean,
+  ): Promise<'queued' | 'unchanged' | 'kept' | 'busy' | 'empty'> {
+    const text = studyGuideText(outline, ctx.pages);
+    if (!text) return 'empty';
+    const existing = (await roleSources(m, ctx.pdf.id)).get('study_guide');
+    if (existing && (await m.exists(ProcessingJob, { where: { sourceId: existing.id, status: ACTIVE } }))) {
+      // En cola: el trabajo leerá el texto nuevo al tomarlo. Tomado: no se cambia.
+      if (existing.status === 'pending' && !force) {
+        if (existing.checksum !== sha256(text)) await m.update(Source, { id: existing.id }, { rawText: text, checksum: sha256(text) });
+        return 'unchanged';
+      }
+      return 'busy';
+    }
+    if (!force && existing && existing.status !== 'discarded' && existing.checksum === sha256(text) && existing.status !== 'failed') return 'unchanged';
+    if (!force && existing && (existing.status === 'processed' || existing.status === 'approved')) return 'kept';
+    const source = await saveRoleSource(m, ctx.materialId, ctx.pdf, 'study_guide', text, existing);
+    await enqueueSummary(m, source, 'generate_study_guide');
+    return 'queued';
   }
 
   /** Imagen de una página del PDF del libro, para que el gateway la sirva (404 si no es del dueño). */
@@ -498,10 +640,13 @@ export class BookService {
       const source = await m.findOneByOrFail(Source, { id: job.sourceId! });
       // Páginas de una lectura anterior más larga (no debería pasar: el archivo no cambia).
       await m.query(`DELETE FROM "content"."source_pages" WHERE "source_id" = $1 AND "page" > $2`, [source.id, dto.pageCount]);
+      // Sin bookmarks se conserva el índice que ya había propuesto Claude Code (iteración 2).
+      const keepProposal = !dto.outline && source.metadata.outlineBy === 'claude_code' && source.metadata.outline;
       source.metadata = {
         pageCount: dto.pageCount,
         textPages: dto.textPages,
-        outline: dto.outline,
+        outline: keepProposal ? source.metadata.outline : dto.outline,
+        outlineBy: keepProposal ? 'claude_code' : dto.outline ? 'bookmarks' : undefined,
         warnings: dto.warnings,
         extractedAt: new Date().toISOString(),
       };
@@ -589,6 +734,30 @@ async function currentOutline(m: EntityManager, materialId: string, top: Templat
     .map(chapterOf)
     .filter((c): c is BookChapterDraft => c !== null);
   return { parts, chapters: loose };
+}
+
+/** Recursos hijos del PDF que no son capítulos (guía de estudio, pedido del índice), por su papel. */
+async function roleSources(m: EntityManager, pdfId: string): Promise<Map<BookSourceRole, Source>> {
+  const rows = await m.find(Source, { where: { parentSourceId: pdfId, nodeId: IsNull() }, order: { createdAt: 'ASC' } });
+  const byRole = new Map<BookSourceRole, Source>();
+  for (const row of rows) if (row.metadata.bookRole && !byRole.has(row.metadata.bookRole)) byRole.set(row.metadata.bookRole, row);
+  return byRole;
+}
+
+/** Crea o actualiza el recurso de un papel con su texto, pendiente (listo para encolarlo). */
+async function saveRoleSource(m: EntityManager, materialId: string, pdf: Source, role: BookSourceRole, text: string, existing?: Source): Promise<Source> {
+  const source =
+    existing ?? m.create(Source, { materialId, nodeId: null, parentSourceId: pdf.id, kind: 'text', channel: 'web', status: 'pending', metadata: { bookRole: role } });
+  if (existing && existing.status !== 'pending') assertSourceMove(existing.status, 'pending');
+  Object.assign(source, { title: ROLE_TITLES[role], rawText: text, checksum: sha256(text), status: 'pending', statusReason: null, fetchedAt: new Date() });
+  return m.save(source);
+}
+
+/** El último trabajo de un recurso, como estado de una tarea del libro. */
+async function lastTask(m: EntityManager, source: Source | undefined): Promise<BookTaskState | null> {
+  if (!source) return null;
+  const job = await m.findOne(ProcessingJob, { where: { sourceId: source.id }, order: { createdAt: 'DESC' } });
+  return job ? { jobId: job.id, status: job.status, error: job.error } : null;
 }
 
 /** La URL con que el gateway sirve una imagen del libro (va dentro del texto del capítulo). */

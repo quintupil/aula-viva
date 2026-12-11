@@ -35,6 +35,9 @@ export const JOB_TASK_LABELS: Record<string, string> = {
   translate_book_chapter: 'Traducir capítulo de libro',
   summarize_doc_page: 'Sintetizar página de documentación',
   extract_pdf_outline: 'Leer el PDF (índice y texto)',
+  generate_study_guide: 'Generar la guía de estudio',
+  generate_guiding_questions: 'Generar preguntas guía',
+  propose_book_outline: 'Proponer el índice del libro',
 }
 
 export type SourceKind = 'transcript' | 'markdown' | 'pdf' | 'url' | 'text'
@@ -203,7 +206,7 @@ type Created = { id: string; code: string; notebookId: string; notebookSlug: str
 
 // ─── El capítulo (D10) ────────────────────────────────────────────────────────
 
-export type ChapterEditableKind = 'summary' | 'formatted_transcript'
+export type ChapterEditableKind = 'summary' | 'formatted_transcript' | 'guiding_questions'
 
 export interface ChapterArtifact {
   id: string
@@ -230,6 +233,8 @@ export interface ChapterDetail {
   material: { id: string; code: string | null; title: string }
   summary: ChapterArtifact | null
   formattedTranscript: ChapterArtifact | null
+  /** Preguntas para leer antes del capítulo (libros, fase 4, iteración 2). */
+  guidingQuestions: ChapterArtifact | null
   notes: ChapterNote[]
   source: { id: string; status: SourceStatus } | null
   attachments: Attachment[]
@@ -274,12 +279,28 @@ export interface BookView {
     warnings: string[]
   } | null
   job: { id: string; status: JobStatus; attempts: number; maxAttempts: number; error: string | null } | null
-  /** Estructura que sale del índice del PDF (bookmarks), si trae. */
+  /** Estructura propuesta: del índice del PDF (bookmarks) o de Claude Code. */
   proposal: BookOutline | null
+  proposalBy: 'bookmarks' | 'claude_code' | null
+  /** Último pedido del índice a Claude Code. */
+  outlineRequest: BookTaskState | null
+  /** Guía de estudio del libro: el último trabajo y la versión vigente. */
+  studyGuide: { task: BookTaskState | null; artifact: ChapterArtifact | null }
+  /** Capítulos con texto, cuántos tienen preguntas guía y cuántos esperan un trabajo que las genera. */
+  guidingQuestions: { chapters: number; withQuestions: number; queued: number }
   /** La estructura que ya existe (solo los nodos con páginas). */
   current: BookOutline
   /** Número impreso de cada página (`labels[0]` = página 1); vacío si el PDF no los trae. */
   labels: (string | null)[]
+}
+export interface BookTaskState {
+  jobId: string
+  status: JobStatus
+  error: string | null
+}
+export interface BookQueueResult {
+  queued: number
+  skipped: string[]
 }
 export interface ParsedToc {
   outline: BookOutline
@@ -291,6 +312,8 @@ export interface BookConfirmResult {
   chapters: { created: number; updated: number }
   sources: { created: number; updated: number; unchanged: number; kept: number }
   jobs: number
+  /** La guía de estudio quedó en la cola. */
+  studyGuide: boolean
   warnings: string[]
 }
 
@@ -495,6 +518,13 @@ export const studioApi = {
     request<BookConfirmResult>(`/materials/${materialId}/book/rebuild`, json('POST', chapters.length ? { chapters } : {})),
   confirmBook: (materialId: string, outline: BookOutline) =>
     request<BookConfirmResult>(`/materials/${materialId}/book/confirm`, json('POST', outline)),
+  /** Vuelve a armar la guía de estudio y la pone en cola. */
+  bookStudyGuide: (materialId: string) => request<BookQueueResult>(`/materials/${materialId}/book/study-guide`, json('POST')),
+  /** Preguntas guía de capítulos ya procesados (por número; vacío = los que no las tienen). */
+  bookGuidingQuestions: (materialId: string, chapters: number[]) =>
+    request<BookQueueResult>(`/materials/${materialId}/book/guiding-questions`, json('POST', chapters.length ? { chapters } : {})),
+  /** Pide a Claude Code que proponga el índice del libro. */
+  requestBookOutline: (materialId: string) => request<{ jobId: string }>(`/materials/${materialId}/book/outline-request`, json('POST')),
 
   templates: () => request<TemplateView[]>('/material-templates'),
   createTemplate: (form: TemplateForm) => request<{ id: string; key: string }>('/material-templates', json('POST', form)),

@@ -1,6 +1,6 @@
 # 13. Libros en PDF (fase 4)
 
-Propuesta del 2026-12-10. **Estado: decisiones D12-a a D12-f aprobadas el 2026-12-10 (la recomendación de cada una); iteración 1 cumplida el 2026-12-10 (ver [Implementación](#implementación-de-la-iteración-1)).**
+Propuesta del 2026-12-10. **Estado: decisiones D12-a a D12-f aprobadas el 2026-12-10 (la recomendación de cada una); iteración 1 cumplida el 2026-12-10 (ver [Implementación](#implementación-de-la-iteración-1)); iteración 2 cumplida el 2026-12-11, con las decisiones D12-g a D12-i (ver [Iteración 2](#iteración-2-estudio-del-libro-2026-12-11)). Con eso se cumple el criterio de la fase.**
 
 Retoma el diseño general del libro de [04](04-componentes.md), [05 § 5](05-flujos.md#5-libro-en-pdf) y [06 § Libro](06-tipos-de-cuaderno.md#-libro-en-pdf), y lo baja a lo que ya existe hoy.
 
@@ -147,6 +147,38 @@ Pendiente o conocido:
 - Un capítulo sin síntesis no tiene página propia (como en un curso), así que el PDF del capítulo se ve recién cuando se procesa.
 - Un capítulo suelto (sin parte, como un prólogo) se guarda, pero el catálogo de la fase 1 solo muestra los capítulos dentro de una sección.
 - En la página del capítulo, la traducción aparece bajo el título «Síntesis».
+
+## Iteración 2: estudio del libro (2026-12-11)
+
+Decisiones (aprobadas el 2026-12-11, la recomendación de cada una):
+
+- ✅ **D12-g. Preguntas guía dentro de la traducción.** `translate_book_chapter` v3 produce dos artefactos obligatorios: la traducción (`summary`) y las preguntas guía (`guiding_questions`), que Claude Code escribe al terminar la última parte, con el capítulo completo leído. Así hay una sola pasada por el texto. Los capítulos que ya se tradujeron las piden con la tarea aparte `generate_guiding_questions`.
+- ✅ **D12-h. La guía de estudio se encola al confirmar.** Sale de un recurso de texto armado desde la estructura (`studyGuideText`): partes y capítulos con sus páginas impresas, las páginas antes del primer capítulo (las últimas 40: prefacio, introducción) y el comienzo de la primera página de cada capítulo. No es el libro entero: la guía se lee **antes** de empezar.
+- ✅ **D12-i. Claude Code propone el índice** (D12-d, opción 2) con la herramienta `aula_proponer_estructura`. La propuesta se guarda donde el worker deja la de los bookmarks y se revisa y confirma igual.
+
+| Pieza | Dónde |
+|---|---|
+| Modelo | Migración `1797700000000-book-study`: agrega `generate_guiding_questions` y `propose_book_outline` al CHECK de `processing_jobs.task`. Sin tablas nuevas. La guía de estudio y el pedido del índice son recursos `text` hijos del PDF, sin nodo, con `sources.metadata.bookRole` (`study_guide` o `outline_request`). La guía es un artefacto `study_guide` del material (sin nodo). |
+| Reglas puras | `book-rules.ts`: `studyGuideText`, `outlineRequestText` (las primeras 30 páginas enteras y los primeros 120 caracteres de cada una de las demás, con la marca `[archivo 23 · p. 7]`), `outlineFromProposal` (cierra los rangos con `withClosedRanges` y valida) y `isNoOutlineWarning`. |
+| Tareas | `task-catalog.ts`: `translate_book_chapter` v3, `generate_guiding_questions` v1, `generate_study_guide` v1 (ficha, tesis central, por qué leerlo, mapa de la obra, cómo leerlo y preguntas para antes de empezar, todo con páginas) y `propose_book_outline` v1, sin artefactos: `aula_completar_trabajo` exige haber llamado antes a `aula_proponer_estructura`. |
+| content-service | `BookService`: al confirmar se encola la guía si cambió la estructura (un texto ya procesado se conserva, como en un capítulo); `studyGuide` la rearma y la encola aunque exista (409 si ya está en la cola); `guidingQuestions` encola las de los capítulos procesados (el recurso vuelve a `pending`; se salta un capítulo con un trabajo activo o sin procesar); `requestOutline`. La vista del libro trae `proposalBy`, `outlineRequest`, `studyGuide` y el resumen de `guidingQuestions`. `ProcessingService.proposeOutline` guarda la propuesta en `pdf.metadata.outline` con `outlineBy: 'claude_code'`, junto con sus avisos (prefijo «Claude Code: »), y quita el aviso de «sin índice». Volver a leer el PDF conserva esa propuesta si el PDF sigue sin bookmarks. |
+| Gateway | `POST /api/materials/:id/book/study-guide`, `…/book/guiding-questions {chapters?}`, `…/book/outline-request`. La herramienta MCP `aula_proponer_estructura` (`job_id`, `partes`, `capitulos` con `pagina_inicio` del archivo, `avisos`) responde con los rangos calculados. |
+| Frontend | `BookPage`: «🤖 Pedir el índice a Claude Code» con su estado, la propuesta marcada por origen y la tarjeta «4. Estudio del libro» (estado de la guía, Generar o Regenerar, y «Generar las que faltan» para las preguntas guía). Mientras Claude Code tiene un trabajo del libro, la página pregunta cada 10 s. En la ficha del material, `BookStudyGuide` muestra la guía plegada. En el capítulo, `ChapterWorkspace` muestra las preguntas guía arriba, antes del PDF y de la traducción, y se pueden editar con historial (`guiding_questions` es un `ChapterEditableKind`). |
+
+Probado de punta a punta en un stack aislado de Docker, con un PDF de 13 páginas sin bookmarks y Claude Code simulado por MCP:
+
+- el pedido del índice (un segundo pedido da 409);
+- los errores de `aula_proponer_estructura`: página fuera del PDF, números repetidos, guardar un artefacto o completar antes de proponer;
+- la propuesta con y sin partes, y el aviso de «sin índice» que desaparece;
+- confirmar: 3 capítulos y la guía en la cola, y la segunda vez no se encola nada;
+- la guía en borrador y en Revisión;
+- la traducción v3, que no se completa sin preguntas guía;
+- las preguntas de un capítulo ya aprobado: se encolan, se procesan y se aprueban editándolas en el capítulo, y la traducción aprobada se conserva;
+- regenerar la guía (la segunda vez da 409);
+- volver a leer el PDF (la propuesta de Claude Code se conserva);
+- sin sesión, 401.
+
+Pendiente: un plan de lectura (`reading_plan`) y el lector con `react-pdf` quedan para la iteración 3, que es opcional.
 
 ## Riesgos
 

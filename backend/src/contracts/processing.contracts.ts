@@ -132,6 +132,30 @@ export interface RenewLeaseDto {
   jobId: string;
 }
 
+/** Un capítulo del índice que propone Claude Code: solo la página del archivo donde empieza. */
+export interface ProposedChapter {
+  number: number;
+  title: string;
+  pageStart: number;
+}
+
+/** `aula_proponer_estructura`: la estructura de un PDF sin bookmarks (`propose_book_outline`). */
+export interface ProposeOutlineDto {
+  jobId: string;
+  parts: { number: number; title: string; chapters: ProposedChapter[] }[];
+  chapters: ProposedChapter[];
+  warnings?: string[];
+}
+
+export interface ProposedOutlineView {
+  jobId: string;
+  parts: number;
+  chapters: number;
+  /** Páginas del archivo de cada capítulo, ya con su final. */
+  ranges: { number: number; title: string; pageStart: number; pageEnd: number }[];
+  warnings: string[];
+}
+
 export interface ReadPartDto {
   jobId: string;
   part: number;

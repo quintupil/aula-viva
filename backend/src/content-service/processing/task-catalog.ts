@@ -31,6 +31,28 @@ const SUMMARY_FORMAT = `# {Título}
 - {idea memorable o accionable}
 - {idea memorable o accionable}`;
 
+const GUIDING_QUESTIONS_RULES = `- Son para leerlas **antes** del capítulo: orientan la lectura, no la evalúan. Escríbelas en **español**.
+- Entre **5 y 8** preguntas, en el orden del capítulo, sobre sus ideas principales (no sobre detalles sueltos ni datos de memoria).
+- Abiertas: «¿Por qué…?», «¿Qué diferencia hay entre…?», «¿Qué problema resuelve…?». Nada que se responda con sí o no.
+- **Sin respuesta.** Cada pregunta termina con las páginas impresas donde se responde: \`(pp. 47–52)\` o \`(p. 47)\`, tomadas de las marcas \`[p. N]\` del texto.
+- Solo preguntas que el capítulo responde: **no inventes** temas que el texto no trata.
+- Al final, una línea con lo que conviene tener a mano o saber antes (un concepto de otro capítulo, una herramienta), solo si el texto lo deja claro.`;
+
+const GUIDING_QUESTIONS_FORMAT = `# Preguntas guía: Capítulo {número}: {Título en español}
+
+1. {pregunta abierta} (pp. {inicio}–{fin})
+2. {pregunta abierta} (p. {n})
+
+**Antes de empezar**: {lo que conviene saber o tener a mano; omite la línea si no aplica}`;
+
+const GUIDING_QUESTIONS_OUTPUT = {
+  kind: 'guiding_questions',
+  label: 'Preguntas guía',
+  required: true,
+  description: 'Entre 5 y 8 preguntas abiertas en español para leer antes del capítulo, sin respuesta y con las páginas donde se responden.',
+  format: GUIDING_QUESTIONS_FORMAT,
+} as const;
+
 const TEMPLATES: TaskTemplate[] = [
   {
     task: 'format_and_summarize',
@@ -142,9 +164,9 @@ ${COMMON_RULES}
   {
     task: 'translate_book_chapter',
     label: 'Traducir capítulo de libro',
-    version: 2,
+    version: 3,
     processor: 'claude_code',
-    instructions: `Traduces al **español** un capítulo (o un tramo) de un libro, a partir de su texto extraído del PDF. **No sintetizas, no resumes y no omites contenido**: el resultado es el capítulo completo en español, en el mismo orden. Produces **un artefacto**, la traducción, que se guarda como \`summary\` (es el texto que se estudia en la página del capítulo).
+    instructions: `Traduces al **español** un capítulo (o un tramo) de un libro, a partir de su texto extraído del PDF. **No sintetizas, no resumes y no omites contenido**: el resultado es el capítulo completo en español, en el mismo orden. Produces **dos artefactos**: la traducción, que se guarda como \`summary\` (es el texto que se estudia en la página del capítulo), y las preguntas guía del capítulo (\`guiding_questions\`).
 
 ## Cómo traducir
 - Traducción **fiel y completa**: cada párrafo del original tiene su párrafo en español. No agregues explicaciones, comentarios ni notas tuyas.
@@ -171,7 +193,11 @@ ${COMMON_RULES}
 
 ## Textos largos
 - Si el trabajo dice que el texto viene en **varias partes**, tradúcelas en orden: guarda la traducción de la parte 1 con aula_guardar_artefacto y cada parte siguiente con \`agregar: true\` (pídela con aula_leer_texto). Completa el trabajo solo después de guardar la última.
-- Una parte puede empezar o terminar a mitad de una sección: sigue el hilo sin repetir el título.`,
+- Una parte puede empezar o terminar a mitad de una sección: sigue el hilo sin repetir el título.
+
+## Preguntas guía (\`guiding_questions\`)
+Guárdalas **después de traducir la última parte**, cuando ya leíste el capítulo completo: abarcan todo el capítulo.
+${GUIDING_QUESTIONS_RULES}`,
     outputs: [
       {
         kind: 'summary',
@@ -191,7 +217,97 @@ ${COMMON_RULES}
 
 {texto traducido}`,
       },
+      GUIDING_QUESTIONS_OUTPUT,
     ],
+  },
+  {
+    task: 'generate_guiding_questions',
+    label: 'Generar preguntas guía',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Preparas las **preguntas guía** de un capítulo de libro: las que se leen antes de empezar el capítulo, para leerlo con un propósito. El texto es el del capítulo, extraído del PDF y en su idioma original. Produces **un artefacto**: las preguntas guía.
+
+## El texto
+- Trae una marca al empezar cada página: \`[p. 47]\`. Es el número impreso en el libro; úsalo para las páginas de cada pregunta.
+- Las marcas \`[imagen …]\` y los encabezados o pies de página repetidos no importan aquí.
+- Si el texto viene en **varias partes**, léelas todas con aula_leer_texto **antes** de escribir, y guarda las preguntas una sola vez, al final (sin \`agregar\`).
+
+## Preguntas guía (\`guiding_questions\`)
+${GUIDING_QUESTIONS_RULES}`,
+    outputs: [GUIDING_QUESTIONS_OUTPUT],
+  },
+  {
+    task: 'generate_study_guide',
+    label: 'Generar guía de estudio',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Preparas la **guía de estudio** de un libro, para leerla **antes** de empezarlo (la inspección de SQ3R): de qué trata, qué sostiene, para quién es y cómo está organizado. Produces **un artefacto**: la guía de estudio.
+
+## El texto
+No es el libro completo. Trae tres cosas:
+1. **La estructura**: partes y capítulos con sus páginas impresas.
+2. **Las páginas antes del primer capítulo**: portada, créditos, índice, prefacio, introducción… con la marca \`[p. xi]\` al empezar cada una.
+3. **El comienzo de cada capítulo**: su primera página, a veces cortada (\`[…]\`).
+
+## Reglas
+${COMMON_RULES}
+- Saca la ficha, la tesis y el público **del prefacio o la introducción**, con la página: \`(p. xi)\`. Si el texto no dice algo (el autor, el público), escribe «No lo indica» en vez de suponerlo.
+- El **mapa de la obra** sigue la estructura tal cual: cada parte con sus capítulos, sus páginas impresas y **una línea** de lo que trata cada capítulo según su comienzo o lo que dice el prefacio. Si no hay de dónde sacarlo, deja solo el título; no adivines por el título.
+- «Cómo leerlo» recoge lo que el autor recomienda (por dónde empezar, qué capítulos son independientes, qué se puede saltar). Si no recomienda nada, omite la sección.
+- Las preguntas para antes de empezar son 3 a 5, sobre el libro completo, **sin respuesta**.
+- Los títulos de partes y capítulos van **en español**, con el original entre paréntesis si el libro está en otro idioma: «Datos replicados (*Replication*)».`,
+    outputs: [
+      {
+        kind: 'study_guide',
+        label: 'Guía de estudio',
+        required: true,
+        description: 'Ficha, tesis central, mapa de la obra y preguntas para antes de empezar, en español.',
+        format: `# Guía de estudio: {Título del libro}
+
+## Ficha
+- **Autor**: {nombre, o «No lo indica»}
+- **Tema**: {una línea}
+- **Para quién es**: {público al que se dirige} (p. {n})
+- **Qué hace falta saber antes**: {requisitos que menciona el autor, o «No lo indica»}
+
+## Tesis central
+{dos o tres frases: lo que sostiene o promete el libro} (p. {n})
+
+## Por qué leerlo
+- {lo que el autor dice que vas a poder hacer o entender} (p. {n})
+
+## Mapa de la obra
+### Parte {n}: {Título en español} ({Título original})
+- **Capítulo {n}: {Título en español}** (págs. {inicio}–{fin}): {de qué trata, una línea}
+
+## Cómo leerlo
+- {recomendación del autor} (p. {n})
+
+## Preguntas para antes de empezar
+1. {pregunta sobre el libro completo, sin respuesta}`,
+      },
+    ],
+  },
+  {
+    task: 'propose_book_outline',
+    label: 'Proponer el índice del libro',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `El PDF de un libro no trae índice (bookmarks). Tu trabajo es **proponer su estructura** (partes y capítulos, con la página donde empieza cada capítulo) a partir del texto de sus páginas. **No guardas artefactos**: entregas la propuesta con **aula_proponer_estructura** y después completas el trabajo. La persona la revisa y la confirma en la web.
+
+## El texto
+- Cada página empieza con una marca con su número **del archivo** y, si el PDF lo trae, el **impreso**: \`[archivo 23 · p. 7]\`.
+- Primero vienen las primeras páginas enteras (ahí suele estar el índice impreso: «Contents», «Índice», «Table of Contents»).
+- Después, el **comienzo** de cada página siguiente: sirve para ver en qué página del archivo empieza de verdad cada capítulo («CHAPTER 3», «Capítulo 3», un título grande).
+
+## Cómo armar la propuesta
+- Usa el índice impreso para saber qué capítulos hay y en qué orden. Luego ubica la página **del archivo** donde empieza cada uno: búscala en los comienzos de página. Si el PDF trae números impresos, la marca te da la equivalencia; si no, calcula el desfase con un capítulo que encuentres y aplícalo al resto.
+- \`pagina_inicio\` es **siempre la página del archivo**, nunca la impresa.
+- Los capítulos se numeran como en el libro. Si el libro los agrupa en partes, ponlos dentro de su parte; lo que no está en ninguna parte (prólogo, apéndices) va en \`capitulos\` sueltos, numerado después del último capítulo.
+- Deja fuera la portada, los créditos, el índice, los agradecimientos, la bibliografía y el índice alfabético. El prefacio o la introducción entran solo si tienen contenido de estudio.
+- Títulos tal como aparecen en el libro, en su idioma.
+- Si algo no queda claro (no encuentras dónde empieza un capítulo, el índice está incompleto), dilo en \`avisos\`: no lo inventes. Si no hay índice ni títulos reconocibles, usa aula_reportar_error.`,
+    outputs: [],
   },
   {
     task: 'summarize_doc_page',

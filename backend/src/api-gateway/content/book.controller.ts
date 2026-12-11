@@ -19,7 +19,16 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { serveFile, StorageDisk, type StoredUpload, uploadToDisk } from '@nestjs/storage';
 import type { Request, Response } from 'express';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
-import { type BookConfirmResult, type BookView, ConfirmBookDto, type ParsedToc, ParseTocDto, RebuildBookDto } from '../../contracts/book.contracts.js';
+import {
+  type BookConfirmResult,
+  type BookQueueResult,
+  type BookView,
+  ConfirmBookDto,
+  GuidingQuestionsDto,
+  type ParsedToc,
+  ParseTocDto,
+  RebuildBookDto,
+} from '../../contracts/book.contracts.js';
 import { ContentPatterns } from '../../contracts/content.contracts.js';
 import type { ResolvedFile } from '../../contracts/studio.contracts.js';
 import { fileIdOf, filesMaxBytes, newStorageKey } from './attachment-storage.js';
@@ -115,6 +124,27 @@ export class BookController {
   @HttpCode(200)
   rebuild(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RebuildBookDto) {
     return this.content.call<BookConfirmResult>(P.bookRebuild, user.id, { materialId: id, dto });
+  }
+
+  /** Iteración 2: vuelve a armar la guía de estudio desde la estructura y la pone en cola. */
+  @Post('study-guide')
+  @HttpCode(202)
+  studyGuide(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<BookQueueResult>(P.bookStudyGuide, user.id, { materialId: id });
+  }
+
+  /** Iteración 2: preguntas guía de capítulos ya procesados (por número; vacío = los que no tienen). */
+  @Post('guiding-questions')
+  @HttpCode(202)
+  guidingQuestions(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: GuidingQuestionsDto) {
+    return this.content.call<BookQueueResult>(P.bookGuidingQuestions, user.id, { materialId: id, dto });
+  }
+
+  /** Iteración 2 (D12-d, opción 2): pide a Claude Code que proponga el índice de un PDF sin bookmarks. */
+  @Post('outline-request')
+  @HttpCode(202)
+  requestOutline(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<{ jobId: string }>(P.bookOutlineRequest, user.id, { materialId: id });
   }
 
   /** Índice pegado (D12-d) → estructura propuesta; no guarda nada. */

@@ -12,6 +12,8 @@ import type {
   FailJobDto,
   ListPendingQuery,
   PendingJobsView,
+  ProposedOutlineView,
+  ProposeOutlineDto,
   ReadPartDto,
   RenewLeaseDto,
   SaveArtifactDto,
@@ -20,6 +22,7 @@ import type {
   TaskTemplate,
 } from '../../contracts/processing.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
+import { isNoOutlineWarning, outlineFromProposal } from '../book/book-rules.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Material, MaterialTemplate, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
 import { ownedJob } from '../studio/ownership.js';
@@ -272,6 +275,9 @@ export class ProcessingService {
     return this.dataSource.transaction(async (m) => {
       const job = await this.activeJob(m, ownerId, dto.jobId);
       const template = taskTemplate(job.task)!;
+      if (job.task === 'propose_book_outline' && job.payload.proposed !== true) {
+        throw rpcError(409, 'Primero entrega la estructura con aula_proponer_estructura.');
+      }
       const artifacts = await m.find(Artifact, { where: { jobId: job.id, isCurrent: true, reviewStatus: 'draft' } });
       const missing = missingOutputs(template, artifacts.map((a) => a.kind));
       if (missing.length) {
@@ -315,6 +321,41 @@ export class ProcessingService {
       const message = dto.message.trim().slice(0, 2000) || 'Error sin detalle';
       const status = await releaseJob(m, job, message);
       return { jobId: job.id, status, attempts: job.attempts, maxAttempts: job.maxAttempts };
+    });
+  }
+
+  /**
+   * `propose_book_outline` (fase 4, iteración 2): guarda la estructura que propone Claude Code en
+   * el PDF del libro, como si viniera de sus bookmarks, para revisarla y confirmarla en la web.
+   * Se puede volver a llamar (reemplaza la propuesta); después se completa el trabajo.
+   */
+  proposeOutline(ownerId: string, dto: ProposeOutlineDto): Promise<ProposedOutlineView> {
+    return this.dataSource.transaction(async (m) => {
+      const job = await this.activeJob(m, ownerId, dto.jobId);
+      if (job.task !== 'propose_book_outline') throw rpcError(409, `Ese trabajo es de la tarea ${job.task}: no propone un índice.`);
+      const source = job.sourceId ? await m.findOne(Source, { where: { id: job.sourceId } }) : null;
+      const pdf = source?.parentSourceId ? await m.findOne(Source, { where: { id: source.parentSourceId } }) : null;
+      if (!pdf || pdf.kind !== 'pdf') throw rpcError(409, 'El trabajo no está ligado al PDF de un libro.');
+      const pageCount = pdf.metadata.pageCount ?? 0;
+      const { outline, errors } = outlineFromProposal(dto.parts, dto.chapters, pageCount);
+      if (errors.length) throw rpcError(400, errors.join(' '));
+
+      const notes = (dto.warnings ?? []).map((w) => w.trim()).filter(Boolean).slice(0, 20).map((w) => `Claude Code: ${w.slice(0, 500)}`);
+      // Los avisos de una propuesta anterior y el de «sin índice» ya no valen.
+      const extraction = (pdf.metadata.warnings ?? []).filter((w) => !w.startsWith('Claude Code: ') && !isNoOutlineWarning(w));
+      pdf.metadata = { ...pdf.metadata, outline, outlineBy: 'claude_code', warnings: [...extraction, ...notes] };
+      await m.save(pdf);
+      job.payload = { ...job.payload, proposed: true };
+      job.leaseUntil = leaseUntil(new Date(), this.leaseSeconds);
+      await m.save(job);
+      const chapters = [...outline.parts.flatMap((p) => p.chapters), ...outline.chapters];
+      return {
+        jobId: job.id,
+        parts: outline.parts.length,
+        chapters: chapters.length,
+        ranges: chapters.map(({ number, title, pageStart, pageEnd }) => ({ number, title, pageStart, pageEnd })),
+        warnings: notes,
+      };
     });
   }
 

@@ -63,7 +63,17 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
   return (
     <div className="space-y-6">
       <ChapterReadingBar nodeId={nodeId} reading={detail.reading} onChanged={reload} />
-      {detail.pdf && <ChapterPdf materialId={detail.material.id} page={detail.pdf.page} pageEnd={detail.pdf.pageEnd} />}
+      {/* Fase 4, iteración 2: las preguntas guía van antes de leer (SQ3R: preguntar, después leer). */}
+      <ArtifactCard
+        key={`questions-${detail.guidingQuestions?.id ?? 'none'}`}
+        nodeId={nodeId}
+        courseId={courseId}
+        kind="guiding_questions"
+        label="🧭 Preguntas guía (léelas antes de empezar)"
+        artifact={detail.guidingQuestions}
+        onSaved={reload}
+      />
+      {detail.pdf &&<ChapterPdf materialId={detail.material.id} page={detail.pdf.page} pageEnd={detail.pdf.pageEnd} />}
       <ArtifactCard
         key={`summary-${detail.summary?.id ?? 'none'}`}
         nodeId={nodeId}

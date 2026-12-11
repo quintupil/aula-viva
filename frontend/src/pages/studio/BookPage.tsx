@@ -6,6 +6,8 @@ import {
   type BookChapterDraft,
   type BookConfirmResult,
   type BookOutline,
+  type BookQueueResult,
+  type BookTaskState,
   type BookView,
   bookPdfUrl,
   errorMessage,
@@ -20,6 +22,8 @@ import { Field, inputClass, Notice, primaryButton, secondaryButton, smallButton 
 type Flash = { kind: 'ok' | 'error' | 'info'; message: string } | null
 
 const POLL_MS = 3000
+/** Mientras Claude Code tiene trabajos del libro (índice, guía): tarda minutos, se pregunta más espaciado. */
+const AGENT_POLL_MS = 10000
 /** Estado del PDF en palabras del libro (el recurso usa los estados de la cola). */
 const PDF_STATUS: Record<SourceStatus, string> = {
   pending: '⏳ En cola',
@@ -32,6 +36,16 @@ const PDF_STATUS: Record<SourceStatus, string> = {
 
 const chapterCount = (o: BookOutline) => o.parts.reduce((n, p) => n + p.chapters.length, 0) + o.chapters.length
 const clone = (o: BookOutline): BookOutline => structuredClone(o)
+
+/** Un trabajo de Claude Code del libro que todavía no termina. */
+const active = (task: BookTaskState | null | undefined) => task?.status === 'queued' || task?.status === 'claimed'
+const TASK_STATE: Record<BookTaskState['status'], string> = {
+  queued: '⏳ En la cola: procésala con /aula-procesar en Claude Code',
+  claimed: '⏳ Claude Code la está procesando…',
+  completed: '✓ Lista',
+  failed: '✕ Falló',
+  cancelled: 'Cancelada',
+}
 
 /** El worker todavía está leyendo el PDF. */
 const reading = (view: BookView | null) =>
@@ -72,13 +86,14 @@ export function BookPage() {
     }
   }, [materialId, version])
 
-  // Mientras el worker lee el PDF, se vuelve a preguntar.
+  // Mientras el worker lee el PDF, o Claude Code tiene un trabajo del libro, se vuelve a preguntar.
   const polling = reading(view)
+  const agentBusy = active(view?.outlineRequest) || active(view?.studyGuide.task) || (view?.guidingQuestions.queued ?? 0) > 0
   useEffect(() => {
-    if (!polling) return
-    const timer = setTimeout(() => setVersion((v) => v + 1), POLL_MS)
+    if (!polling && !agentBusy) return
+    const timer = setTimeout(() => setVersion((v) => v + 1), polling ? POLL_MS : AGENT_POLL_MS)
     return () => clearTimeout(timer)
-  }, [polling, version])
+  }, [polling, agentBusy, version])
 
   if (!course || !materialId) return <NotFound what="Material" />
   const notebook = notebookOf(course)
@@ -110,7 +125,10 @@ export function BookPage() {
     try {
       const res = await studioApi.confirmBook(materialId, draft)
       setResult(res)
-      setFlash({ kind: 'ok', message: `Estructura guardada: ${res.jobs} capítulo(s) a la cola.` })
+      setFlash({
+        kind: 'ok',
+        message: `Estructura guardada: ${res.jobs} capítulo(s) a la cola${res.studyGuide ? ' y la guía de estudio' : ''}.`,
+      })
       setVersion((v) => v + 1)
       await reloadCatalog()
     } catch (error) {
@@ -234,7 +252,8 @@ export function BookPage() {
             <div className="mb-4 flex flex-wrap gap-2">
               {view.proposal && (
                 <button type="button" className={smallButton} onClick={() => setDraft(clone(view.proposal!))}>
-                  Usar el índice del PDF ({chapterCount(view.proposal)})
+                  {view.proposalBy === 'claude_code' ? 'Usar el índice que propuso Claude Code' : 'Usar el índice del PDF'} (
+                  {chapterCount(view.proposal)})
                 </button>
               )}
               {chapterCount(view.current) > 0 && (
@@ -244,6 +263,15 @@ export function BookPage() {
               )}
             </div>
             <PasteToc materialId={materialId} hasLabels={view.labels.length > 0} onParsed={(o) => setDraft(o)} />
+            <OutlineRequest
+              materialId={materialId}
+              task={view.outlineRequest}
+              onRequested={() => {
+                setFlash({ kind: 'info', message: 'Pedido en la cola: procésalo con /aula-procesar en Claude Code. La propuesta aparecerá aquí.' })
+                setVersion((v) => v + 1)
+              }}
+              onError={(message) => setFlash({ kind: 'error', message })}
+            />
             {draft && chapterCount(draft) > 0 ? (
               <OutlineEditor
                 outline={draft}
@@ -254,7 +282,9 @@ export function BookPage() {
               />
             ) : (
               <p className="mt-4 text-sm text-slate-500">
-                {view.proposal ? 'Elige una estructura.' : 'El PDF no trae índice: pega el índice del libro (con sus páginas).'}
+                {view.proposal
+                  ? 'Elige una estructura.'
+                  : 'El PDF no trae índice: pega el índice del libro (con sus páginas) o pídeselo a Claude Code.'}
               </p>
             )}
           </Card>
@@ -280,6 +310,18 @@ export function BookPage() {
               onDone={(res) => {
                 setResult(res)
                 setFlash({ kind: 'ok', message: `Textos rearmados: ${res.jobs} ${view.levels.child.toLowerCase()}(s) a la cola.` })
+                setVersion((v) => v + 1)
+              }}
+              onError={(message) => setFlash({ kind: 'error', message })}
+            />
+          )}
+
+          {chapterCount(view.current) > 0 && (
+            <BookStudy
+              view={view}
+              courseLink={coursePath(course)}
+              onQueued={(message) => {
+                setFlash({ kind: 'ok', message })
                 setVersion((v) => v + 1)
               }}
               onError={(message) => setFlash({ kind: 'error', message })}
@@ -467,7 +509,7 @@ function ConfirmSummary({ result }: { result: BookConfirmResult }) {
       <p>
         Partes: {result.parts.created} nuevas, {result.parts.updated} actualizadas · Capítulos: {result.chapters.created} nuevos,{' '}
         {result.chapters.updated} actualizados · Textos: {s.created} nuevos, {s.updated} cambiados, {s.unchanged} iguales, {s.kept}{' '}
-        conservados · {result.jobs} a la cola.
+        conservados · {result.jobs} a la cola{result.studyGuide ? ' · guía de estudio a la cola' : ''}.
       </p>
       {result.warnings.length > 0 && (
         <ul className="mt-2 list-disc pl-5 text-amber-700 dark:text-amber-400">
@@ -531,3 +573,168 @@ function Rebuild({
   )
 }
 
+
+/**
+ * Pedir el índice a Claude Code (fase 4, iteración 2; D12-d, opción 2): para un PDF sin bookmarks
+ * o con un índice malo. La propuesta llega por MCP y se revisa aquí como la de los bookmarks.
+ */
+function OutlineRequest({
+  materialId,
+  task,
+  onRequested,
+  onError,
+}: {
+  materialId: string
+  task: BookTaskState | null
+  onRequested: () => void
+  onError: (message: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const pending = active(task)
+  const request = async () => {
+    setBusy(true)
+    try {
+      await studioApi.requestBookOutline(materialId)
+      onRequested()
+    } catch (error) {
+      onError(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      <button
+        type="button"
+        className={smallButton}
+        disabled={busy || pending}
+        title="Claude Code lee las primeras páginas (el índice impreso) y el comienzo de las demás, y propone partes y capítulos"
+        onClick={() => void request()}
+      >
+        🤖 Pedir el índice a Claude Code
+      </button>
+      {task && <span className="text-xs text-slate-500">{TASK_STATE[task.status]}</span>}
+      {task?.status === 'failed' && task.error && <span className="text-xs text-rose-600 dark:text-rose-400">{task.error}</span>}
+    </div>
+  )
+}
+
+/**
+ * Estudio del libro (fase 4, iteración 2): la guía de estudio (ficha, tesis, mapa de la obra), que
+ * se encola al confirmar la estructura, y las preguntas guía de cada capítulo, que llegan con su
+ * traducción; para los capítulos ya procesados se piden aquí.
+ */
+function BookStudy({
+  view,
+  courseLink,
+  onQueued,
+  onError,
+}: {
+  view: BookView
+  courseLink: string
+  onQueued: (message: string) => void
+  onError: (message: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [skipped, setSkipped] = useState<string[]>([])
+  const { task, artifact } = view.studyGuide
+  const questions = view.guidingQuestions
+  const child = view.levels.child.toLowerCase()
+  const missing = Math.max(questions.chapters - questions.withQuestions - questions.queued, 0)
+
+  const run = async (call: () => Promise<BookQueueResult>, message: (r: BookQueueResult) => string) => {
+    setBusy(true)
+    try {
+      const result = await call()
+      setSkipped(result.skipped)
+      onQueued(message(result))
+    } catch (error) {
+      onError(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const guideState = active(task)
+    ? TASK_STATE[task!.status]
+    : artifact
+      ? artifact.reviewStatus === 'draft'
+        ? '📝 Lista, en borrador: revísala'
+        : '✓ Aprobada'
+      : task?.status === 'failed'
+        ? `✕ Falló${task.error ? `: ${task.error}` : ''}`
+        : 'Todavía no se genera'
+
+  return (
+    <Card className="mb-6 p-4">
+      <h2 className="mb-1 font-semibold">4. Estudio del libro</h2>
+      <p className="mb-4 text-sm text-slate-500">
+        Antes de leer: la guía de estudio del libro y las preguntas guía de cada {child}. Las genera Claude Code con /aula-procesar y
+        quedan en borrador para revisarlas.
+      </p>
+
+      <div className="mb-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-medium">📘 Guía de estudio</h3>
+            <p className="text-sm text-slate-500">Ficha, tesis central, para quién es y mapa de la obra. · {guideState}</p>
+          </div>
+          <span className="flex flex-wrap gap-2">
+            {artifact && (
+              <Link to={courseLink} className={secondaryButton}>
+                Leerla
+              </Link>
+            )}
+            {artifact?.reviewStatus === 'draft' && (
+              <Link to="/revision" className={secondaryButton}>
+                Revisar
+              </Link>
+            )}
+            <button
+              type="button"
+              className={secondaryButton}
+              disabled={busy || active(task)}
+              title="Vuelve a armar el texto desde la estructura y la pone en la cola"
+              onClick={() => void run(() => studioApi.bookStudyGuide(view.materialId), () => 'La guía de estudio quedó en la cola.')}
+            >
+              {artifact ? 'Regenerar' : 'Generar'}
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-medium">🧭 Preguntas guía</h3>
+            <p className="text-sm text-slate-500">
+              {questions.withQuestions} de {questions.chapters} {child}(s) con texto las tienen
+              {questions.queued ? ` · ${questions.queued} en la cola` : ''}. Las traducciones nuevas ya las traen.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={busy || missing === 0}
+            title={`Pone en la cola las preguntas guía de cada ${child} ya procesado que no las tiene`}
+            onClick={() =>
+              void run(
+                () => studioApi.bookGuidingQuestions(view.materialId, []),
+                (r) => `${r.queued} ${child}(s) a la cola para sus preguntas guía.`,
+              )
+            }
+          >
+            Generar las que faltan{missing ? ` (${missing})` : ''}
+          </button>
+        </div>
+        {skipped.length > 0 && (
+          <ul className="mt-2 list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">
+            {skipped.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  )
+}

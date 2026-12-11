@@ -61,9 +61,30 @@ describe('processing-rules', () => {
   });
 
   it('el catálogo cubre las tareas que encolan las plantillas del sistema', () => {
-    expect([...AGENT_TASKS].sort()).toEqual(['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page', 'translate_book_chapter']);
+    expect([...AGENT_TASKS].sort()).toEqual([
+      'format_and_summarize',
+      'generate_guiding_questions',
+      'generate_study_guide',
+      'propose_book_outline',
+      'summarize_book_chapter',
+      'summarize_doc_page',
+      'translate_book_chapter',
+    ]);
     expect(taskTemplate('generate_quiz')).toBeUndefined();
-    for (const task of AGENT_TASKS) expect(taskTemplate(task)!.outputs.some((o) => o.kind === 'summary')).toBe(true);
+    // Las tareas que encola un nivel de plantilla dejan el texto de estudio del capítulo.
+    for (const task of ['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page', 'translate_book_chapter'] as const) {
+      expect(taskTemplate(task)!.outputs.some((o) => o.kind === 'summary')).toBe(true);
+    }
+  });
+
+  it('fase 4, iteración 2: preguntas guía, guía de estudio e índice', () => {
+    const kinds = (task: Parameters<typeof taskTemplate>[0]) => taskTemplate(task)!.outputs.map((o) => [o.kind, o.required]);
+    expect(kinds('translate_book_chapter')).toEqual([['summary', true], ['guiding_questions', true]]);
+    expect(kinds('generate_guiding_questions')).toEqual([['guiding_questions', true]]);
+    expect(kinds('generate_study_guide')).toEqual([['study_guide', true]]);
+    // El índice no es un artefacto: llega por aula_proponer_estructura.
+    expect(kinds('propose_book_outline')).toEqual([]);
+    expect(() => assertOutputKind(taskTemplate('propose_book_outline')!, 'summary')).toThrow(/no guarda artefactos/);
   });
 
   it('normaliza el Markdown y rechaza uno vacío', () => {

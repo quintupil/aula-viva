@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Markdown } from '../components/Markdown'
+import { BookStudyGuide } from './studio/BookStudyGuide'
 import { MaterialAttachments } from './studio/ChapterAttachments'
 import { MaterialReadingSummary } from './studio/ChapterReading'
 import { ChapterWorkspace } from './studio/ChapterWorkspace'
@@ -310,6 +311,10 @@ export function CoursePage() {
       </header>
 
       <MaterialReadingSummary key={course.materialId} materialId={course.materialId} />
+
+      {findTemplate(course.platformSlug)?.levels.some((l) => l.sources?.includes('pdf')) && (
+        <BookStudyGuide key={course.materialId} materialId={course.materialId} courseId={course.id} bookLink={`${coursePath(course)}/libro`} />
+      )}
 
       <Card className="mb-10 overflow-hidden">
         <table className="w-full text-sm">

@@ -6,6 +6,7 @@ import type {
   CompleteJobDto,
   FailJobDto,
   ListPendingQuery,
+  ProposeOutlineDto,
   ReadPartDto,
   RenewLeaseDto,
   SaveArtifactDto,
@@ -50,6 +51,11 @@ export class ProcessingController {
   @MessagePattern(ContentPatterns.processingReadPart)
   readPart(@Payload() { ownerId, dto }: OwnedPayload & { dto: ReadPartDto }) {
     return this.processing.readPart(ownerId, dto);
+  }
+
+  @MessagePattern(ContentPatterns.processingProposeOutline)
+  proposeOutline(@Payload() { ownerId, dto }: OwnedPayload & { dto: ProposeOutlineDto }) {
+    return this.processing.proposeOutline(ownerId, dto);
   }
 
   @MessagePattern(ContentPatterns.processingRenew)

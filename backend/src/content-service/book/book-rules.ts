@@ -11,6 +11,11 @@ export interface BookmarkItem {
   children: BookmarkItem[];
 }
 
+/** Aviso de la extracción cuando el PDF no trae índice; deja de valer cuando Claude Code propone uno. */
+export const NO_OUTLINE_WARNING = 'El PDF no trae un índice utilizable: pega el índice del libro o pídeselo a Claude Code.';
+/** El aviso de «sin índice», también con la redacción anterior (ya guardada en la base). */
+export const isNoOutlineWarning = (warning: string) => /^El PDF no trae (un )?índice/.test(warning);
+
 const clean = (title: string) => title.replace(/\s+/g, ' ').trim().slice(0, 300);
 
 /**
@@ -59,7 +64,7 @@ export function outlineFromBookmarks(items: BookmarkItem[], pageCount: number): 
   }
 
   const all = [...parts.flatMap((p) => p.chapters), ...loose];
-  if (all.length === 0) return { outline: null, warnings: ['El PDF no trae un índice utilizable: pega el índice del libro.'] };
+  if (all.length === 0) return { outline: null, warnings: [NO_OUTLINE_WARNING] };
   closeRanges(all, pageCount);
   if (unresolved) warnings.push(`${unresolved} entradas del índice no apuntan a una página y se omitieron.`);
   if (deeper) warnings.push(`El índice tiene ${deeper} entradas de un tercer nivel (secciones de capítulo); quedan dentro de su capítulo.`);
@@ -183,4 +188,127 @@ export function chapterText(pages: WorkerPage[], images: PageImageRef[] = []): s
       return [`[p. ${label}]`, p.text.trim(), ...marks].filter(Boolean).join('\n');
     })
     .join('\n\n');
+}
+
+// ---------- Estudio del libro (iteración 2) ----------
+
+/** Páginas anteriores al primer capítulo que entran enteras en el texto de la guía de estudio. */
+export const FRONT_MATTER_PAGES = 40;
+/** Caracteres de la primera página de cada capítulo que entran en la guía de estudio. */
+export const CHAPTER_OPENING_CHARS = 1500;
+/** Páginas del principio que entran enteras al pedir el índice (ahí suele estar el índice impreso). */
+export const OUTLINE_FULL_PAGES = 30;
+/** Caracteres del comienzo de cada página siguiente: bastan para ver dónde empieza un capítulo. */
+export const OUTLINE_HEAD_CHARS = 120;
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Cierra los rangos de una estructura que solo trae la página inicial de cada capítulo (la que
+ * propone Claude Code): cada uno termina donde empieza el siguiente. No cambia la entrada.
+ */
+export function withClosedRanges(outline: BookOutline, pageCount: number): BookOutline {
+  const copy: BookOutline = structuredClone(outline);
+  closeRanges([...copy.parts.flatMap((p) => p.chapters), ...copy.chapters], pageCount);
+  return copy;
+}
+
+/**
+ * Texto del que sale la guía de estudio (ficha, tesis y mapa de la obra), pensada para leerla
+ * **antes** de empezar: la estructura con sus páginas impresas, las páginas anteriores al primer
+ * capítulo (prefacio, introducción: a lo sumo las últimas `FRONT_MATTER_PAGES`) y el comienzo de
+ * la primera página de cada capítulo. Vacío si la estructura no tiene capítulos.
+ */
+export function studyGuideText(outline: BookOutline, pages: WorkerPage[]): string {
+  const byPage = new Map(pages.map((p) => [p.page, p]));
+  const printed = (page: number) => byPage.get(page)?.label?.trim() || String(page);
+  const range = (c: BookChapterDraft) => (c.pageStart === c.pageEnd ? `p. ${printed(c.pageStart)}` : `págs. ${printed(c.pageStart)}–${printed(c.pageEnd)}`);
+  const chapters = [...outline.parts.flatMap((p) => p.chapters), ...outline.chapters].sort((a, b) => a.pageStart - b.pageStart);
+  if (chapters.length === 0) return '';
+
+  type Entry = { start: number; lines: string[] };
+  const chapterLine = (c: BookChapterDraft, indent: string) => `${indent}- Capítulo ${c.number}: ${c.title} (${range(c)})`;
+  const entries: Entry[] = [
+    ...outline.parts.map((p) => {
+      const ordered = [...p.chapters].sort((a, b) => a.pageStart - b.pageStart);
+      return { start: ordered[0]?.pageStart ?? 0, lines: [`- Parte ${p.number}: ${p.title}`, ...ordered.map((c) => chapterLine(c, '  '))] };
+    }),
+    ...outline.chapters.map((c) => ({ start: c.pageStart, lines: [chapterLine(c, '')] })),
+  ].sort((a, b) => a.start - b.start);
+
+  const first = chapters[0].pageStart;
+  const printedLabels = pages.some((p) => p.label?.trim());
+  const front = pages
+    .filter((p) => p.page < first && p.text.trim())
+    .sort((a, b) => a.page - b.page)
+    .slice(-FRONT_MATTER_PAGES)
+    .map((p) => `[p. ${printed(p.page)}]\n${p.text.trim()}`);
+  const openings = chapters.map((c) => {
+    const text = byPage.get(c.pageStart)?.text.trim() ?? '';
+    const cut = text.length > CHAPTER_OPENING_CHARS ? `${text.slice(0, CHAPTER_OPENING_CHARS).trimEnd()} […]` : text;
+    return `## Capítulo ${c.number}: ${c.title}\n\n[p. ${printed(c.pageStart)}]\n${cut || '(la página no tiene texto)'}`;
+  });
+
+  return [
+    '# Estructura del libro',
+    ...(printedLabels ? [] : ['(El PDF no trae números de página impresos: las páginas son las del archivo.)']),
+    entries.flatMap((e) => e.lines).join('\n'),
+    '# Páginas antes del primer capítulo',
+    front.length ? front.join('\n\n') : '(no hay páginas con texto antes del primer capítulo)',
+    '# Comienzo de cada capítulo',
+    openings.join('\n\n'),
+  ].join('\n\n');
+}
+
+/**
+ * Texto para que Claude Code proponga el índice de un PDF sin bookmarks (D12-d, opción 2): las
+ * primeras `OUTLINE_FULL_PAGES` páginas enteras (el índice impreso suele estar ahí) y el comienzo
+ * de cada página siguiente, para ubicar dónde empieza cada capítulo. Cada página lleva su número
+ * del archivo y el impreso: `[archivo 23 · p. 7]`.
+ */
+export function outlineRequestText(pages: WorkerPage[]): string {
+  const mark = (p: WorkerPage) => `[archivo ${p.page}${p.label?.trim() ? ` · p. ${p.label.trim()}` : ''}]`;
+  const ordered = [...pages].filter((p) => p.text.trim()).sort((a, b) => a.page - b.page);
+  const full = ordered.filter((p) => p.page <= OUTLINE_FULL_PAGES).map((p) => `${mark(p)}\n${p.text.trim()}`);
+  const heads = ordered.filter((p) => p.page > OUTLINE_FULL_PAGES).map((p) => `${mark(p)} ${oneLine(p.text).slice(0, OUTLINE_HEAD_CHARS)}`);
+  return [
+    `# Primeras ${OUTLINE_FULL_PAGES} páginas (texto completo)`,
+    full.join('\n\n') || '(sin texto)',
+    '# Comienzo de las demás páginas',
+    heads.join('\n') || '(no hay más páginas con texto)',
+  ].join('\n\n');
+}
+
+/** Un capítulo propuesto por Claude Code: solo la página del archivo donde empieza. */
+export interface ProposedChapterInput {
+  number: number;
+  title: string;
+  pageStart: number;
+}
+
+/**
+ * Estructura que propone Claude Code (`aula_proponer_estructura`) → la misma forma que la de los
+ * bookmarks, con los rangos cerrados. Devuelve los errores en vez de lanzarlos: páginas fuera del
+ * PDF, números repetidos o ningún capítulo.
+ */
+export function outlineFromProposal(
+  parts: { number: number; title: string; chapters: ProposedChapterInput[] }[],
+  chapters: ProposedChapterInput[],
+  pageCount: number,
+): { outline: BookOutline; errors: string[] } {
+  const draft = (c: ProposedChapterInput): BookChapterDraft => ({ number: c.number, title: clean(c.title), pageStart: c.pageStart, pageEnd: c.pageStart });
+  const outline: BookOutline = {
+    parts: parts.filter((p) => p.chapters.length).map((p) => ({ number: p.number, title: clean(p.title) || `Parte ${p.number}`, chapters: p.chapters.map(draft) })),
+    chapters: chapters.map(draft),
+  };
+  const all = [...outline.parts.flatMap((p) => p.chapters), ...outline.chapters];
+  const errors: string[] = [];
+  if (all.length === 0) errors.push('La propuesta no trae ningún capítulo.');
+  const outside = all.filter((c) => !Number.isInteger(c.pageStart) || c.pageStart < 1 || c.pageStart > pageCount);
+  if (outside.length) errors.push(`Capítulos que empiezan fuera del PDF (1–${pageCount}): ${outside.map((c) => c.number).join(', ')}. Usa la página del archivo, no la impresa.`);
+  const untitled = all.filter((c) => !c.title);
+  if (untitled.length) errors.push(`Capítulos sin título: ${untitled.map((c) => c.number).join(', ')}.`);
+  if (errors.length) return { outline, errors };
+  const closed = withClosedRanges(outline, pageCount);
+  return { outline: closed, errors: outlineErrors(closed, pageCount) };
 }

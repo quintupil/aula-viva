@@ -37,7 +37,7 @@ export class ChapterService {
     const { node, material } = await ownedNode(m, ownerId, nodeId);
     const template = await templateOf(m, material);
     const current = await m.find(Artifact, {
-      where: { nodeId: node.id, isCurrent: true, kind: In(['summary', 'formatted_transcript', 'note']) },
+      where: { nodeId: node.id, isCurrent: true, kind: In(['summary', 'formatted_transcript', 'guiding_questions', 'note']) },
     });
     const noteVersions = await m.find(Artifact, { where: { nodeId: node.id, kind: 'note' }, select: { slug: true, createdAt: true } });
     const createdAt = noteCreationDates(noteVersions);
@@ -69,6 +69,7 @@ export class ChapterService {
       material: { id: material.id, code: material.code, title: material.title },
       summary: artifactView(current.find((a) => a.kind === 'summary')),
       formattedTranscript: artifactView(current.find((a) => a.kind === 'formatted_transcript')),
+      guidingQuestions: artifactView(current.find((a) => a.kind === 'guiding_questions')),
       notes,
       source: source ? { id: source.id, status: source.status } : null,
       attachments: await this.attachments.listForNode(m, node),
@@ -166,7 +167,7 @@ function versionView(a: Artifact): ChapterArtifactVersionView {
   return { ...(artifactView(a) as ChapterArtifactView), isCurrent: a.isCurrent };
 }
 
-function artifactView(a: Artifact | undefined): ChapterArtifactView | null {
+export function artifactView(a: Artifact | undefined): ChapterArtifactView | null {
   if (!a) return null;
   return {
     id: a.id,

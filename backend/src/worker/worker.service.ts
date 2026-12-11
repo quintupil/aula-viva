@@ -7,7 +7,7 @@ import { StorageDisk } from '@nestjs/storage';
 import { firstValueFrom, timeout } from 'rxjs';
 import sharp from 'sharp';
 import { storageKeyFor } from '../api-gateway/content/attachment-storage.js';
-import { outlineFromBookmarks } from '../content-service/book/book-rules.js';
+import { NO_OUTLINE_WARNING, outlineFromBookmarks } from '../content-service/book/book-rules.js';
 import type { WorkerClaim, WorkerPage, WorkerPageImage } from '../contracts/book.contracts.js';
 import { CONTENT_SERVICE, ContentPatterns } from '../contracts/content.contracts.js';
 import { openPdf, type RawPageImage } from './pdf-extractor.js';
@@ -111,7 +111,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
         pageCount: pdf.pageCount,
         textPages,
         outline,
-        warnings: pdf.bookmarks.length ? warnings : ['El PDF no trae índice: pega el índice del libro.'],
+        warnings: pdf.bookmarks.length ? warnings : [NO_OUTLINE_WARNING],
       });
       this.logger.log(`Listo ${job.jobId}: ${pdf.pageCount} páginas, ${textPages} con texto, ${imageCount} imágenes, índice ${outline ? 'sí' : 'no'}`);
     } finally {

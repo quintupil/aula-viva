@@ -40,6 +40,9 @@ export function assertOutputKind(template: TaskTemplate, kind: ArtifactKind): vo
   // vigentes todos los del nodo con ese tipo: con `note`, ocultaría todas las notas del capítulo (D10-a).
   if (kind === 'note') throw rpcError(400, 'Las notas las escribe una persona: ninguna tarea puede generar una nota.');
   if (!template.outputs.some((o) => o.kind === kind)) {
+    if (template.outputs.length === 0) {
+      throw rpcError(400, `La tarea «${template.label}» no guarda artefactos: sigue sus instrucciones para entregar el resultado.`);
+    }
     const allowed = template.outputs.map((o) => o.kind).join(', ');
     throw rpcError(400, `La tarea «${template.label}» produce ${allowed}, no ${kind}.`);
   }

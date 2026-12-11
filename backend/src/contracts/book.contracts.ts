@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import type { JobStatus, SourceStatus } from './content.contracts.js';
+import type { ChapterArtifactView } from './studio.contracts.js';
 
 /**
  * Libros en PDF (fase 4, doc/as-to-be/13-libros-pdf.md). El gateway guarda el PDF; el worker
@@ -39,6 +40,23 @@ export interface SourceMetadata {
   /** Avisos de la extracción (niveles de más, destinos que no se pudieron resolver...). */
   warnings?: string[];
   extractedAt?: string;
+  /** De dónde sale `outline`: los bookmarks del PDF (el worker) o Claude Code (`propose_book_outline`). */
+  outlineBy?: OutlineOrigin;
+  /**
+   * Recurso de texto hijo del PDF, sin nodo, que no es un capítulo (iteración 2): el texto de la
+   * guía de estudio o el que se le pasa a Claude Code para proponer el índice.
+   */
+  bookRole?: BookSourceRole;
+}
+
+export type OutlineOrigin = 'bookmarks' | 'claude_code';
+export type BookSourceRole = 'study_guide' | 'outline_request';
+
+/** Estado del último trabajo de una tarea del libro (guía de estudio, índice por Claude Code). */
+export interface BookTaskState {
+  jobId: string;
+  status: JobStatus;
+  error: string | null;
 }
 
 // ---------- Vistas ----------
@@ -63,8 +81,16 @@ export interface BookView {
   } | null;
   /** El trabajo de extracción más reciente. */
   job: { id: string; status: JobStatus; attempts: number; maxAttempts: number; error: string | null } | null;
-  /** Propuesta desde el índice del PDF (null si no trae o aún no se extrae). */
+  /** Propuesta desde el índice del PDF o de Claude Code (null si no hay). */
   proposal: BookOutline | null;
+  /** De dónde sale `proposal`. */
+  proposalBy: OutlineOrigin | null;
+  /** El último pedido del índice a Claude Code (iteración 2). */
+  outlineRequest: BookTaskState | null;
+  /** La guía de estudio del libro (iteración 2): el último trabajo y la versión vigente. */
+  studyGuide: { task: BookTaskState | null; artifact: ChapterArtifactView | null };
+  /** Preguntas guía: capítulos con texto, cuántos ya las tienen y cuántos esperan en la cola. */
+  guidingQuestions: { chapters: number; withQuestions: number; queued: number };
   /** La estructura que ya existe, en la misma forma (para editarla y volver a confirmar). */
   current: BookOutline;
   /** Etiquetas impresas por página (`labels[0]` es la página 1); vacío si el PDF no trae. */
@@ -76,7 +102,15 @@ export interface BookConfirmResult {
   chapters: { created: number; updated: number };
   sources: { created: number; updated: number; unchanged: number; kept: number };
   jobs: number;
+  /** true si la guía de estudio quedó en la cola (iteración 2: al confirmar, si cambió la estructura). */
+  studyGuide: boolean;
   warnings: string[];
+}
+
+/** Lo que encoló un pedido de la iteración 2 y por qué se saltó el resto. */
+export interface BookQueueResult {
+  queued: number;
+  skipped: string[];
 }
 
 export interface ParsedToc {
@@ -110,6 +144,11 @@ export class ConfirmBookDto {
 /** Índice pegado (D12-d): las páginas son las impresas; `offset` se suma si el PDF no trae etiquetas. */
 /** Rearmar el texto de capítulos ya confirmados (por número; vacío = todos) y volver a encolarlos. */
 export class RebuildBookDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsInt({ each: true }) @Min(0, { each: true }) chapters?: number[];
+}
+
+/** Pedir las preguntas guía de capítulos ya procesados (por número; vacío = los que no las tienen). */
+export class GuidingQuestionsDto {
   @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsInt({ each: true }) @Min(0, { each: true }) chapters?: number[];
 }
 
