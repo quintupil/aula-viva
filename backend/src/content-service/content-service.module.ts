@@ -37,6 +37,7 @@ import { BookImages1797600000000 } from './migrations/1797600000000-book-images.
 import { BookStudy1797700000000 } from './migrations/1797700000000-book-study.js';
 import { QuestionBank1797800000000 } from './migrations/1797800000000-question-bank.js';
 import { QuizSessions1797900000000 } from './migrations/1797900000000-quiz-sessions.js';
+import { GuidingQuestionsKeepSource1798000000000 } from './migrations/1798000000000-guiding-questions-keep-source.js';
 import { QuestionBankService } from './study/question-bank.service.js';
 import { QuizService } from './study/quiz.service.js';
 import { StudyController } from './study/study.controller.js';
@@ -74,6 +75,7 @@ import { StudyController } from './study/study.controller.js';
           BookStudy1797700000000,
           QuestionBank1797800000000,
           QuizSessions1797900000000,
+          GuidingQuestionsKeepSource1798000000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,

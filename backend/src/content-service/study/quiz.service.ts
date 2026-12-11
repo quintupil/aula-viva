@@ -70,6 +70,7 @@ export class QuizService {
           draft: c.draft,
           hasText: c.hasText,
           queued: c.queued,
+          busyWith: c.busyWith,
         })),
         blueprints: blueprints.map(blueprintView),
         sessions: sessions.map((s) => sessionSummary(s, answered.get(s.id) ?? 0)),

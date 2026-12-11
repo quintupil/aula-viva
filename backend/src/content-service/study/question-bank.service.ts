@@ -192,6 +192,9 @@ export async function bankSummary(m: EntityManager, material: Material): Promise
     .andWhere('s.rawText IS NOT NULL')
     .getRawMany<{ nodeId: string | null }>();
   const queued = await m.find(ProcessingJob, { where: { materialId: material.id, task: 'generate_quiz', status: ACTIVE }, select: { nodeId: true } });
+  // Otro trabajo activo en el texto del capítulo (traducción, preguntas guía) bloquea `generate_quiz`.
+  const busy = await m.find(ProcessingJob, { where: { materialId: material.id, task: Not('generate_quiz'), status: ACTIVE }, select: { nodeId: true, task: true } });
+  const busyWith = new Map(busy.filter((j) => j.nodeId).map((j) => [j.nodeId!, j.task]));
   const readyIds = new Set(ready.map((r) => r.nodeId));
   const queuedIds = new Set(queued.map((j) => j.nodeId));
   const tally = (nodeId: string, status: string) => questions.filter((q) => q.nodeId === nodeId && q.reviewStatus === status).length;
@@ -204,6 +207,7 @@ export async function bankSummary(m: EntityManager, material: Material): Promise
     draft: tally(n.id, 'draft'),
     concepts: concepts.filter((c) => c.nodeId === n.id).length,
     queued: queuedIds.has(n.id),
+    busyWith: busyWith.get(n.id) ?? null,
   }));
   return {
     materialId: material.id,

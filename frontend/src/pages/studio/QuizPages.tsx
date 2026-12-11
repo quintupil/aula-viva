@@ -429,6 +429,9 @@ export function QuizzesPage() {
 function unavailableReason(c: QuizOverview['chapters'][number], isBook: boolean): string {
   if (c.draft > 0) return `${c.draft} pregunta(s) por aprobar en Revisión`
   if (c.queued) return 'sus preguntas están en la cola de Claude Code'
+  if (c.busyWith === 'translate_book_chapter') return 'en la cola para traducirse'
+  if (c.busyWith === 'generate_guiding_questions') return 'traducido; sus preguntas guía están en la cola (después puedes generar las de prueba)'
+  if (c.busyWith) return 'su texto tiene otro trabajo en la cola'
   if (c.hasText) return isBook ? 'sin preguntas: genéralas en la página del libro' : 'sin preguntas todavía'
   return isBook ? 'sin traducir' : 'texto sin procesar'
 }

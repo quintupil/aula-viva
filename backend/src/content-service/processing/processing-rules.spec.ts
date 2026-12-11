@@ -85,7 +85,7 @@ describe('processing-rules', () => {
     expect(quiz.instructions).toContain('aula_guardar_preguntas');
     expect(keepsSourceStatus('generate_quiz')).toBe(true);
     expect(keepsSourceStatus('translate_book_chapter')).toBe(false);
-    expect(keepsSourceStatus('generate_guiding_questions')).toBe(false);
+    expect(keepsSourceStatus('generate_guiding_questions')).toBe(true);
   });
 
   it('fase 4, iteración 2: preguntas guía, guía de estudio e índice', () => {

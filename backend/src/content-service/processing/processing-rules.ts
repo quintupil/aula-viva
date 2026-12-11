@@ -30,9 +30,10 @@ export function nodePath(levels: readonly TemplateLevel[], chain: readonly PathN
 
 /**
  * Tareas que leen el texto de un recurso ya procesado sin volver a procesarlo: no cambian su
- * estado (el que muestra el avance del capítulo) al tomarse, completarse ni reintentarse.
+ * estado (el que muestra el avance del capítulo) al encolarse, tomarse, completarse ni
+ * reintentarse. Las preguntas guía de un capítulo ya traducido tampoco lo «destraducen».
  */
-const READS_PROCESSED_SOURCE: ReadonlySet<JobTask> = new Set<JobTask>(['generate_quiz']);
+const READS_PROCESSED_SOURCE: ReadonlySet<JobTask> = new Set<JobTask>(['generate_quiz', 'generate_guiding_questions']);
 export const keepsSourceStatus = (task: JobTask): boolean => READS_PROCESSED_SOURCE.has(task);
 
 /** Después de un fallo (o de un lease vencido): vuelve a la cola si le quedan intentos. */

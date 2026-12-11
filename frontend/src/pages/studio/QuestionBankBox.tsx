@@ -157,6 +157,7 @@ export function QuestionBankBox({
                 <span className="text-slate-500">
                   {c.approved} aprobada(s){c.draft ? ` · ${c.draft} por revisar` : ''} · {c.concepts} concepto(s)
                   {c.queued ? ' · ⏳ en la cola' : ''}
+                  {!c.queued && c.busyWith === 'generate_guiding_questions' ? ' · ⏳ preguntas guía en la cola' : ''}
                 </span>
               </li>
             ))}

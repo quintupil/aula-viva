@@ -321,6 +321,8 @@ export interface QuestionBankChapter {
   draft: number
   concepts: number
   queued: boolean
+  /** Otro trabajo activo en el texto del capítulo (traducción, preguntas guía). */
+  busyWith: string | null
 }
 export interface QuestionBankView {
   materialId: string
@@ -414,7 +416,7 @@ export interface QuizOverview {
   chapterLabel: string
   approvedQuestions: number
   /** Todos los capítulos; los que no tienen aprobadas traen con qué explicar por qué. */
-  chapters: { nodeId: string; number: number | null; title: string; approved: number; draft: number; hasText: boolean; queued: boolean }[]
+  chapters: { nodeId: string; number: number | null; title: string; approved: number; draft: number; hasText: boolean; queued: boolean; busyWith: string | null }[]
   blueprints: QuizBlueprint[]
   sessions: QuizSessionSummary[]
 }

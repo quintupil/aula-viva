@@ -3,6 +3,7 @@
  * de preguntas. Claude Code genera conceptos y preguntas con alternativas (`generate_quiz` y la
  * herramienta MCP `aula_guardar_preguntas`); quedan en borrador y se aprueban en Revisión.
  */
+import type { JobTask } from './content.contracts.js';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -119,6 +120,8 @@ export interface QuestionBankChapter {
   concepts: number;
   /** Hay un `generate_quiz` en cola o tomado para este capítulo. */
   queued: boolean;
+  /** Otro trabajo activo en el texto del capítulo: mientras siga, no se pueden pedir sus preguntas. */
+  busyWith: JobTask | null;
 }
 
 export interface QuestionBankView {
@@ -263,6 +266,7 @@ export interface QuizChapter {
   draft: number;
   hasText: boolean;
   queued: boolean;
+  busyWith: JobTask | null;
 }
 
 /** Pantalla «Pruebas» de un material: recetas, capítulos con preguntas e historial. */

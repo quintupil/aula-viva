@@ -379,8 +379,7 @@ export class BookService {
           result.skipped.push(`${name(node)}: su texto todavía no se procesa (${source.status}).`);
           continue;
         }
-        assertSourceMove(source.status, 'pending');
-        await m.update(Source, { id: source.id }, { status: 'pending', statusReason: null });
+        // El recurso conserva su estado: sigue traducido mientras se generan las preguntas guía.
         await enqueueSummary(m, source, 'generate_guiding_questions');
         result.queued++;
       }
