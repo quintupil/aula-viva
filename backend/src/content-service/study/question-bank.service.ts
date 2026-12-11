@@ -95,45 +95,7 @@ export class QuestionBankService {
 
   /** Cuántas preguntas y conceptos tiene cada capítulo, y cuáles esperan un `generate_quiz`. */
   bank(ownerId: string, materialId: string): Promise<QuestionBankView> {
-    return this.dataSource.transaction(async (m) => {
-      const material = await ownedMaterial(m, ownerId, materialId);
-      const { kinds, label } = await textLevels(m, material);
-      const nodes = await m.find(OutlineNode, { where: { materialId: material.id, kind: In(kinds) }, order: { number: 'ASC', position: 'ASC' } });
-      const questions = await m.find(Question, { where: { materialId: material.id }, select: { nodeId: true, reviewStatus: true } });
-      const concepts = await m.find(Concept, { where: { materialId: material.id, reviewStatus: Not('retired') }, select: { nodeId: true } });
-      const ready = await m
-        .createQueryBuilder(Source, 's')
-        .select('s.nodeId', 'nodeId')
-        .where('s.materialId = :id', { id: material.id })
-        .andWhere('s.status IN (:...ready)', { ready: [...READY] })
-        .andWhere('s.rawText IS NOT NULL')
-        .getRawMany<{ nodeId: string | null }>();
-      const queued = await m.find(ProcessingJob, { where: { materialId: material.id, task: 'generate_quiz', status: ACTIVE }, select: { nodeId: true } });
-      const readyIds = new Set(ready.map((r) => r.nodeId));
-      const queuedIds = new Set(queued.map((j) => j.nodeId));
-      const tally = (nodeId: string, status: string) => questions.filter((q) => q.nodeId === nodeId && q.reviewStatus === status).length;
-      const chapters = nodes.map((n) => ({
-        nodeId: n.id,
-        number: n.number,
-        title: n.title,
-        hasText: readyIds.has(n.id),
-        approved: tally(n.id, 'approved'),
-        draft: tally(n.id, 'draft'),
-        concepts: concepts.filter((c) => c.nodeId === n.id).length,
-        queued: queuedIds.has(n.id),
-      }));
-      return {
-        materialId: material.id,
-        chapterLabel: label,
-        chapters,
-        totals: {
-          approved: questions.filter((q) => q.reviewStatus === 'approved').length,
-          draft: questions.filter((q) => q.reviewStatus === 'draft').length,
-          concepts: concepts.length,
-          queued: queued.length,
-        },
-      };
-    });
+    return this.dataSource.transaction(async (m) => bankSummary(m, await ownedMaterial(m, ownerId, materialId)));
   }
 
   /** Preguntas en borrador, agrupadas por el trabajo que las generó (un capítulo por grupo). */
@@ -214,6 +176,46 @@ export class QuestionBankService {
       return { discarded: questions.length, conceptsRemoved: removed };
     });
   }
+}
+
+/** Preguntas y conceptos por capítulo, si tiene el texto listo y si espera un `generate_quiz` (también lo usa Pruebas). */
+export async function bankSummary(m: EntityManager, material: Material): Promise<QuestionBankView> {
+  const { kinds, label } = await textLevels(m, material);
+  const nodes = await m.find(OutlineNode, { where: { materialId: material.id, kind: In(kinds) }, order: { number: 'ASC', position: 'ASC' } });
+  const questions = await m.find(Question, { where: { materialId: material.id }, select: { nodeId: true, reviewStatus: true } });
+  const concepts = await m.find(Concept, { where: { materialId: material.id, reviewStatus: Not('retired') }, select: { nodeId: true } });
+  const ready = await m
+    .createQueryBuilder(Source, 's')
+    .select('s.nodeId', 'nodeId')
+    .where('s.materialId = :id', { id: material.id })
+    .andWhere('s.status IN (:...ready)', { ready: [...READY] })
+    .andWhere('s.rawText IS NOT NULL')
+    .getRawMany<{ nodeId: string | null }>();
+  const queued = await m.find(ProcessingJob, { where: { materialId: material.id, task: 'generate_quiz', status: ACTIVE }, select: { nodeId: true } });
+  const readyIds = new Set(ready.map((r) => r.nodeId));
+  const queuedIds = new Set(queued.map((j) => j.nodeId));
+  const tally = (nodeId: string, status: string) => questions.filter((q) => q.nodeId === nodeId && q.reviewStatus === status).length;
+  const chapters = nodes.map((n) => ({
+    nodeId: n.id,
+    number: n.number,
+    title: n.title,
+    hasText: readyIds.has(n.id),
+    approved: tally(n.id, 'approved'),
+    draft: tally(n.id, 'draft'),
+    concepts: concepts.filter((c) => c.nodeId === n.id).length,
+    queued: queuedIds.has(n.id),
+  }));
+  return {
+    materialId: material.id,
+    chapterLabel: label,
+    chapters,
+    totals: {
+      approved: questions.filter((q) => q.reviewStatus === 'approved').length,
+      draft: questions.filter((q) => q.reviewStatus === 'draft').length,
+      concepts: concepts.length,
+      queued: queued.length,
+    },
+  };
 }
 
 // ---------- Lo que usa el procesamiento de la cola (processing.service.ts) ----------

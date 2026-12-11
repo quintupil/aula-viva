@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Breadcrumbs, Card, NotFound } from '../../components/ui'
-import { type Course, coursePath, findCourseIn, notebookOf, notebookPath, useCatalogVersion } from '../../content'
+import { type Course, coursePath, findCourseIn, findTemplate, notebookOf, notebookPath, useCatalogVersion } from '../../content'
 import {
   errorMessage,
   FEEDBACK_MODE_LABELS,
@@ -155,7 +155,10 @@ export function QuizzesPage() {
   }, [materialId, version])
 
   if (!course || !materialId) return <NotFound what="Material" />
-  const chapters = overview?.chapters.filter((c) => c.approved > 0) ?? []
+  const allChapters = overview?.chapters ?? []
+  const chapters = allChapters.filter((c) => c.approved > 0)
+  // En un libro el texto de un capítulo se traduce; en otros materiales, se procesa.
+  const isBook = findTemplate(course.platformSlug)?.levels.some((l) => l.sources?.includes('pdf')) ?? false
   const inScope = form.scopeNodeIds.length
     ? chapters.filter((c) => form.scopeNodeIds.includes(c.nodeId)).reduce((sum, c) => sum + c.approved, 0)
     : (overview?.approvedQuestions ?? 0)
@@ -276,22 +279,36 @@ export function QuizzesPage() {
             <legend className="text-sm font-medium">
               {label}s <span className="font-normal text-slate-500">(ninguno marcado = todos)</span>
             </legend>
-            {chapters.length === 0 ? (
-              <p className="mt-1 text-sm text-slate-500">Sin preguntas aprobadas todavía.</p>
+            {allChapters.length === 0 ? (
+              <p className="mt-1 text-sm text-slate-500">Este material todavía no tiene {label.toLowerCase()}s.</p>
             ) : (
-              <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto text-sm">
-                {chapters.map((c) => (
-                  <li key={c.nodeId}>
-                    <label className="flex items-start gap-2">
-                      <input type="checkbox" className="mt-1" checked={form.scopeNodeIds.includes(c.nodeId)} onChange={() => toggleChapter(c.nodeId)} />
-                      <span>
-                        <span className="font-mono text-xs text-slate-500">Nº {c.number ?? '–'}</span> · {c.title}{' '}
-                        <span className="text-slate-500">({c.approved})</span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p className="mt-1 text-xs text-slate-500">
+                  {chapters.length} de {allChapters.length} con preguntas aprobadas. Los demás aparecen en gris con su motivo.
+                </p>
+                <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto text-sm">
+                  {allChapters.map((c) => {
+                    const usable = c.approved > 0
+                    return (
+                      <li key={c.nodeId}>
+                        <label className={`flex items-start gap-2 ${usable ? '' : 'cursor-not-allowed text-slate-400 dark:text-slate-500'}`}>
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            disabled={!usable}
+                            checked={usable && form.scopeNodeIds.includes(c.nodeId)}
+                            onChange={() => toggleChapter(c.nodeId)}
+                          />
+                          <span>
+                            <span className={`font-mono text-xs ${usable ? 'text-slate-500' : ''}`}>Nº {c.number ?? '–'}</span> · {c.title}{' '}
+                            {usable ? <span className="text-slate-500">({c.approved})</span> : <span className="text-xs italic">— {unavailableReason(c, isBook)}</span>}
+                          </span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
             )}
           </fieldset>
 
@@ -406,6 +423,14 @@ export function QuizzesPage() {
       </Card>
     </div>
   )
+}
+
+/** Por qué un capítulo no se puede elegir, en el orden en que conviene resolverlo. */
+function unavailableReason(c: QuizOverview['chapters'][number], isBook: boolean): string {
+  if (c.draft > 0) return `${c.draft} pregunta(s) por aprobar en Revisión`
+  if (c.queued) return 'sus preguntas están en la cola de Claude Code'
+  if (c.hasText) return isBook ? 'sin preguntas: genéralas en la página del libro' : 'sin preguntas todavía'
+  return isBook ? 'sin traducir' : 'texto sin procesar'
 }
 
 const inQuestions = (n: number) => `${n} aprobada(s)`

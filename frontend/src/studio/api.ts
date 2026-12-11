@@ -413,7 +413,8 @@ export interface QuizOverview {
   materialId: string
   chapterLabel: string
   approvedQuestions: number
-  chapters: { nodeId: string; number: number | null; title: string; approved: number }[]
+  /** Todos los capítulos; los que no tienen aprobadas traen con qué explicar por qué. */
+  chapters: { nodeId: string; number: number | null; title: string; approved: number; draft: number; hasText: boolean; queued: boolean }[]
   blueprints: QuizBlueprint[]
   sessions: QuizSessionSummary[]
 }

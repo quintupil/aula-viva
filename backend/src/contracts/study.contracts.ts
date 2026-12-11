@@ -259,6 +259,10 @@ export interface QuizChapter {
   title: string;
   /** Preguntas aprobadas del capítulo: las que se pueden sortear. */
   approved: number;
+  /** Para explicar por qué un capítulo sin aprobadas no se puede elegir. */
+  draft: number;
+  hasText: boolean;
+  queued: boolean;
 }
 
 /** Pantalla «Pruebas» de un material: recetas, capítulos con preguntas e historial. */

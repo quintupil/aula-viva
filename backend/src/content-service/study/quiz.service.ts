@@ -18,7 +18,7 @@ import type {
 import { rpcError } from '../catalog/catalog-rules.js';
 import { Concept, OutlineNode, Question, QuestionConcept, QuestionOption, QuizBlueprint, QuizSession, QuizSessionItem } from '../entities.js';
 import { ownedMaterial } from '../studio/ownership.js';
-import { textLevels } from './question-bank.service.js';
+import { bankSummary } from './question-bank.service.js';
 import {
   answerErrors,
   DEADLINE_GRACE_MS,
@@ -54,17 +54,23 @@ export class QuizService {
     return this.dataSource.transaction(async (m) => {
       const material = await ownedMaterial(m, ownerId, materialId);
       await expireDue(m, { ownerId, materialId: material.id });
-      const { kinds, label } = await textLevels(m, material);
-      const nodes = await m.find(OutlineNode, { where: { materialId: material.id, kind: In(kinds) }, order: { number: 'ASC', position: 'ASC' } });
-      const approved = await m.find(Question, { where: { materialId: material.id, reviewStatus: 'approved' }, select: { nodeId: true } });
+      const bank = await bankSummary(m, material);
       const blueprints = await m.find(QuizBlueprint, { where: { materialId: material.id, ownerId }, order: { createdAt: 'ASC' } });
       const sessions = await m.find(QuizSession, { where: { materialId: material.id, ownerId }, order: { startedAt: 'DESC' }, take: HISTORY_LIMIT });
       const answered = await answeredCounts(m, sessions.map((s) => s.id));
       return {
         materialId: material.id,
-        chapterLabel: label,
-        approvedQuestions: approved.length,
-        chapters: nodes.map((n) => ({ nodeId: n.id, number: n.number, title: n.title, approved: approved.filter((q) => q.nodeId === n.id).length })),
+        chapterLabel: bank.chapterLabel,
+        approvedQuestions: bank.totals.approved,
+        chapters: bank.chapters.map((c) => ({
+          nodeId: c.nodeId,
+          number: c.number,
+          title: c.title,
+          approved: c.approved,
+          draft: c.draft,
+          hasText: c.hasText,
+          queued: c.queued,
+        })),
         blueprints: blueprints.map(blueprintView),
         sessions: sessions.map((s) => sessionSummary(s, answered.get(s.id) ?? 0)),
       };
