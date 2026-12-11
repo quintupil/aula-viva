@@ -55,9 +55,13 @@ export const ContentPatterns = {
   bookParseToc: 'content.book.parseToc',
   bookConfirm: 'content.book.confirm',
   bookResolvePdf: 'content.book.resolvePdf',
+  bookRebuild: 'content.book.rebuild',
+  bookReextract: 'content.book.reextract',
+  bookResolveImage: 'content.book.resolveImage',
   // Worker (sin dueño: solo se alcanza dentro de la red de Docker).
   workerClaim: 'content.worker.claim',
   workerSavePages: 'content.worker.savePages',
+  workerSavePageImages: 'content.worker.savePageImages',
   workerCompletePdf: 'content.worker.completePdf',
   workerFail: 'content.worker.fail',
   chapterArtifactRestore: 'content.chapter.artifactRestore',

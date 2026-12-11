@@ -1,6 +1,6 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import type { ConfirmBookDto, ParseTocDto, WorkerCompletePdf, WorkerPage } from '../../contracts/book.contracts.js';
+import type { ConfirmBookDto, ParseTocDto, RebuildBookDto, WorkerCompletePdf, WorkerPage, WorkerPageImage } from '../../contracts/book.contracts.js';
 import { ContentPatterns, type OwnedPayload } from '../../contracts/content.contracts.js';
 import { type AttachPdfPayload, BookService } from './book.service.js';
 
@@ -32,6 +32,26 @@ export class BookController {
   @MessagePattern(ContentPatterns.bookResolvePdf)
   resolvePdf(@Payload() { ownerId, materialId }: OwnedPayload & { materialId: string }) {
     return this.books.resolvePdf(ownerId, materialId);
+  }
+
+  @MessagePattern(ContentPatterns.bookRebuild)
+  rebuild(@Payload() { ownerId, materialId, dto }: OwnedPayload & { materialId: string; dto: RebuildBookDto }) {
+    return this.books.rebuild(ownerId, materialId, dto);
+  }
+
+  @MessagePattern(ContentPatterns.bookReextract)
+  reextract(@Payload() { ownerId, materialId }: OwnedPayload & { materialId: string }) {
+    return this.books.reextract(ownerId, materialId);
+  }
+
+  @MessagePattern(ContentPatterns.bookResolveImage)
+  resolveImage(@Payload() { ownerId, materialId, imageId }: OwnedPayload & { materialId: string; imageId: string }) {
+    return this.books.resolveImage(ownerId, materialId, imageId);
+  }
+
+  @MessagePattern(ContentPatterns.workerSavePageImages)
+  savePageImages(@Payload() { jobId, workerId, images }: { jobId: string; workerId: string; images: WorkerPageImage[] }) {
+    return this.books.savePageImages(jobId, workerId, images);
   }
 
   @MessagePattern(ContentPatterns.workerClaim)

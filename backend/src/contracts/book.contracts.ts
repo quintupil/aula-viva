@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import type { JobStatus, SourceStatus } from './content.contracts.js';
 
 /**
@@ -56,6 +56,8 @@ export interface BookView {
     statusReason: string | null;
     pageCount: number | null;
     textPages: number | null;
+    /** Imágenes extraídas (sin los íconos chicos). */
+    images: number;
     extractedAt: string | null;
     warnings: string[];
   } | null;
@@ -106,6 +108,11 @@ export class ConfirmBookDto {
 }
 
 /** Índice pegado (D12-d): las páginas son las impresas; `offset` se suma si el PDF no trae etiquetas. */
+/** Rearmar el texto de capítulos ya confirmados (por número; vacío = todos) y volver a encolarlos. */
+export class RebuildBookDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsInt({ each: true }) @Min(0, { each: true }) chapters?: number[];
+}
+
 export class ParseTocDto {
   @IsString() @MinLength(1) @MaxLength(200_000) text: string;
   @IsOptional() @IsInt() @Min(-10_000) @Max(10_000) offset?: number;
@@ -120,6 +127,19 @@ export interface WorkerClaim {
   materialId: string;
   storageKey: string;
   filename: string;
+  /** Imágenes de una lectura anterior de este PDF: el worker las borra del disco. */
+  staleStorageKeys: string[];
+}
+
+/** Una imagen que el worker ya guardó en el almacén (PNG). */
+export interface WorkerPageImage {
+  page: number;
+  position: number;
+  fileId: string;
+  storageKey: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
 }
 
 export interface WorkerPage {

@@ -269,6 +269,7 @@ export interface BookView {
     statusReason: string | null
     pageCount: number | null
     textPages: number | null
+    images: number
     extractedAt: string | null
     warnings: string[]
   } | null
@@ -487,6 +488,11 @@ export const studioApi = {
   book: (materialId: string) => request<BookView>(`/materials/${materialId}/book`),
   parseBookToc: (materialId: string, text: string, offset?: number) =>
     request<ParsedToc>(`/materials/${materialId}/book/toc`, json('POST', offset ? { text, offset } : { text })),
+  /** Vuelve a leer el PDF (texto e imágenes); la estructura no cambia. */
+  reextractBook: (materialId: string) => request<{ jobId: string }>(`/materials/${materialId}/book/reextract`, json('POST')),
+  /** Rearma el texto de los capítulos (por número; vacío = todos) y los vuelve a poner en cola. */
+  rebuildBook: (materialId: string, chapters: number[]) =>
+    request<BookConfirmResult>(`/materials/${materialId}/book/rebuild`, json('POST', chapters.length ? { chapters } : {})),
   confirmBook: (materialId: string, outline: BookOutline) =>
     request<BookConfirmResult>(`/materials/${materialId}/book/confirm`, json('POST', outline)),
 

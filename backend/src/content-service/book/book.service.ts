@@ -12,12 +12,15 @@ import type {
   ParseTocDto,
   WorkerClaim,
   WorkerCompletePdf,
+  RebuildBookDto,
   WorkerPage,
+  WorkerPageImage,
 } from '../../contracts/book.contracts.js';
+import type { JobTask, SourceKind } from '../../contracts/content.contracts.js';
 import type { ResolvedFile } from '../../contracts/studio.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
-import { type MaterialTemplate, OutlineNode, ProcessingJob, Source, SourcePage, StoredFile } from '../entities.js';
+import { Material, type MaterialTemplate, OutlineNode, ProcessingJob, Source, SourcePage, SourcePageImage, StoredFile } from '../entities.js';
 import { leaseUntil } from '../processing/processing-rules.js';
 import { releaseExpiredJobs, releaseJob } from '../processing/processing.service.js';
 import { freeSlug } from '../studio/outline.service.js';
@@ -26,7 +29,7 @@ import { enqueueSummary } from '../studio/queue.service.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
 import { levelIndex, textSourceKind } from '../studio/template-rules.js';
 import { nodeSlug } from '../studio/text-rules.js';
-import { chapterText, outlineErrors, parseBookToc } from './book-rules.js';
+import { chapterText, outlineErrors, type PageImageRef, parseBookToc } from './book-rules.js';
 
 const DEFAULT_LEASE_SECONDS = 900;
 const WORKER_TASKS = ['extract_pdf_outline'] as const;
@@ -73,11 +76,12 @@ export class BookService {
       const material = await ownedMaterial(m, ownerId, materialId);
       bookLevels(await templateOf(m, material));
       const previous = await currentPdf(m, material.id);
-      let replacedStorageKey: string | null = null;
+      const replacedStorageKeys: string[] = [];
       if (previous) {
         if (previous.status === 'processing') throw rpcError(409, 'El PDF anterior se está leyendo; espera a que termine para reemplazarlo.');
         await m.update(ProcessingJob, { sourceId: previous.id, status: 'queued' }, { status: 'cancelled', error: 'Se subió otro PDF.', finishedAt: new Date() });
         await m.delete(SourcePage, { sourceId: previous.id });
+        replacedStorageKeys.push(...(await dropImages(m, previous.id)));
         const oldFileId = previous.fileId;
         await m.update(Source, { id: previous.id }, { status: 'discarded', statusReason: 'Reemplazado por otro PDF.', fileId: null });
         if (oldFileId) {
@@ -87,7 +91,7 @@ export class BookService {
             [oldFileId],
           );
           if (old && stillUsed.length === 0) {
-            replacedStorageKey = old.storageKey;
+            replacedStorageKeys.push(old.storageKey);
             await m.delete(StoredFile, { id: old.id });
           }
         }
@@ -126,7 +130,7 @@ export class BookService {
           status: 'queued',
         }),
       );
-      return { sourceId: source.id, jobId: job.id, replacedStorageKey };
+      return { sourceId: source.id, jobId: job.id, replacedStorageKeys };
     });
   }
 
@@ -153,6 +157,7 @@ export class BookService {
               statusReason: pdf.statusReason,
               pageCount: pdf.metadata.pageCount ?? null,
               textPages: pdf.metadata.textPages ?? null,
+              images: await m.count(SourcePageImage, { where: { sourceId: pdf.id } }),
               extractedAt: pdf.metadata.extractedAt ?? null,
               warnings: pdf.metadata.warnings ?? [],
             }
@@ -202,7 +207,6 @@ export class BookService {
       };
       const nodes = await m.find(OutlineNode, { where: { materialId: material.id } });
       const byKindNumber = new Map(nodes.map((n) => [`${n.kind}:${n.number}`, n]));
-      const pages = await m.find(SourcePage, { where: { sourceId: pdf.id }, order: { page: 'ASC' } });
       const kind = textSourceKind(template.levels[levelIndex(template.levels, child.kind)]) ?? 'text';
       const task = child.tasks?.[0] ?? null;
 
@@ -230,42 +234,8 @@ export class BookService {
         return created;
       };
 
-      const chapterSource = async (node: OutlineNode, draft: BookChapterDraft) => {
-        const text = chapterText(pages.filter((p) => p.page >= draft.pageStart && p.page <= draft.pageEnd));
-        if (!text) {
-          result.warnings.push(`El capítulo ${draft.number} no tiene texto en sus páginas (${draft.pageStart}–${draft.pageEnd}).`);
-          return;
-        }
-        const checksum = sha256(text);
-        const existing = await m.findOne(Source, { where: { materialId: material.id, nodeId: node.id, kind }, order: { createdAt: 'ASC' } });
-        if (existing && existing.checksum === checksum && existing.status !== 'discarded') {
-          result.sources.unchanged++;
-          return;
-        }
-        if (existing && ['processing', 'processed', 'approved'].includes(existing.status)) {
-          result.sources.kept++;
-          result.warnings.push(`El capítulo ${draft.number} ya se procesó: no se cambió su texto.`);
-          return;
-        }
-        const source = existing ?? m.create(Source, { materialId: material.id, nodeId: node.id, kind, channel: 'web', status: 'pending' });
-        if (existing) assertSourceMove(existing.status, 'pending');
-        Object.assign(source, {
-          parentSourceId: pdf.id,
-          title: node.title,
-          rawText: text,
-          checksum,
-          status: 'pending',
-          statusReason: null,
-          fetchedAt: new Date(),
-        });
-        const saved = await m.save(source);
-        result.sources[existing ? 'updated' : 'created']++;
-        if (task) {
-          const before = await m.count(ProcessingJob, { where: { sourceId: saved.id, status: In(['queued', 'claimed']) } });
-          await enqueueSummary(m, saved, task);
-          if (!before) result.jobs++;
-        }
-      };
+      const ctx = await this.chapterContext(m, material.id, pdf, kind, task);
+      const chapterSource = (node: OutlineNode, draft: BookChapterDraft) => this.writeChapterSource(m, ctx, node, draft, result, false);
 
       for (const part of outline.parts) {
         const start = Math.min(...part.chapters.map((c) => c.pageStart));
@@ -282,6 +252,132 @@ export class BookService {
       }
       return result;
     });
+  }
+
+  /**
+   * Rearma el texto de capítulos ya confirmados desde las páginas (e imágenes) actuales del PDF y
+   * los vuelve a poner en cola, **aunque ya se hayan procesado** (sus artefactos se conservan
+   * hasta que el trabajo nuevo guarde una versión). Sin números, todos los capítulos con páginas.
+   */
+  rebuild(ownerId: string, materialId: string, dto: RebuildBookDto): Promise<BookConfirmResult> {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const template = await templateOf(m, material);
+      const { child } = bookLevels(template);
+      const pdf = await extractedPdf(m, material.id);
+      const kind = textSourceKind(template.levels[levelIndex(template.levels, child.kind)]) ?? 'text';
+      const ctx = await this.chapterContext(m, material.id, pdf, kind, child.tasks?.[0] ?? null);
+      const wanted = new Set(dto.chapters ?? []);
+      const nodes = (await m.find(OutlineNode, { where: { materialId: material.id, kind: child.kind }, order: { number: 'ASC' } })).filter(
+        (n) => n.pageStart !== null && n.pageEnd !== null && (wanted.size === 0 || wanted.has(n.number ?? -1)),
+      );
+      if (wanted.size && nodes.length < wanted.size) {
+        const found = new Set(nodes.map((n) => n.number));
+        throw rpcError(404, `No hay ${child.label.toLowerCase()} con páginas con el número: ${[...wanted].filter((n) => !found.has(n)).join(', ')}.`);
+      }
+      const result: BookConfirmResult = {
+        parts: { created: 0, updated: 0 },
+        chapters: { created: 0, updated: 0 },
+        sources: { created: 0, updated: 0, unchanged: 0, kept: 0 },
+        jobs: 0,
+        warnings: [],
+      };
+      for (const node of nodes) {
+        const draft = { number: node.number ?? 0, title: node.title, pageStart: node.pageStart!, pageEnd: node.pageEnd! };
+        await this.writeChapterSource(m, ctx, node, draft, result, true);
+      }
+      return result;
+    });
+  }
+
+  /** Vuelve a leer el PDF con el worker (p. ej. para sacar sus imágenes); la estructura no cambia. */
+  reextract(ownerId: string, materialId: string) {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, materialId);
+      const pdf = await currentPdf(m, material.id);
+      if (!pdf) throw rpcError(409, 'Primero sube el PDF del libro.');
+      const active = await m.count(ProcessingJob, { where: { sourceId: pdf.id, status: In(['queued', 'claimed']) } });
+      if (active) throw rpcError(409, 'El PDF ya se está leyendo.');
+      assertSourceMove(pdf.status, 'pending');
+      await m.update(Source, { id: pdf.id }, { status: 'pending', statusReason: null });
+      const job = await m.save(
+        m.create(ProcessingJob, { materialId: material.id, sourceId: pdf.id, nodeId: null, task: 'extract_pdf_outline', processor: 'worker_local', status: 'queued' }),
+      );
+      return { jobId: job.id };
+    });
+  }
+
+  /** Imagen de una página del PDF del libro, para que el gateway la sirva (404 si no es del dueño). */
+  async resolveImage(ownerId: string, materialId: string, imageId: string): Promise<ResolvedFile> {
+    const m = this.dataSource.manager;
+    const material = await ownedMaterial(m, ownerId, materialId);
+    const rows: { storage_key: string; filename: string }[] = await m.query(
+      `SELECT f."storage_key", f."filename" FROM "content"."source_page_images" i
+         JOIN "content"."sources" s ON s."id" = i."source_id"
+         JOIN "content"."files" f ON f."id" = i."file_id"
+        WHERE i."id" = $1 AND s."material_id" = $2`,
+      [imageId, material.id],
+    );
+    if (!rows.length) throw rpcError(404, 'Imagen no encontrada.');
+    return { storageKey: rows[0].storage_key, filename: rows[0].filename, inline: true };
+  }
+
+  /** Páginas e imágenes del PDF, y cómo se encola un capítulo. */
+  private async chapterContext(m: EntityManager, materialId: string, pdf: Source, kind: SourceKind, task: JobTask | null): Promise<ChapterContext> {
+    const pages = await m.find(SourcePage, { where: { sourceId: pdf.id }, order: { page: 'ASC' } });
+    const images = (await m.find(SourcePageImage, { where: { sourceId: pdf.id } })).map((i) => ({
+      page: i.page,
+      position: i.position,
+      url: bookImageUrl(materialId, i.id),
+    }));
+    return { materialId, pdf, pages, images, kind, task };
+  }
+
+  /**
+   * El recurso de texto de un capítulo (hijo del PDF) y su trabajo en cola. Sin `force`, un
+   * capítulo que ya se procesó conserva su texto (confirmar la estructura otra vez no lo pisa).
+   */
+  private async writeChapterSource(m: EntityManager, ctx: ChapterContext, node: OutlineNode, draft: BookChapterDraft, result: BookConfirmResult, force: boolean) {
+    const inRange = (page: number) => page >= draft.pageStart && page <= draft.pageEnd;
+    const text = chapterText(ctx.pages.filter((p) => inRange(p.page)), ctx.images.filter((i) => inRange(i.page)));
+    if (!text) {
+      result.warnings.push(`El capítulo ${draft.number} no tiene texto en sus páginas (${draft.pageStart}–${draft.pageEnd}).`);
+      return;
+    }
+    const checksum = sha256(text);
+    const existing = await m.findOne(Source, { where: { materialId: ctx.materialId, nodeId: node.id, kind: ctx.kind }, order: { createdAt: 'ASC' } });
+    if (!force && existing && existing.checksum === checksum && existing.status !== 'discarded') {
+      result.sources.unchanged++;
+      return;
+    }
+    if (existing?.status === 'processing') {
+      result.sources.kept++;
+      result.warnings.push(`El capítulo ${draft.number} se está procesando: no se cambió su texto.`);
+      return;
+    }
+    if (!force && existing && ['processed', 'approved'].includes(existing.status)) {
+      result.sources.kept++;
+      result.warnings.push(`El capítulo ${draft.number} ya se procesó: no se cambió su texto.`);
+      return;
+    }
+    const source = existing ?? m.create(Source, { materialId: ctx.materialId, nodeId: node.id, kind: ctx.kind, channel: 'web', status: 'pending' });
+    if (existing && existing.status !== 'pending') assertSourceMove(existing.status, 'pending');
+    Object.assign(source, {
+      parentSourceId: ctx.pdf.id,
+      title: node.title,
+      rawText: text,
+      checksum,
+      status: 'pending',
+      statusReason: null,
+      fetchedAt: new Date(),
+    });
+    const saved = await m.save(source);
+    result.sources[existing ? 'updated' : 'created']++;
+    if (ctx.task) {
+      const before = await m.count(ProcessingJob, { where: { sourceId: saved.id, status: In(['queued', 'claimed']) } });
+      await enqueueSummary(m, saved, ctx.task);
+      if (!before) result.jobs++;
+    }
   }
 
   /** Archivo del PDF del libro, para que el gateway lo sirva (404 si no tiene). */
@@ -333,7 +429,17 @@ export class BookService {
       await m.save(job);
       assertSourceMove(source.status, 'processing');
       await m.update(Source, { id: source.id }, { status: 'processing', statusReason: null });
-      return { jobId: job.id, task: job.task, sourceId: source.id, materialId: job.materialId, storageKey: file.storageKey, filename: file.filename };
+      // Una lectura nueva reemplaza las imágenes de la anterior: el worker borra sus archivos.
+      const staleStorageKeys = await dropImages(m, source.id);
+      return {
+        jobId: job.id,
+        task: job.task,
+        sourceId: source.id,
+        materialId: job.materialId,
+        storageKey: file.storageKey,
+        filename: file.filename,
+        staleStorageKeys,
+      };
     });
   }
 
@@ -352,6 +458,36 @@ export class BookService {
       }
       await m.update(ProcessingJob, { id: job.id }, { leaseUntil: leaseUntil(new Date(), this.leaseSeconds) });
       return { saved: pages.length };
+    });
+  }
+
+  /** Registra las imágenes que el worker ya guardó en el almacén (PNG), con el dueño del material. */
+  savePageImages(jobId: string, workerId: string, images: WorkerPageImage[]) {
+    return this.dataSource.transaction(async (m) => {
+      const job = await claimedJob(m, jobId, workerId);
+      const material = await m.findOneByOrFail(Material, { id: job.materialId });
+      for (const image of images) {
+        await m.save(
+          m.create(StoredFile, {
+            id: image.fileId,
+            ownerId: material.ownerId,
+            storageKey: image.storageKey,
+            filename: `p${image.page}-${image.position}.png`,
+            contentType: 'image/png',
+            sizeBytes: String(image.sizeBytes),
+            sha256: null,
+          }),
+        );
+        await m
+          .createQueryBuilder()
+          .insert()
+          .into(SourcePageImage)
+          .values({ sourceId: job.sourceId!, page: image.page, position: image.position, fileId: image.fileId, width: image.width, height: image.height })
+          .orUpdate(['file_id', 'width', 'height'], ['source_id', 'page', 'position'])
+          .execute();
+      }
+      await m.update(ProcessingJob, { id: job.id }, { leaseUntil: leaseUntil(new Date(), this.leaseSeconds) });
+      return { saved: images.length };
     });
   }
 
@@ -455,3 +591,25 @@ async function currentOutline(m: EntityManager, materialId: string, top: Templat
   return { parts, chapters: loose };
 }
 
+/** La URL con que el gateway sirve una imagen del libro (va dentro del texto del capítulo). */
+export const bookImageUrl = (materialId: string, imageId: string) => `/api/materials/${materialId}/book/images/${imageId}`;
+
+interface ChapterContext {
+  materialId: string;
+  pdf: Source;
+  pages: SourcePage[];
+  images: PageImageRef[];
+  kind: SourceKind;
+  task: JobTask | null;
+}
+
+/** Borra las imágenes de una lectura del PDF y sus archivos; devuelve las claves para borrarlas del disco. */
+async function dropImages(m: EntityManager, sourceId: string): Promise<string[]> {
+  const images = await m.find(SourcePageImage, { where: { sourceId } });
+  if (!images.length) return [];
+  const fileIds = images.map((i) => i.fileId);
+  await m.delete(SourcePageImage, { sourceId });
+  const files = await m.find(StoredFile, { where: { id: In(fileIds) } });
+  await m.delete(StoredFile, { id: In(fileIds) });
+  return files.map((f) => f.storageKey);
+}

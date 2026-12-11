@@ -24,6 +24,16 @@ const resolveNoteLink = (href: string, courseId: string): string | null => {
   return null
 }
 
+/** Imágenes (p. ej. las figuras de un libro): ancho de la columna, fondo blanco para el modo oscuro. */
+function MarkdownImage({ src, alt }: { src?: string | Blob; alt?: string }) {
+  if (typeof src !== 'string') return null
+  return (
+    <a href={src} target="_blank" rel="noreferrer" className="my-4 block">
+      <img src={src} alt={alt ?? ''} loading="lazy" className="mx-auto max-h-[80vh] max-w-full rounded border border-slate-200 bg-white p-2 dark:border-slate-700" />
+    </a>
+  )
+}
+
 export function Markdown({ markdown, courseId }: { markdown: string; courseId: string }) {
   const NoteLink = ({ href = '', children, ...rest }: ComponentProps<'a'>) => {
     const internal = resolveNoteLink(href, courseId)
@@ -44,7 +54,7 @@ export function Markdown({ markdown, courseId }: { markdown: string; courseId: s
 
   return (
     <article className="prose prose-slate max-w-none dark:prose-invert prose-headings:scroll-mt-20 prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-table:text-sm prose-th:bg-slate-100 dark:prose-th:bg-slate-800 prose-th:px-3 prose-td:px-3 prose-code:before:content-none prose-code:after:content-none">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: NoteLink, pre: CodeBlock }}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: NoteLink, pre: CodeBlock, img: MarkdownImage }}>
         {markdown}
       </ReactMarkdown>
     </article>

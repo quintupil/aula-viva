@@ -163,7 +163,7 @@ export function BookPage() {
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium dark:bg-slate-800">{PDF_STATUS[pdf.status]}</span>
             {pdf.pageCount !== null && (
               <span className="text-slate-500">
-                {pdf.pageCount} páginas · {pdf.textPages} con texto
+                {pdf.pageCount} páginas · {pdf.textPages} con texto · {pdf.images} imágenes
               </span>
             )}
             {view?.job && reading(view) && <span className="text-slate-500">⏳ {JOB_STATUS_LABELS[view.job.status]}…</span>}
@@ -198,10 +198,31 @@ export function BookPage() {
               </button>
             </>
           ) : (
+            <>
+            {pdf && (
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={polling}
+                title="Vuelve a sacar el texto y las imágenes; la estructura no cambia"
+                onClick={() =>
+                  void studioApi
+                    .reextractBook(materialId)
+                    .then(() => {
+                      setFlash({ kind: 'info', message: 'El worker está volviendo a leer el PDF.' })
+                      setVersion((v) => v + 1)
+                    })
+                    .catch((error: unknown) => setFlash({ kind: 'error', message: errorMessage(error) }))
+                }
+              >
+                Volver a leer el PDF
+              </button>
+            )}
             <label className={`${pdf ? secondaryButton : primaryButton} cursor-pointer`}>
               {pdf ? 'Reemplazar el PDF' : 'Subir el PDF'}
               <input type="file" accept="application/pdf,.pdf" className="sr-only" onChange={onFile} disabled={polling} />
             </label>
+            </>
           )}
         </div>
       </Card>
@@ -250,6 +271,19 @@ export function BookPage() {
               </button>
               {result && <ConfirmSummary result={result} />}
             </Card>
+          )}
+
+          {chapterCount(view.current) > 0 && (
+            <Rebuild
+              materialId={materialId}
+              childLabel={view.levels.child}
+              onDone={(res) => {
+                setResult(res)
+                setFlash({ kind: 'ok', message: `Textos rearmados: ${res.jobs} ${view.levels.child.toLowerCase()}(s) a la cola.` })
+                setVersion((v) => v + 1)
+              }}
+              onError={(message) => setFlash({ kind: 'error', message })}
+            />
           )}
         </>
       )}
@@ -445,3 +479,55 @@ function ConfirmSummary({ result }: { result: BookConfirmResult }) {
     </div>
   )
 }
+
+/**
+ * Rearmar el texto de capítulos ya confirmados (p. ej. después de volver a leer el PDF, para
+ * que traigan sus imágenes) y volver a ponerlos en cola, aunque ya se hayan procesado.
+ */
+function Rebuild({
+  materialId,
+  childLabel,
+  onDone,
+  onError,
+}: {
+  materialId: string
+  childLabel: string
+  onDone: (result: BookConfirmResult) => void
+  onError: (message: string) => void
+}) {
+  const [numbers, setNumbers] = useState('')
+  const [busy, setBusy] = useState(false)
+  const parsed = numbers
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map(Number)
+  const valid = parsed.every((n) => Number.isInteger(n) && n >= 0)
+  const run = async () => {
+    setBusy(true)
+    try {
+      onDone(await studioApi.rebuildBook(materialId, parsed))
+    } catch (error) {
+      onError(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card className="mb-6 p-4">
+      <h2 className="mb-2 font-semibold">Rearmar textos y reprocesar</h2>
+      <p className="mb-3 text-sm text-slate-500">
+        Vuelve a armar el texto de cada {childLabel.toLowerCase()} desde el PDF (con sus imágenes) y lo pone otra vez en la cola,
+        aunque ya se haya procesado. Lo ya generado se conserva hasta que llegue la versión nueva.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label={`Números de ${childLabel.toLowerCase()}`} hint="Separados por coma; vacío = todos.">
+          <input className={`${inputClass} w-48`} value={numbers} onChange={(e) => setNumbers(e.target.value)} placeholder="10, 11" />
+        </Field>
+        <button type="button" className={primaryButton} disabled={busy || !valid} onClick={() => void run()}>
+          {busy ? 'Rearmando…' : 'Rearmar y reprocesar'}
+        </button>
+      </div>
+    </Card>
+  )
+}
+

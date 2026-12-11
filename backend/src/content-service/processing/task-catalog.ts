@@ -142,7 +142,7 @@ ${COMMON_RULES}
   {
     task: 'translate_book_chapter',
     label: 'Traducir capítulo de libro',
-    version: 1,
+    version: 2,
     processor: 'claude_code',
     instructions: `Traduces al **español** un capítulo (o un tramo) de un libro, a partir de su texto extraído del PDF. **No sintetizas, no resumes y no omites contenido**: el resultado es el capítulo completo en español, en el mismo orden. Produces **un artefacto**, la traducción, que se guarda como \`summary\` (es el texto que se estudia en la página del capítulo).
 
@@ -160,6 +160,15 @@ ${COMMON_RULES}
 - Reconstruye la estructura con Markdown: los títulos de sección del capítulo como \`##\` y \`###\`, las listas como listas y las tablas como tablas.
 - Si una figura o diagrama no viene como texto, deja su leyenda traducida en una línea: \`> **Figura 5-2.** …\`.
 
+## Imágenes
+- Al final de una página puede haber marcas como \`[imagen 1 de la p. 12: /api/materials/…/book/images/…]\`: son las imágenes de esa página, **de arriba hacia abajo**. No ves la imagen; solo sabes en qué página está y en qué orden.
+- Pon **cada imagen justo antes de su leyenda** («Figure 1-2. …»), como imagen de Markdown con la leyenda traducida como texto alternativo, y deja la leyenda debajo:
+  \`![Figura 1-2. Esquema relacional simple…](/api/materials/…/book/images/…)\`
+  \`> **Figura 1-2.** Esquema relacional simple…\`
+- En una página con varias leyendas, la imagen 1 va con la primera leyenda de la página, la 2 con la segunda, y así. Copia la URL **exacta** de la marca; no la inventes ni la cambies.
+- Una imagen sin leyenda en su página va donde estaba su marca, con el texto alternativo \`Imagen de la p. N\`.
+- La marca \`[imagen …]\` no se copia: se reemplaza por la imagen.
+
 ## Textos largos
 - Si el trabajo dice que el texto viene en **varias partes**, tradúcelas en orden: guarda la traducción de la parte 1 con aula_guardar_artefacto y cada parte siguiente con \`agregar: true\` (pídela con aula_leer_texto). Completa el trabajo solo después de guardar la última.
 - Una parte puede empezar o terminar a mitad de una sección: sigue el hilo sin repetir el título.`,
@@ -174,6 +183,9 @@ ${COMMON_RULES}
 *[p. {n}]*
 
 {texto traducido, párrafo por párrafo}
+
+![Figura {n}-{m}. {leyenda traducida}]({URL exacta de la marca [imagen …]})
+> **Figura {n}-{m}.** {leyenda traducida}
 
 ## {Sección traducida}
 

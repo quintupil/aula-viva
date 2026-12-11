@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BookmarkItem, chapterText, outlineErrors, outlineFromBookmarks, parseBookToc } from './book-rules.js';
+import { type BookmarkItem, chapterText, keepImage, outlineErrors, outlineFromBookmarks, parseBookToc } from './book-rules.js';
 
 const item = (title: string, page: number | null, children: BookmarkItem[] = []): BookmarkItem => ({ title, page, children });
 
@@ -72,3 +72,29 @@ describe('outlineErrors y chapterText', () => {
     );
   });
 });
+
+describe('chapterText con imágenes', () => {
+  it('marca cada imagen al final de su página, en orden, y conserva una página que solo tiene imagen', () => {
+    const text = chapterText(
+      [
+        { page: 27, label: '5', text: 'Figure 1-1. Una arquitectura.' },
+        { page: 28, label: '6', text: '' },
+        { page: 29, label: '7', text: 'Sin imagen.' },
+      ],
+      [
+        { page: 27, position: 2, url: '/img/b' },
+        { page: 27, position: 1, url: '/img/a' },
+        { page: 28, position: 1, url: '/img/c' },
+      ],
+    );
+    expect(text).toBe(
+      '[p. 5]\nFigure 1-1. Una arquitectura.\n[imagen 1 de la p. 5: /img/a]\n[imagen 2 de la p. 5: /img/b]\n\n[p. 6]\n[imagen 1 de la p. 6: /img/c]\n\n[p. 7]\nSin imagen.',
+    );
+  });
+
+  it('descarta íconos chicos', () => {
+    expect(keepImage(394, 514)).toBe(false);
+    expect(keepImage(2880, 1037)).toBe(true);
+  });
+});
+

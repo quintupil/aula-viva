@@ -1,16 +1,21 @@
+import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientProxy } from '@nestjs/microservices';
 import { StorageDisk } from '@nestjs/storage';
 import { firstValueFrom, timeout } from 'rxjs';
+import sharp from 'sharp';
+import { storageKeyFor } from '../api-gateway/content/attachment-storage.js';
 import { outlineFromBookmarks } from '../content-service/book/book-rules.js';
-import type { WorkerClaim, WorkerPage } from '../contracts/book.contracts.js';
+import type { WorkerClaim, WorkerPage, WorkerPageImage } from '../contracts/book.contracts.js';
 import { CONTENT_SERVICE, ContentPatterns } from '../contracts/content.contracts.js';
-import { openPdf } from './pdf-extractor.js';
+import { openPdf, type RawPageImage } from './pdf-extractor.js';
 
 const DEFAULT_POLL_MS = 5000;
 const RPC_TIMEOUT_MS = 30_000;
+/** Ancho máximo de una imagen guardada: de sobra para leer una figura en pantalla. */
+const IMAGE_MAX_WIDTH = 1600;
 
 /**
  * Worker de la cola (fase 4, D12-a): toma los trabajos `worker_local` de content-service por
@@ -80,14 +85,25 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   private async extractPdf(job: WorkerClaim) {
+    for (const key of job.staleStorageKeys ?? []) await this.disk.delete(key).catch(() => undefined);
     const { body } = await this.disk.get(job.storageKey);
     const chunks: Buffer[] = [];
     for await (const chunk of body) chunks.push(chunk as Buffer);
     const pdf = await openPdf(new Uint8Array(Buffer.concat(chunks)));
     try {
-      const textPages = await pdf.readPages((pages: WorkerPage[]) =>
-        this.rpc(ContentPatterns.workerSavePages, { jobId: job.jobId, workerId: this.workerId, pages }).then(() => undefined),
-      );
+      let imageCount = 0;
+      const textPages = await pdf.readPages(async (pages: WorkerPage[], raw: RawPageImage[]) => {
+        await this.rpc(ContentPatterns.workerSavePages, { jobId: job.jobId, workerId: this.workerId, pages });
+        if (!raw.length) return;
+        const images = await this.storeImages(raw);
+        try {
+          await this.rpc(ContentPatterns.workerSavePageImages, { jobId: job.jobId, workerId: this.workerId, images });
+        } catch (error) {
+          for (const image of images) await this.disk.delete(image.storageKey).catch(() => undefined);
+          throw error;
+        }
+        imageCount += images.length;
+      });
       const { outline, warnings } = outlineFromBookmarks(pdf.bookmarks, pdf.pageCount);
       await this.rpc(ContentPatterns.workerCompletePdf, {
         jobId: job.jobId,
@@ -97,10 +113,28 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
         outline,
         warnings: pdf.bookmarks.length ? warnings : ['El PDF no trae índice: pega el índice del libro.'],
       });
-      this.logger.log(`Listo ${job.jobId}: ${pdf.pageCount} páginas, ${textPages} con texto, índice ${outline ? 'sí' : 'no'}`);
+      this.logger.log(`Listo ${job.jobId}: ${pdf.pageCount} páginas, ${textPages} con texto, ${imageCount} imágenes, índice ${outline ? 'sí' : 'no'}`);
     } finally {
       await pdf.close();
     }
+  }
+
+  /** Convierte las imágenes a PNG (reducidas a `IMAGE_MAX_WIDTH`) y las guarda en el almacén. */
+  private async storeImages(raw: RawPageImage[]): Promise<WorkerPageImage[]> {
+    const stored: WorkerPageImage[] = [];
+    for (const image of raw) {
+      const { data, info } = await sharp(Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength), {
+        raw: { width: image.width, height: image.height, channels: 4 },
+      })
+        .resize({ width: IMAGE_MAX_WIDTH, withoutEnlargement: true })
+        .png({ compressionLevel: 9, palette: true })
+        .toBuffer({ resolveWithObject: true });
+      const fileId = randomUUID();
+      const storageKey = storageKeyFor(fileId);
+      await this.disk.put(storageKey, data, { contentType: 'image/png' });
+      stored.push({ page: image.page, position: image.position, fileId, storageKey, width: info.width, height: info.height, sizeBytes: data.length });
+    }
+    return stored;
   }
 
   private rpc<T>(pattern: string, payload: unknown): Promise<T> {

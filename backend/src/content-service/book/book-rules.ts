@@ -154,14 +154,33 @@ export function outlineErrors(outline: BookOutline, pageCount: number): string[]
   return errors;
 }
 
+/** Imagen de una página, con la URL con que la sirve el gateway. */
+export interface PageImageRef {
+  page: number;
+  position: number;
+  url: string;
+}
+
+/** Imágenes más chicas que esto (en px) son íconos o adornos: el worker no las guarda. */
+export const MIN_IMAGE_WIDTH = 500;
+export const MIN_IMAGE_HEIGHT = 120;
+export const keepImage = (width: number, height: number) => width >= MIN_IMAGE_WIDTH && height >= MIN_IMAGE_HEIGHT;
+
 /**
  * Texto de un capítulo desde sus páginas, con una marca por página para que la síntesis
- * cite el número impreso (D12-f): `[p. 47]`. Las páginas vacías se omiten.
+ * cite el número impreso (D12-f): `[p. 47]`. Al final de cada página van sus imágenes, en
+ * orden: `[imagen 1 de la p. 47: /api/...]`, para que la tarea la ponga junto a su figura.
+ * Las páginas sin texto ni imágenes se omiten.
  */
-export function chapterText(pages: WorkerPage[]): string {
+export function chapterText(pages: WorkerPage[], images: PageImageRef[] = []): string {
   return pages
-    .filter((p) => p.text.trim())
+    .map((p) => ({ ...p, images: images.filter((i) => i.page === p.page).sort((a, b) => a.position - b.position) }))
+    .filter((p) => p.text.trim() || p.images.length)
     .sort((a, b) => a.page - b.page)
-    .map((p) => `[p. ${p.label?.trim() || p.page}]\n${p.text.trim()}`)
+    .map((p) => {
+      const label = p.label?.trim() || String(p.page);
+      const marks = p.images.map((i, n) => `[imagen ${n + 1} de la p. ${label}: ${i.url}]`);
+      return [`[p. ${label}]`, p.text.trim(), ...marks].filter(Boolean).join('\n');
+    })
     .join('\n\n');
 }

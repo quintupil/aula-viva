@@ -1,5 +1,5 @@
-import { extractOutline, extractText, getDocumentProxy } from 'unpdf';
-import type { BookmarkItem } from '../content-service/book/book-rules.js';
+import { extractImages, extractOutline, extractText, getDocumentProxy, inspectPages } from 'unpdf';
+import { type BookmarkItem, keepImage } from '../content-service/book/book-rules.js';
 import type { WorkerPage } from '../contracts/book.contracts.js';
 
 /** Páginas por lote: cada lote se guarda y renueva el lease. */
@@ -26,11 +26,24 @@ export function tidyPageText(text: string): string {
     .trim();
 }
 
+/** Una imagen de una página, en píxeles crudos (la convierte a PNG el worker). */
+export interface RawPageImage {
+  page: number;
+  position: number;
+  width: number;
+  height: number;
+  /** RGBA, cuatro bytes por píxel. */
+  data: Uint8Array;
+}
+
 export interface PdfExtraction {
   pageCount: number;
   bookmarks: BookmarkItem[];
-  /** Cuenta las páginas con texto; `onBatch` recibe cada lote para guardarlo. */
-  readPages(onBatch: (pages: WorkerPage[]) => Promise<void>): Promise<number>;
+  /**
+   * Cuenta las páginas con texto; `onBatch` recibe cada lote para guardarlo, con las imágenes
+   * de esas páginas (sin los íconos chicos, `keepImage`).
+   */
+  readPages(onBatch: (pages: WorkerPage[], images: RawPageImage[]) => Promise<void>): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -57,7 +70,18 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfExtraction> {
           if (clean.length >= MIN_TEXT_CHARS) withText++;
           return { page, label: labels[page - 1]?.trim() || null, text: clean };
         });
-        await onBatch(pages);
+        const images: RawPageImage[] = [];
+        const { pages: inspected } = await inspectPages(pdf, { pages: numbers });
+        for (const [i, info] of inspected.entries()) {
+          if (!info.imageCount) continue;
+          const page = numbers[i];
+          // De arriba hacia abajo (el origen del PDF está abajo): el mismo orden que las leyendas.
+          const kept = (await extractImages(pdf, page))
+            .filter((image) => keepImage(image.width, image.height))
+            .sort((a, b) => b.bounds.y + b.bounds.height - (a.bounds.y + a.bounds.height));
+          kept.forEach((image, n) => images.push({ page, position: n + 1, width: image.width, height: image.height, data: image.data }));
+        }
+        await onBatch(pages, images);
       }
       return withText;
     },

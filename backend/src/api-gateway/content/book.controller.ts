@@ -19,7 +19,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { serveFile, StorageDisk, type StoredUpload, uploadToDisk } from '@nestjs/storage';
 import type { Request, Response } from 'express';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
-import { type BookConfirmResult, type BookView, ConfirmBookDto, type ParsedToc, ParseTocDto } from '../../contracts/book.contracts.js';
+import { type BookConfirmResult, type BookView, ConfirmBookDto, type ParsedToc, ParseTocDto, RebuildBookDto } from '../../contracts/book.contracts.js';
 import { ContentPatterns } from '../../contracts/content.contracts.js';
 import type { ResolvedFile } from '../../contracts/studio.contracts.js';
 import { fileIdOf, filesMaxBytes, newStorageKey } from './attachment-storage.js';
@@ -65,11 +65,11 @@ export class BookController {
       throw new UnsupportedMediaTypeException('El archivo no es un PDF.');
     }
     try {
-      const result = await this.content.call<{ sourceId: string; jobId: string; replacedStorageKey: string | null }>(P.bookAttachPdf, user.id, {
+      const result = await this.content.call<{ sourceId: string; jobId: string; replacedStorageKeys: string[] }>(P.bookAttachPdf, user.id, {
         materialId: id,
         file: { fileId: fileIdOf(file.key), storageKey: file.key, filename: file.originalname, contentType: file.contentType, sizeBytes: file.size },
       });
-      await this.janitor.delete(result.replacedStorageKey);
+      for (const key of result.replacedStorageKeys) await this.janitor.delete(key);
       return { sourceId: result.sourceId, jobId: result.jobId };
     } catch (error) {
       await this.janitor.delete(file.key);
@@ -88,6 +88,33 @@ export class BookController {
   ) {
     const file = await this.content.call<ResolvedFile>(P.bookResolvePdf, user.id, { materialId: id });
     return serveFile(this.disk, file.storageKey, { req, res, filename: file.filename, disposition: inline === '1' ? 'inline' : 'attachment' });
+  }
+
+  /** Una imagen de una página del PDF (las que la traducción pone junto a su figura). */
+  @Get('images/:imageId')
+  async image(
+    @CurrentUser() user: PublicUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('imageId', ParseUUIDPipe) imageId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const file = await this.content.call<ResolvedFile>(P.bookResolveImage, user.id, { materialId: id, imageId });
+    return serveFile(this.disk, file.storageKey, { req, res, filename: file.filename, disposition: 'inline' });
+  }
+
+  /** Vuelve a leer el PDF con el worker (texto e imágenes); la estructura no cambia. */
+  @Post('reextract')
+  @HttpCode(202)
+  reextract(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<{ jobId: string }>(P.bookReextract, user.id, { materialId: id });
+  }
+
+  /** Rearma el texto de los capítulos indicados (o de todos) y los vuelve a poner en cola. */
+  @Post('rebuild')
+  @HttpCode(200)
+  rebuild(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RebuildBookDto) {
+    return this.content.call<BookConfirmResult>(P.bookRebuild, user.id, { materialId: id, dto });
   }
 
   /** Índice pegado (D12-d) → estructura propuesta; no guarda nada. */

@@ -261,8 +261,21 @@ export class SourcePage {
   @Column({ type: 'text', default: '' }) text: string;
 }
 
+/** Imagen de una página de un PDF (fase 4): un PNG en `files`, en su orden dentro de la página. */
+@Entity({ name: 'source_page_images' })
+export class SourcePageImage {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'source_id', type: 'uuid' }) sourceId: string;
+  @Column({ type: 'integer' }) page: number;
+  @Column({ type: 'integer' }) position: number;
+  @Column({ name: 'file_id', type: 'uuid' }) fileId: string;
+  @Column({ type: 'integer' }) width: number;
+  @Column({ type: 'integer' }) height: number;
+}
+
 export const CONTENT_ENTITIES = [
   SourcePage,
+  SourcePageImage,
   Category,
   Notebook,
   MaterialTemplate,
