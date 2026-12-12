@@ -448,9 +448,17 @@ Decisiones:
 - **Sin `concept_mastery` ni vistas.** En lugar de la fórmula con α de «Dominio y debilidades», el nivel sale del **acierto de las últimas 10 respuestas** del tema (capítulo o concepto), para que muestre cómo vas ahora y no arrastre los primeros intentos. `weak` si es menor que 60 %; `mastered` si es 80 % o más con al menos 3 respuestas; `improving` entre medio; `unpracticed` sin respuestas. No se pondera por dificultad ni por `weight`. Con pocos datos (un material, una persona) el cálculo al vuelo basta; si se vuelve lento, se pasa a tabla o vista.
 - **Las sin responder cuentan como incorrectas**, igual que en la nota. La fecha de cada respuesta es `answered_at` o, si no hay, la entrega de la prueba.
 - **Las repeticiones cuentan para la receta.** `repeat` guarda en `config_snapshot.originBlueprintId` la receta de la original (o la que ya traía, si se repite una repetición). Las repeticiones anteriores a este cambio no la tienen y no se cuentan.
-- **«Practicar»** arma una prueba rápida de hasta 10 preguntas de esos capítulos, sin límite de tiempo y con feedback inmediato. Usa el sorteo `random`: todavía no prioriza los conceptos débiles.
+- **«Practicar»** arma una prueba rápida de hasta 10 preguntas de esos capítulos, sin límite de tiempo y con feedback inmediato. Desde que existe `weak_first` (abajo), la usa.
 
-Sigue pendiente de la iteración 3: las estrategias `weak_first` y `unseen_first`, el mapa de calor por capítulo y concepto, la calidad del banco (`v_question_stats`) y la evolución por semana.
+### Estrategias `weak_first` y `unseen_first`
+
+Hechas el 2026-12-12. Reglas puras en `quiz-rules.ts` (`questionLevel`, `pickByStrategy` y `strategyWarnings`, con sus pruebas). `QuizService.start` arma el historial de cada candidata (`questionHistory`: sus respuestas en pruebas cerradas y el nivel de sus conceptos, con la misma consulta que la estadística) solo si la estrategia no es `random`. `AVAILABLE_STRATEGIES` las acepta en el DTO; `spaced` sigue fuera.
+
+- **`weak_first`.** Cada pregunta toma el **peor nivel** entre el de sus propias respuestas y el de sus conceptos, así una pregunta que nunca salió pero es de un concepto débil también cuenta como débil. Orden: débiles, sin practicar, en progreso y dominadas. Dentro de cada nivel van primero las que no salieron en las pruebas recientes, al azar. Sin ninguna respuesta en el alcance equivale a `random` y lo avisa.
+- **`unseen_first`.** Primero las que nunca te tocaron (en ninguna prueba cerrada), al azar; después las vistas, desde la que respondiste hace más tiempo. Avisa cuántas vistas hubo que usar. `avoidRecent` no se usa: el orden por fecha ya deja al final las recientes.
+- **Pantalla.** «Nueva prueba» tiene «Qué preguntas» (Al azar, Mis puntos débiles primero, Las que no he visto primero) y la receta muestra su estrategia en «Sorteo». «Practicar» de **Qué reforzar** usa `weak_first`.
+
+Sigue pendiente de la iteración 3: el mapa de calor por capítulo y concepto, la calidad del banco (`v_question_stats`) y la evolución por semana.
 
 ## Riesgos
 

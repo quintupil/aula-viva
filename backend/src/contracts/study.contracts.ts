@@ -170,10 +170,10 @@ export interface QuestionReviewResult {
 
 // ---------- Iteración 2: recetas y pruebas (D13-c, D13-d, D13-e) ----------
 
-/** Estrategias de sorteo. La iteración 2 solo acepta `random`; las demás llegan con el dominio. */
+/** Estrategias de sorteo. `spaced` (repaso espaciado) todavía no se acepta. */
 export const SELECTION_STRATEGIES = ['random', 'weak_first', 'unseen_first', 'spaced'] as const;
 export type SelectionStrategy = (typeof SELECTION_STRATEGIES)[number];
-export const AVAILABLE_STRATEGIES = ['random'] as const;
+export const AVAILABLE_STRATEGIES = ['random', 'weak_first', 'unseen_first'] as const;
 
 export const QUIZ_SESSION_STATUSES = ['in_progress', 'submitted', 'expired', 'abandoned'] as const;
 export type QuizSessionStatus = (typeof QUIZ_SESSION_STATUSES)[number];

@@ -5,6 +5,8 @@ import { type Course, coursePath, findCourseIn, findTemplate, notebookOf, notebo
 import {
   errorMessage,
   FEEDBACK_MODE_LABELS,
+  SELECTION_STRATEGY_LABELS,
+  SELECTION_STRATEGY_OPTIONS,
   type FeedbackMode,
   formatRefs,
   type MasteryLevel,
@@ -32,6 +34,7 @@ const DEFAULT_FORM: QuizConfigForm & { name: string } = {
   questionCount: 10,
   timeLimitSeconds: 15 * 60,
   scopeNodeIds: [],
+  selectionStrategy: 'random',
   feedbackMode: 'immediate',
   shuffleOptions: true,
   avoidRecent: 2,
@@ -215,9 +218,16 @@ export function QuizzesPage() {
       const session = await studioApi.startQuiz(body)
       void navigate(`${quizzesPath(course)}/${session.id}`)
     })
-  /** Practicar un capítulo desde «Qué reforzar»: hasta 10 preguntas, sin tiempo, feedback al responder. */
+  /** Practicar desde «Qué reforzar»: hasta 10 preguntas, tus puntos débiles primero, sin tiempo, feedback al responder. */
   const practice = (nodeIds: string[], approved: number) =>
-    start({ materialId, ...DEFAULT_FORM, questionCount: Math.max(1, Math.min(10, approved)), timeLimitSeconds: null, scopeNodeIds: nodeIds })
+    start({
+      materialId,
+      ...DEFAULT_FORM,
+      questionCount: Math.max(1, Math.min(10, approved)),
+      timeLimitSeconds: null,
+      scopeNodeIds: nodeIds,
+      selectionStrategy: 'weak_first',
+    })
   const saveBlueprint = () =>
     run(async () => {
       const body = { ...config, name: name.trim() }
@@ -236,6 +246,7 @@ export function QuizzesPage() {
       questionCount: b.questionCount,
       timeLimitSeconds: b.timeLimitSeconds,
       scopeNodeIds: b.scopeNodeIds,
+      selectionStrategy: b.selectionStrategy === 'spaced' ? 'random' : b.selectionStrategy,
       feedbackMode: b.settings.feedbackMode,
       shuffleOptions: b.settings.shuffleOptions,
       avoidRecent: b.settings.avoidRecent,
@@ -393,6 +404,23 @@ export function QuizzesPage() {
               <div className="mt-4">
                 <TimeAndFeedback name="new" timeLimitSeconds={form.timeLimitSeconds} feedbackMode={form.feedbackMode} onChange={(next) => setForm({ ...form, ...next })} />
               </div>
+              <fieldset className="mt-4 space-y-1 text-sm">
+                <legend className="mb-1 font-medium">Qué preguntas</legend>
+                {SELECTION_STRATEGY_OPTIONS.map((option) => (
+                  <label key={option.value} className="flex items-start gap-2">
+                    <input
+                      type="radio"
+                      name="new-strategy"
+                      className="mt-1"
+                      checked={form.selectionStrategy === option.value}
+                      onChange={() => setForm({ ...form, selectionStrategy: option.value })}
+                    />
+                    <span>
+                      {option.label} <span className="text-slate-500">({option.hint})</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
               <details className="mt-3 text-sm">
                 <summary className="cursor-pointer text-slate-600 dark:text-slate-400">Más opciones</summary>
                 <div className="mt-2 space-y-2">
@@ -515,7 +543,8 @@ export function QuizzesPage() {
                       <dd>{FEEDBACK_MODE_LABELS[b.settings.feedbackMode]}</dd>
                       <dt className="text-slate-500">Sorteo</dt>
                       <dd>
-                        {b.settings.shuffleOptions ? 'alternativas barajadas' : 'alternativas en orden'} · evita las de las últimas {b.settings.avoidRecent} pruebas
+                        {SELECTION_STRATEGY_LABELS[b.selectionStrategy]} · {b.settings.shuffleOptions ? 'alternativas barajadas' : 'alternativas en orden'} · evita
+                        las de las últimas {b.settings.avoidRecent} pruebas
                       </dd>
                       <dt className="text-slate-500">{label}s</dt>
                       <dd>

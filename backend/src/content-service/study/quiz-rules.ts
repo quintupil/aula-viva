@@ -11,6 +11,7 @@ import {
   type QuizConfigDto,
   type QuizRecipeStat,
   type QuizSettings,
+  type SelectionStrategy,
 } from '../../contracts/study.contracts.js';
 
 export const QUIZ_DEFAULTS = { questionCount: 10, avoidRecent: 2, shuffleOptions: true, feedbackMode: 'immediate' } as const;
@@ -181,3 +182,84 @@ export function recipeStats(sessions: readonly ClosedSessionRecord[]): QuizRecip
 /** La receta de una prueba: la suya, o la de la original si es una repetición. */
 export const recipeOf = (blueprintId: string | null, config: Pick<QuizConfig, 'originBlueprintId'> | null | undefined): string | null =>
   blueprintId ?? config?.originBlueprintId ?? null;
+
+// ---------- Sorteo según el dominio (iteración 3: weak_first y unseen_first) ----------
+
+/** Lo que se sabe de una pregunta candidata: sus respuestas y el nivel de sus conceptos. */
+export interface QuestionHistory {
+  /** Sus respuestas en pruebas cerradas (las sin responder, como incorrectas). */
+  answers: readonly AnswerRecord[];
+  /** El nivel de cada uno de sus conceptos, con todas las respuestas del material. */
+  conceptLevels: readonly MasteryLevel[];
+}
+
+/** Orden de `weak_first`: primero lo débil, después lo que no se sabe, al final lo dominado. */
+const WEAK_FIRST_ORDER: readonly MasteryLevel[] = ['weak', 'unpracticed', 'improving', 'mastered'];
+/** Para elegir el peor nivel conocido (sin practicar no cuenta si hay otra señal). */
+const WORST_ORDER: readonly MasteryLevel[] = ['weak', 'improving', 'mastered'];
+
+/**
+ * Nivel de una pregunta para `weak_first`: el peor entre el de sus propias respuestas y el de sus
+ * conceptos. Una pregunta nueva de un concepto débil también es débil.
+ */
+export function questionLevel(history: QuestionHistory | undefined): MasteryLevel {
+  if (!history) return 'unpracticed';
+  const levels: MasteryLevel[] = [mastery(history.answers).level, ...history.conceptLevels];
+  return WORST_ORDER.find((level) => levels.includes(level)) ?? 'unpracticed';
+}
+
+/**
+ * Sorteo de una prueba según su estrategia. Devuelve los ids elegidos, en el orden del sorteo.
+ * - `random`: al azar, primero las que no salieron en las pruebas recientes.
+ * - `weak_first`: por nivel (débil, sin practicar, en progreso, dominado); dentro de cada nivel,
+ *   primero las no recientes y al azar.
+ * - `unseen_first`: primero las que nunca te tocaron, al azar; después las vistas, desde la que
+ *   respondiste hace más tiempo.
+ */
+export function pickByStrategy(
+  strategy: SelectionStrategy,
+  candidates: readonly string[],
+  recent: ReadonlySet<string>,
+  count: number,
+  history: ReadonlyMap<string, QuestionHistory>,
+  random: Random = Math.random,
+): string[] {
+  if (strategy === 'weak_first') {
+    const byLevel = new Map<MasteryLevel, string[]>();
+    for (const id of candidates) {
+      const level = questionLevel(history.get(id));
+      byLevel.set(level, [...(byLevel.get(level) ?? []), id]);
+    }
+    return WEAK_FIRST_ORDER.flatMap((level) => pickQuestions(byLevel.get(level) ?? [], recent, Infinity, random)).slice(0, count);
+  }
+  if (strategy === 'unseen_first') {
+    const lastAt = (id: string) => Math.max(...(history.get(id)?.answers ?? []).map((a) => a.at.getTime()));
+    const unseen = candidates.filter((id) => !history.get(id)?.answers.length);
+    const seen = shuffle(candidates.filter((id) => history.get(id)?.answers.length), random).sort((a, b) => lastAt(a) - lastAt(b));
+    return [...shuffle(unseen, random), ...seen].slice(0, count);
+  }
+  return pickQuestions(candidates, recent, count, random);
+}
+
+/**
+ * Avisos del sorteo: el banco no alcanzó, o hubo que repetir lo que la estrategia quería evitar.
+ * `history` tiene una entrada por candidata.
+ */
+export function strategyWarnings(
+  strategy: SelectionStrategy,
+  requested: number,
+  picked: readonly string[],
+  recent: ReadonlySet<string>,
+  history: ReadonlyMap<string, QuestionHistory>,
+): string[] {
+  if (strategy === 'random') return pickWarnings(requested, [...picked], recent);
+  const warnings = pickWarnings(requested, [...picked], new Set());
+  if (strategy === 'weak_first' && [...history.values()].every((h) => questionLevel(h) === 'unpracticed')) {
+    warnings.push('Todavía no tienes respuestas en este alcance: las preguntas salieron al azar. Después de esta prueba ya habrá con qué elegir tus puntos débiles.');
+  }
+  if (strategy === 'unseen_first') {
+    const seen = picked.filter((id) => history.get(id)?.answers.length).length;
+    if (seen > 0) warnings.push(`${seen} pregunta(s) ya te habían tocado: no alcanzaban las que no has visto.`);
+  }
+  return warnings;
+}

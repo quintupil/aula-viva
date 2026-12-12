@@ -368,6 +368,20 @@ export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
   immediate: 'feedback al responder',
   end: 'feedback al entregar',
 }
+/** Cómo se eligen las preguntas. `spaced` todavía no existe en la API. */
+export type SelectionStrategy = 'random' | 'weak_first' | 'unseen_first' | 'spaced'
+/** Las que se pueden elegir, con su nombre y su explicación. */
+export const SELECTION_STRATEGY_OPTIONS: { value: Exclude<SelectionStrategy, 'spaced'>; label: string; hint: string }[] = [
+  { value: 'random', label: 'Al azar', hint: 'evita las de tus últimas pruebas' },
+  { value: 'weak_first', label: 'Mis puntos débiles primero', hint: 'las que fallaste y las de conceptos débiles' },
+  { value: 'unseen_first', label: 'Las que no he visto primero', hint: 'después, las que respondiste hace más tiempo' },
+]
+export const SELECTION_STRATEGY_LABELS: Record<SelectionStrategy, string> = {
+  random: 'al azar',
+  weak_first: 'puntos débiles primero',
+  unseen_first: 'no vistas primero',
+  spaced: 'repaso espaciado',
+}
 export interface QuizSettings {
   feedbackMode: FeedbackMode
   shuffleOptions: boolean
@@ -377,7 +391,7 @@ export interface QuizConfig {
   questionCount: number
   timeLimitSeconds: number | null
   scopeNodeIds: string[]
-  selectionStrategy: 'random' | 'weak_first' | 'unseen_first' | 'spaced'
+  selectionStrategy: SelectionStrategy
   settings: QuizSettings
 }
 /** Lo que se envía al crear una receta o empezar una prueba rápida. */
@@ -385,6 +399,7 @@ export interface QuizConfigForm {
   questionCount: number
   timeLimitSeconds: number | null
   scopeNodeIds: string[]
+  selectionStrategy: Exclude<SelectionStrategy, 'spaced'>
   feedbackMode: FeedbackMode
   shuffleOptions: boolean
   avoidRecent: number

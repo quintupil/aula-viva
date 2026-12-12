@@ -8,8 +8,12 @@ import {
   recipeOf,
   recipeStats,
   isPastDeadline,
+  pickByStrategy,
   pickQuestions,
   pickWarnings,
+  questionLevel,
+  strategyWarnings,
+  type QuestionHistory,
   revealsResult,
   quizConfig,
   quizDuration,
@@ -201,5 +205,70 @@ describe('recipeStats', () => {
     expect(recipeOf(null, { originBlueprintId: 'r1' })).toBe('r1');
     expect(recipeOf('r2', { originBlueprintId: 'r1' })).toBe('r2');
     expect(recipeOf(null, undefined)).toBeNull();
+  });
+});
+
+describe('sorteo según el dominio', () => {
+  const at = (day: number) => new Date(Date.UTC(2026, 11, day));
+  const wrong = (day: number) => ({ correct: false, at: at(day) });
+  const right = (day: number) => ({ correct: true, at: at(day) });
+  const h = (answers: QuestionHistory['answers'], conceptLevels: QuestionHistory['conceptLevels'] = []): QuestionHistory => ({ answers, conceptLevels });
+
+  it('questionLevel toma el peor nivel conocido entre la pregunta y sus conceptos', () => {
+    expect(questionLevel(undefined)).toBe('unpracticed');
+    expect(questionLevel(h([]))).toBe('unpracticed');
+    expect(questionLevel(h([wrong(1)]))).toBe('weak');
+    // Nueva, pero de un concepto débil: es débil.
+    expect(questionLevel(h([], ['weak', 'mastered']))).toBe('weak');
+    // Bien respondida una vez y con su concepto dominado: en progreso (pocas respuestas propias).
+    expect(questionLevel(h([right(1)], ['mastered']))).toBe('improving');
+    expect(questionLevel(h([right(1), right(2), right(3)], ['mastered']))).toBe('mastered');
+  });
+
+  it('weak_first pone primero las débiles, después las sin practicar y al final las dominadas', () => {
+    const history = new Map<string, QuestionHistory>([
+      ['dominada', h([right(1), right(2), right(3)])],
+      ['fallada', h([wrong(1)])],
+      ['concepto-debil', h([], ['weak'])],
+      ['nueva', h([])],
+      ['en-progreso', h([right(1)])],
+    ]);
+    const picked = pickByStrategy('weak_first', [...history.keys()], new Set(), 5, history, seeded());
+    expect(new Set(picked.slice(0, 2))).toEqual(new Set(['fallada', 'concepto-debil']));
+    expect(picked.slice(2)).toEqual(['nueva', 'en-progreso', 'dominada']);
+  });
+
+  it('weak_first deja al final de cada nivel las preguntas recientes', () => {
+    const history = new Map<string, QuestionHistory>([
+      ['a', h([wrong(1)])],
+      ['b', h([wrong(1)])],
+      ['c', h([])],
+    ]);
+    expect(pickByStrategy('weak_first', ['a', 'b', 'c'], new Set(['a']), 3, history, seeded())).toEqual(['b', 'a', 'c']);
+  });
+
+  it('unseen_first pone primero las nunca vistas y después la respondida hace más tiempo', () => {
+    const history = new Map<string, QuestionHistory>([
+      ['vista-ayer', h([wrong(10)])],
+      ['nueva-1', h([])],
+      ['vista-hace-tiempo', h([right(1), wrong(2)])],
+      ['nueva-2', h([])],
+    ]);
+    const picked = pickByStrategy('unseen_first', [...history.keys()], new Set(), 4, history, seeded());
+    expect(new Set(picked.slice(0, 2))).toEqual(new Set(['nueva-1', 'nueva-2']));
+    expect(picked.slice(2)).toEqual(['vista-hace-tiempo', 'vista-ayer']);
+    expect(strategyWarnings('unseen_first', 4, picked, new Set(), history)).toEqual([expect.stringContaining('2 pregunta(s) ya te habían tocado')]);
+  });
+
+  it('random sigue igual que antes', () => {
+    const picked = pickByStrategy('random', ['a', 'b', 'c', 'd'], new Set(['a', 'b']), 2, new Map(), seeded());
+    expect(new Set(picked)).toEqual(new Set(['c', 'd']));
+  });
+
+  it('weak_first sin respuestas avisa que fue al azar, y no avisa por repetir recientes', () => {
+    const empty = new Map<string, QuestionHistory>([['a', h([])], ['b', h([])]]);
+    expect(strategyWarnings('weak_first', 2, ['a', 'b'], new Set(['a']), empty)).toEqual([expect.stringContaining('al azar')]);
+    const known = new Map<string, QuestionHistory>([['a', h([wrong(1)])]]);
+    expect(strategyWarnings('weak_first', 1, ['a'], new Set(['a']), known)).toEqual([]);
   });
 });

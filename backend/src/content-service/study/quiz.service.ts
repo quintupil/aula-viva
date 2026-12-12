@@ -28,8 +28,8 @@ import {
   isPastDeadline,
   mastery,
   type AnswerRecord,
-  pickQuestions,
-  pickWarnings,
+  type QuestionHistory,
+  pickByStrategy,
   revealsResult,
   quizConfig,
   quizDuration,
@@ -38,6 +38,7 @@ import {
   recipeOf,
   recipeStats,
   shuffle,
+  strategyWarnings,
   timeSpent,
 } from './quiz-rules.js';
 
@@ -145,11 +146,10 @@ export class QuizService {
         throw rpcError(409, 'No hay preguntas aprobadas en ese alcance. Genera preguntas en el libro y apruébalas en Revisión.');
       }
       const recent = await recentQuestionIds(m, ownerId, materialId, config.settings.avoidRecent);
-      const picked = pickQuestions(
-        candidates.map((q) => q.id),
-        recent,
-        config.questionCount,
-      );
+      const ids = candidates.map((q) => q.id);
+      const strategy = config.selectionStrategy;
+      const history = strategy === 'random' ? new Map<string, QuestionHistory>() : await questionHistory(m, ownerId, materialId, ids);
+      const picked = pickByStrategy(strategy, ids, recent, config.questionCount, history);
       const version = new Map(candidates.map((q) => [q.id, q.version]));
       const session = await createSession(m, {
         ownerId,
@@ -158,7 +158,7 @@ export class QuizService {
         name,
         config,
         questions: picked.map((id) => ({ id, version: version.get(id)! })),
-        warnings: pickWarnings(config.questionCount, picked, recent),
+        warnings: strategyWarnings(strategy, config.questionCount, picked, recent, history),
       });
       return sessionView(m, session);
     });
@@ -382,6 +382,66 @@ const sessionSummary = (s: QuizSession, answered: number): QuizSessionSummary =>
 
 const CLOSED: QuizSessionStatus[] = ['submitted', 'expired'];
 
+/** Una respuesta de una prueba cerrada del material, con su pregunta y capítulo. */
+interface ClosedAnswer {
+  questionId: string;
+  nodeId: string | null;
+  record: AnswerRecord;
+}
+
+/** Todas las respuestas de las pruebas cerradas del material (las sin responder, como incorrectas). */
+async function closedAnswers(m: EntityManager, ownerId: string, materialId: string): Promise<ClosedAnswer[]> {
+  const rows = await m
+    .createQueryBuilder(QuizSessionItem, 'i')
+    .innerJoin(QuizSession, 's', 's.id = i.sessionId')
+    .innerJoin(Question, 'q', 'q.id = i.questionId')
+    .select('i.questionId', 'questionId')
+    .addSelect('q.nodeId', 'nodeId')
+    .addSelect('i.isCorrect', 'isCorrect')
+    .addSelect('COALESCE(i.answeredAt, s.submittedAt, s.startedAt)', 'at')
+    .where('s.ownerId = :ownerId', { ownerId })
+    .andWhere('s.materialId = :materialId', { materialId })
+    .andWhere('s.status IN (:...closed)', { closed: CLOSED })
+    .getRawMany<{ questionId: string; nodeId: string | null; isCorrect: boolean | null; at: Date | string }>();
+  return rows.map((r) => ({ questionId: r.questionId, nodeId: r.nodeId, record: { correct: r.isCorrect === true, at: new Date(r.at) } }));
+}
+
+/** Los conceptos de cada pregunta. */
+async function conceptLinks(m: EntityManager, questionIds: readonly string[]): Promise<Map<string, string[]>> {
+  const ids = [...new Set(questionIds)];
+  const links = ids.length ? await m.find(QuestionConcept, { where: { questionId: In(ids) } }) : [];
+  const out = new Map<string, string[]>();
+  for (const l of links) out.set(l.questionId, [...(out.get(l.questionId) ?? []), l.conceptId]);
+  return out;
+}
+
+function recordsByConcept(answers: readonly ClosedAnswer[], conceptsOf: ReadonlyMap<string, string[]>): Map<string, AnswerRecord[]> {
+  const out = new Map<string, AnswerRecord[]>();
+  for (const a of answers) {
+    for (const conceptId of conceptsOf.get(a.questionId) ?? []) out.set(conceptId, [...(out.get(conceptId) ?? []), a.record]);
+  }
+  return out;
+}
+
+/**
+ * Historial de cada candidata para `weak_first` y `unseen_first`: sus respuestas y el nivel de
+ * sus conceptos, calculado con todas las respuestas del material.
+ */
+async function questionHistory(m: EntityManager, ownerId: string, materialId: string, candidateIds: readonly string[]): Promise<Map<string, QuestionHistory>> {
+  const answers = await closedAnswers(m, ownerId, materialId);
+  const conceptsOf = await conceptLinks(m, [...candidateIds, ...answers.map((a) => a.questionId)]);
+  const byConcept = recordsByConcept(answers, conceptsOf);
+  const byQuestion = new Map<string, AnswerRecord[]>();
+  for (const a of answers) byQuestion.set(a.questionId, [...(byQuestion.get(a.questionId) ?? []), a.record]);
+  const levelOf = new Map([...byConcept].map(([id, records]) => [id, mastery(records).level]));
+  return new Map(
+    candidateIds.map((id) => [
+      id,
+      { answers: byQuestion.get(id) ?? [], conceptLevels: (conceptsOf.get(id) ?? []).map((c) => levelOf.get(c) ?? 'unpracticed') },
+    ]),
+  );
+}
+
 /**
  * Dominio por capítulo y por concepto con todas las respuestas de las pruebas cerradas del
  * material (las sin responder cuentan como incorrectas, igual que en la nota), e intentos por receta.
@@ -396,21 +456,7 @@ async function quizStats(
     where: { ownerId, materialId, status: In(CLOSED) },
     select: { id: true, blueprintId: true, config: true, startedAt: true, score: true },
   });
-  const rows = closed.length
-    ? await m
-        .createQueryBuilder(QuizSessionItem, 'i')
-        .innerJoin(QuizSession, 's', 's.id = i.sessionId')
-        .innerJoin(Question, 'q', 'q.id = i.questionId')
-        .select('i.questionId', 'questionId')
-        .addSelect('q.nodeId', 'nodeId')
-        .addSelect('i.isCorrect', 'isCorrect')
-        .addSelect('COALESCE(i.answeredAt, s.submittedAt, s.startedAt)', 'at')
-        .where('s.ownerId = :ownerId', { ownerId })
-        .andWhere('s.materialId = :materialId', { materialId })
-        .andWhere('s.status IN (:...closed)', { closed: CLOSED })
-        .getRawMany<{ questionId: string; nodeId: string | null; isCorrect: boolean | null; at: Date | string }>()
-    : [];
-  const answers = rows.map((r) => ({ questionId: r.questionId, nodeId: r.nodeId, record: { correct: r.isCorrect === true, at: new Date(r.at) } }));
+  const answers = closed.length ? await closedAnswers(m, ownerId, materialId) : [];
 
   const byNode = new Map<string, { records: AnswerRecord[]; seen: Set<string> }>();
   for (const a of answers) {
@@ -421,15 +467,10 @@ async function quizStats(
     byNode.set(a.nodeId, entry);
   }
 
-  const questionIds = [...new Set(answers.map((a) => a.questionId))];
-  const links = questionIds.length ? await m.find(QuestionConcept, { where: { questionId: In(questionIds) } }) : [];
-  const concepts = links.length ? await m.find(Concept, { where: { id: In([...new Set(links.map((l) => l.conceptId))]) } }) : [];
-  const conceptsOf = new Map<string, string[]>();
-  for (const l of links) conceptsOf.set(l.questionId, [...(conceptsOf.get(l.questionId) ?? []), l.conceptId]);
-  const byConcept = new Map<string, AnswerRecord[]>();
-  for (const a of answers) {
-    for (const conceptId of conceptsOf.get(a.questionId) ?? []) byConcept.set(conceptId, [...(byConcept.get(conceptId) ?? []), a.record]);
-  }
+  const conceptsOf = await conceptLinks(m, answers.map((a) => a.questionId));
+  const conceptIds = [...new Set([...conceptsOf.values()].flat())];
+  const concepts = conceptIds.length ? await m.find(Concept, { where: { id: In(conceptIds) } }) : [];
+  const byConcept = recordsByConcept(answers, conceptsOf);
 
   return {
     closedSessions: closed.length,
