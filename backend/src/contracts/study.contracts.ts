@@ -3,6 +3,7 @@
  * de preguntas. Claude Code genera conceptos y preguntas con alternativas (`generate_quiz` y la
  * herramienta MCP `aula_guardar_preguntas`); quedan en borrador y se aprueban en Revisión.
  */
+import { Type } from 'class-transformer';
 import type { JobTask } from './content.contracts.js';
 import {
   ArrayMaxSize,
@@ -18,6 +19,7 @@ import {
   Max,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 /** `open` queda para la iteración 4 (la corrige el worker): el agente todavía no puede guardarla. */
@@ -159,6 +161,41 @@ export interface ReviewQuestionGroup {
   /** Conceptos en borrador que usan estas preguntas (se aprueban con ellas). */
   newConcepts: { id: string; name: string; description: string | null; sourceRefs: SourceRef[] }[];
   questions: ReviewQuestion[];
+}
+
+// ---------- Editar y retirar preguntas (iteración 3) ----------
+
+/** Una pregunta del banco para editarla: en borrador, aprobada o retirada. */
+export interface EditableQuestion extends ReviewQuestion {
+  materialId: string;
+  nodeId: string | null;
+  reviewStatus: BankStatus;
+  version: number;
+}
+
+/** Una alternativa editada: la misma (por su id), con otro texto, feedback o corrección. */
+export class EditQuestionOptionDto {
+  @IsUUID() id: string;
+  @IsString() @MaxLength(500) text: string;
+  @IsBoolean() isCorrect: boolean;
+  @IsString() @MaxLength(1000) feedback: string;
+}
+
+export class SourceRefDto {
+  @IsOptional() @IsString() @MaxLength(200) pages?: string;
+  @IsOptional() @IsString() @MaxLength(200) section?: string;
+}
+
+/**
+ * Editar una pregunta. Las alternativas son las mismas (no se agregan ni se quitan: las pruebas
+ * ya hechas guardan sus ids); el tipo y los conceptos no cambian.
+ */
+export class EditQuestionDto {
+  @IsString() @MaxLength(2000) stem: string;
+  @IsInt() @Min(1) @Max(3) difficulty: number;
+  @IsString() @MaxLength(2000) explanation: string;
+  @IsArray() @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => SourceRefDto) sourceRefs: SourceRefDto[];
+  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => EditQuestionOptionDto) options: EditQuestionOptionDto[];
 }
 
 export interface QuestionReviewResult {

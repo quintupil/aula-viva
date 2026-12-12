@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuestionInput } from '../../contracts/study.contracts.js';
-import { cleanQuestion, cleanRefs, normalizeStem, questionCount, stemChecksum, validateQuestionBatch } from './question-rules.js';
+import { cleanQuestion, cleanRefs, normalizeStem, questionCount, questionEditErrors, stemChecksum, validateQuestionBatch } from './question-rules.js';
 
 const option = (text: string, isCorrect = false) => ({ text, isCorrect, feedback: `Porque ${text}` });
 const question = (over: Partial<QuestionInput> = {}): QuestionInput => ({
@@ -103,5 +103,31 @@ describe('cleanQuestion', () => {
     expect(q.concepts).toEqual(['a']);
     expect(q.options.map((o) => o.position)).toEqual([0, 1, 2]);
     expect(q.checksum).toBe(stemChecksum('¿Qué?'));
+  });
+});
+
+describe('questionEditErrors', () => {
+  const current = { type: 'single_choice' as const, concepts: ['Linearizabilidad'], optionIds: ['a', 'b', 'c'] };
+  const edited = (over: Record<string, unknown> = {}) => {
+    const q = question();
+    return { stem: q.stem, difficulty: q.difficulty, explanation: q.explanation, sourceRefs: q.sourceRefs, options: q.options.map((o, i) => ({ ...o, id: 'abc'[i] })), ...over };
+  };
+
+  it('acepta una edición válida con las mismas alternativas', () => {
+    expect(questionEditErrors(current, edited())).toEqual([]);
+  });
+
+  it('no deja agregar, quitar ni cambiar alternativas', () => {
+    const [a, b] = edited().options;
+    expect(questionEditErrors(current, edited({ options: [a, b] }))[0]).toContain('no agregar ni quitar');
+    expect(questionEditErrors(current, edited({ options: [a, b, { ...b, id: 'z' }] }))[0]).toContain('no agregar ni quitar');
+  });
+
+  it('aplica las reglas del tipo, sin el prefijo «Pregunta 1»', () => {
+    const options = edited().options.map((o) => ({ ...o, isCorrect: true }));
+    expect(questionEditErrors(current, edited({ options }))).toEqual([expect.stringMatching(/^single_choice lleva .*una correcta/)]);
+    const blank = edited().options.map((o, i) => (i === 1 ? { ...o, feedback: ' ' } : o));
+    expect(questionEditErrors(current, edited({ options: blank }))).toEqual(['Alternativa 2: falta el feedback (por qué es correcta o incorrecta).']);
+    expect(questionEditErrors(current, edited({ stem: '' }))).toEqual(['falta el enunciado.']);
   });
 });

@@ -8,5 +8,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // Nest carga reflect-metadata al arrancar; los DTO con @Type (class-transformer) lo necesitan también en las pruebas.
+    setupFiles: ['reflect-metadata'],
   },
 });

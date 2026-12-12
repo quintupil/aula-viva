@@ -340,6 +340,15 @@ export interface ReviewQuestion {
   concepts: string[]
   options: { id: string; text: string; isCorrect: boolean; feedback: string }[]
 }
+/** Una pregunta del banco para editarla, en cualquier estado. */
+export interface EditableQuestion extends ReviewQuestion {
+  materialId: string
+  nodeId: string | null
+  reviewStatus: 'draft' | 'approved' | 'retired'
+  version: number
+}
+/** Lo que se envía al editar: las mismas alternativas (por id), con sus cambios. */
+export type QuestionEdit = Pick<ReviewQuestion, 'stem' | 'difficulty' | 'explanation' | 'sourceRefs' | 'options'>
 export interface ReviewQuestionGroup {
   jobId: string | null
   createdAt: string
@@ -816,6 +825,10 @@ export const studioApi = {
   reviewQuestions: (materialId?: string) => request<ReviewQuestionGroup[]>(`/review/questions${query({ materialId })}`),
   approveQuestions: (ids: string[]) => request<QuestionReviewResult>('/questions/approve', json('POST', { ids })),
   discardQuestions: (ids: string[]) => request<QuestionReviewResult>('/questions/discard', json('POST', { ids })),
+  getQuestion: (id: string) => request<EditableQuestion>(`/questions/${id}`),
+  editQuestion: (id: string, body: QuestionEdit) => request<EditableQuestion>(`/questions/${id}`, json('PUT', body)),
+  retireQuestion: (id: string) => request<EditableQuestion>(`/questions/${id}/retire`, json('POST', {})),
+  restoreQuestion: (id: string) => request<EditableQuestion>(`/questions/${id}/restore`, json('POST', {})),
 
   quizOverview: (materialId: string) =>
     request<QuizOverview>(`/materials/${materialId}/quizzes?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`),

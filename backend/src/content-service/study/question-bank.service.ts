@@ -4,6 +4,9 @@ import { DataSource, type EntityManager, In, IsNull, Not } from 'typeorm';
 import { CONTENT_SCHEMA } from '../../contracts/content.contracts.js';
 import type { ReviewQueryDto } from '../../contracts/studio.contracts.js';
 import type {
+  BankStatus,
+  EditableQuestion,
+  EditQuestionDto,
   GenerateQuestionsDto,
   QuestionBankContext,
   QuestionBankView,
@@ -17,7 +20,7 @@ import { rpcError } from '../catalog/catalog-rules.js';
 import { Concept, Material, OutlineNode, ProcessingJob, Question, QuestionConcept, QuestionOption, Source } from '../entities.js';
 import { ownedMaterial, templateOf } from '../studio/ownership.js';
 import { materialRefs } from '../studio/queue.service.js';
-import { cleanConcept, cleanQuestion, conceptKey, questionCount, validateQuestionBatch } from './question-rules.js';
+import { cleanConcept, cleanQuestion, cleanRefs, conceptKey, questionCount, questionEditErrors, stemChecksum, validateQuestionBatch } from './question-rules.js';
 
 const ACTIVE = In(['queued', 'claimed'] as const);
 /** Un recurso ya procesado (o aprobado) tiene el texto que sirve para preguntar. */
@@ -176,6 +179,120 @@ export class QuestionBankService {
       return { discarded: questions.length, conceptsRemoved: removed };
     });
   }
+}
+
+// ---------- Editar y retirar ----------
+
+/**
+ * Edición a mano de las preguntas del banco (en borrador, aprobadas o retiradas) y retiro de
+ * las aprobadas. Una pregunta retirada no entra en las pruebas, pero sus respuestas siguen en
+ * la estadística; se puede restaurar.
+ */
+@Injectable()
+export class QuestionEditService {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  get(ownerId: string, id: string): Promise<EditableQuestion> {
+    return this.dataSource.transaction(async (m) => editableView(m, await ownedQuestion(m, ownerId, id)));
+  }
+
+  /**
+   * Cambia el enunciado, la dificultad, la explicación, las referencias y las alternativas (las
+   * mismas: texto, feedback y cuál es correcta). Sube la versión de la pregunta. 400 con los
+   * errores si no cumple las reglas del banco; 409 si el enunciado repite otra pregunta.
+   */
+  edit(ownerId: string, id: string, dto: EditQuestionDto): Promise<EditableQuestion> {
+    return this.dataSource
+      .transaction(async (m) => {
+        const question = await ownedQuestion(m, ownerId, id);
+        const options = await m.find(QuestionOption, { where: { questionId: question.id }, order: { position: 'ASC' } });
+        const concepts = await conceptNames(m, question.id);
+        const errors = questionEditErrors({ type: question.type, concepts, optionIds: options.map((o) => o.id) }, dto);
+        if (errors.length) throw rpcError(400, errors.join(' '));
+        await m.update(
+          Question,
+          { id: question.id },
+          {
+            stem: dto.stem.trim(),
+            difficulty: dto.difficulty,
+            explanation: dto.explanation.trim(),
+            sourceRefs: cleanRefs(dto.sourceRefs),
+            checksum: stemChecksum(dto.stem),
+            version: question.version + 1,
+          },
+        );
+        for (const o of dto.options) {
+          await m.update(QuestionOption, { id: o.id, questionId: question.id }, { text: o.text.trim(), isCorrect: o.isCorrect, feedback: o.feedback.trim() });
+        }
+        return editableView(m, await m.findOneByOrFail(Question, { id: question.id }));
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) throw rpcError(409, 'Ya hay otra pregunta con ese enunciado en el material.');
+        throw error;
+      });
+  }
+
+  /** Retira una pregunta aprobada: deja de salir en las pruebas. 409 si no está aprobada. */
+  retire(ownerId: string, id: string): Promise<EditableQuestion> {
+    return this.move(ownerId, id, 'approved', 'retired', 'Solo se retira una pregunta aprobada.');
+  }
+
+  /** Vuelve a aprobar una pregunta retirada. 409 si no está retirada o si su enunciado ya existe. */
+  restore(ownerId: string, id: string): Promise<EditableQuestion> {
+    return this.move(ownerId, id, 'retired', 'approved', 'Solo se restaura una pregunta retirada.');
+  }
+
+  private move(ownerId: string, id: string, from: BankStatus, to: BankStatus, wrong: string): Promise<EditableQuestion> {
+    return this.dataSource
+      .transaction(async (m) => {
+        const question = await ownedQuestion(m, ownerId, id);
+        const { affected } = await m.update(Question, { id: question.id, reviewStatus: from }, { reviewStatus: to });
+        if (!affected) throw rpcError(409, wrong);
+        question.reviewStatus = to;
+        return editableView(m, question);
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) throw rpcError(409, 'Ya hay otra pregunta con ese enunciado: edítala o retírala antes.');
+        throw error;
+      });
+  }
+}
+
+/** Una pregunta del dueño, en cualquier estado; 404 si no existe o es de otro. */
+async function ownedQuestion(m: EntityManager, ownerId: string, id: string): Promise<Question> {
+  const question = await m.findOne(Question, { where: { id } });
+  const owned = question && (await m.exists(Material, { where: { id: question.materialId, ownerId } }));
+  if (!question || !owned) throw rpcError(404, 'No se encontró la pregunta.');
+  return question;
+}
+
+async function conceptNames(m: EntityManager, questionId: string): Promise<string[]> {
+  const links = await m.find(QuestionConcept, { where: { questionId } });
+  if (!links.length) return [];
+  return (await m.find(Concept, { where: { id: In(links.map((l) => l.conceptId)) } })).map((c) => c.name);
+}
+
+async function editableView(m: EntityManager, q: Question): Promise<EditableQuestion> {
+  const options = await m.find(QuestionOption, { where: { questionId: q.id }, order: { position: 'ASC' } });
+  return {
+    id: q.id,
+    materialId: q.materialId,
+    nodeId: q.nodeId,
+    reviewStatus: q.reviewStatus,
+    version: q.version,
+    type: q.type,
+    stem: q.stem,
+    difficulty: q.difficulty,
+    explanation: q.explanation,
+    sourceRefs: q.sourceRefs,
+    concepts: await conceptNames(m, q.id),
+    options: options.map((o) => ({ id: o.id, text: o.text, isCorrect: o.isCorrect, feedback: o.feedback })),
+  };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const e = error as { code?: string; driverError?: { code?: string } };
+  return e?.code === '23505' || e?.driverError?.code === '23505';
 }
 
 /** Preguntas y conceptos por capítulo, si tiene el texto listo y si espera un `generate_quiz` (también lo usa Pruebas). */

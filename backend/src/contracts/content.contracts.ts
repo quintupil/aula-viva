@@ -113,6 +113,10 @@ export const ContentPatterns = {
   questionsReview: 'content.questions.review',
   questionsApprove: 'content.questions.approve',
   questionsDiscard: 'content.questions.discard',
+  questionGet: 'content.questions.get',
+  questionEdit: 'content.questions.edit',
+  questionRetire: 'content.questions.retire',
+  questionRestore: 'content.questions.restore',
   // Fase 6, iteración 2: recetas y pruebas.
   quizOverview: 'content.quiz.overview',
   quizQuality: 'content.quiz.quality',

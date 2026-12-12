@@ -11,6 +11,8 @@ import {
   QuizConfigDto,
   type QuizAnswerView,
   type QuizBlueprintView,
+  type EditableQuestion,
+  EditQuestionDto,
   type QuestionBankQuality,
   type QuizOverview,
   type QuizSessionView,
@@ -61,6 +63,32 @@ export class StudyController {
   @HttpCode(200)
   discard(@CurrentUser() user: PublicUser, @Body() dto: QuestionIdsDto) {
     return this.content.call<QuestionReviewResult>(P.questionsDiscard, user.id, { dto });
+  }
+
+  // ---------- Editar y retirar preguntas (iteración 3) ----------
+
+  @Get('questions/:id')
+  getQuestion(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<EditableQuestion>(P.questionGet, user.id, { id });
+  }
+
+  /** Edita una pregunta (en borrador, aprobada o retirada): textos, dificultad, referencias y cuál alternativa es correcta. */
+  @Put('questions/:id')
+  editQuestion(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: EditQuestionDto) {
+    return this.content.call<EditableQuestion>(P.questionEdit, user.id, { id, dto });
+  }
+
+  /** Retira una pregunta aprobada: deja de salir en las pruebas. */
+  @Post('questions/:id/retire')
+  @HttpCode(200)
+  retireQuestion(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<EditableQuestion>(P.questionRetire, user.id, { id });
+  }
+
+  @Post('questions/:id/restore')
+  @HttpCode(200)
+  restoreQuestion(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<EditableQuestion>(P.questionRestore, user.id, { id });
   }
 
   // ---------- Pruebas (iteración 2) ----------

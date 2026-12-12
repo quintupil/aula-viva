@@ -2,8 +2,8 @@ import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { ContentPatterns, type OwnedPayload } from '../../contracts/content.contracts.js';
 import type { ReviewQueryDto } from '../../contracts/studio.contracts.js';
-import type { AnswerQuizItemDto, GenerateQuestionsDto, QuestionIdsDto, QuizBlueprintDto, QuizConfigDto, StartQuizDto } from '../../contracts/study.contracts.js';
-import { QuestionBankService } from './question-bank.service.js';
+import type { AnswerQuizItemDto, EditQuestionDto, GenerateQuestionsDto, QuestionIdsDto, QuizBlueprintDto, QuizConfigDto, StartQuizDto } from '../../contracts/study.contracts.js';
+import { QuestionBankService, QuestionEditService } from './question-bank.service.js';
 import { QuizService } from './quiz.service.js';
 
 /** Mensajes del estudio (fase 6). Iteración 1: el banco de preguntas; iteración 2: las pruebas. */
@@ -12,6 +12,7 @@ export class StudyController {
   constructor(
     private readonly bank: QuestionBankService,
     private readonly quiz: QuizService,
+    private readonly questions: QuestionEditService,
   ) {}
 
   @MessagePattern(ContentPatterns.questionsGenerate)
@@ -44,6 +45,26 @@ export class StudyController {
   @MessagePattern(ContentPatterns.quizOverview)
   quizOverview(@Payload() { ownerId, materialId, timeZone }: OwnedPayload & { materialId: string; timeZone?: string }) {
     return this.quiz.overview(ownerId, materialId, timeZone);
+  }
+
+  @MessagePattern(ContentPatterns.questionGet)
+  getQuestion(@Payload() { ownerId, id }: OwnedPayload & { id: string }) {
+    return this.questions.get(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.questionEdit)
+  editQuestion(@Payload() { ownerId, id, dto }: OwnedPayload & { id: string; dto: EditQuestionDto }) {
+    return this.questions.edit(ownerId, id, dto);
+  }
+
+  @MessagePattern(ContentPatterns.questionRetire)
+  retireQuestion(@Payload() { ownerId, id }: OwnedPayload & { id: string }) {
+    return this.questions.retire(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.questionRestore)
+  restoreQuestion(@Payload() { ownerId, id }: OwnedPayload & { id: string }) {
+    return this.questions.restore(ownerId, id);
   }
 
   @MessagePattern(ContentPatterns.quizQuality)

@@ -481,7 +481,18 @@ Hecha el 2026-12-12, como pestaña **Calidad del banco** (`?vista=calidad`, `Ban
 - **Avisos** (`questionQuality` en `quiz-rules.ts`): `too_hard` si salió 3 veces o más y se acierta menos del 30 % (puede estar mal redactada o mal corregida); `too_easy` si salió 5 veces o más y siempre se acertó; `dead_distractor` si, con 5 respuestas o más, una alternativa incorrecta nunca se marcó. Las preguntas con avisos van primero y después las de menor acierto (`byQualityConcern`).
 - **Pantalla.** Totales (aprobadas, que ya salieron, para revisar), y las preguntas con avisos (o todas las que salieron), con el capítulo, el acierto, los avisos y una barra por alternativa con las veces que se marcó; la correcta lleva ✓. Todavía no se puede editar ni retirar una pregunta desde aquí (pendiente desde la iteración 1).
 
-Con esto queda cumplida la iteración 3. Lo pendiente pasa a la 4: `spaced` (repaso espaciado), editar y retirar preguntas aprobadas, y lo que ya estaba en ella.
+Con esto queda cumplida la iteración 3.
+
+### Editar y retirar preguntas
+
+Hecho el 2026-12-12 (pendiente desde la iteración 1). `QuestionEditService`, en `question-bank.service.ts`.
+
+- **Editar** (`GET/PUT /api/questions/:id`): cualquier pregunta del dueño, en borrador, aprobada o retirada. Cambian el enunciado, la dificultad, la explicación, las referencias y, de cada alternativa, el texto, el feedback y si es correcta. **No se agregan ni se quitan alternativas**: `quiz_session_items` guarda sus ids (`option_order`, `selected_option_ids`), y una alternativa nueva o borrada rompería las pruebas ya hechas. Tampoco cambian el tipo ni los conceptos. La validación es la misma de una entrega del agente (`questionEditErrors` llama a `validateQuestionBatch`), sin el prefijo «Pregunta 1». Editar sube `questions.version` y recalcula el checksum; si el enunciado repite el de otra pregunta del material, responde 409. Las pruebas ya hechas muestran el texto nuevo: no se guarda el historial de versiones.
+- **Retirar** (`POST /api/questions/:id/retire`): una aprobada pasa a `retired` y deja de salir en las pruebas; sus respuestas siguen en la estadística. **Restaurar** (`…/restore`) la vuelve a aprobar (409 si mientras tanto otra pregunta tomó su enunciado).
+- **Pantallas.** `QuestionEditor.tsx`. En **Revisión**, cada pregunta en borrador tiene «Editar» (sigue en borrador al guardar). En **Calidad del banco**, cada pregunta tiene «Editar» y «Retirar», con «Deshacer» en el aviso.
+- **Formato.** Los enunciados, alternativas, feedback y explicaciones se muestran con `InlineMarkdown` (cursiva, negrita, código y tachado), en la prueba, en el resultado, en Revisión y en Calidad del banco.
+
+Lo pendiente pasa a la iteración 4: `spaced` (repaso espaciado) y lo que ya estaba en ella.
 
 ## Riesgos
 

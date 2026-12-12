@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Card } from '../../components/ui'
 import { InlineMarkdown } from '../../components/InlineMarkdown'
 import { formatRefs, QUESTION_TYPE_LABELS, type ReviewQuestion, type ReviewQuestionGroup, studioApi } from '../../studio/api'
 import { dangerButton, primaryButton, smallButton } from '../../studio/ui'
+import { QuestionEditor } from './QuestionEditor'
 
 type Act = (action: () => Promise<unknown>, ok: string) => Promise<void>
 
@@ -69,6 +71,25 @@ export function QuestionGroupCard({ group, act }: { group: ReviewQuestionGroup; 
 }
 
 function QuestionItem({ question: q, index, act }: { question: ReviewQuestion; index: number; act: Act }) {
+  const [editing, setEditing] = useState(false)
+  if (editing) {
+    return (
+      <li className="px-5 py-4">
+        <p className="mb-2 text-xs text-slate-500">
+          {index}. {QUESTION_TYPE_LABELS[q.type]} · {q.concepts.join(', ')}
+        </p>
+        <QuestionEditor
+          question={q}
+          onCancel={() => setEditing(false)}
+          onSave={async (edit) => {
+            await studioApi.editQuestion(q.id, edit)
+            setEditing(false)
+            await act(() => Promise.resolve(), 'Pregunta guardada. Sigue en borrador: apruébala cuando esté lista.')
+          }}
+        />
+      </li>
+    )
+  }
   return (
     <li className="px-5 py-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -78,6 +99,9 @@ function QuestionItem({ question: q, index, act }: { question: ReviewQuestion; i
         <span className="flex gap-2">
           <button type="button" className={smallButton} onClick={() => void act(() => studioApi.approveQuestions([q.id]), 'Pregunta aprobada.')}>
             Aprobar
+          </button>
+          <button type="button" className={smallButton} onClick={() => setEditing(true)}>
+            Editar
           </button>
           <button type="button" className={smallButton} onClick={() => void act(() => studioApi.discardQuestions([q.id]), 'Pregunta descartada.')}>
             Descartar

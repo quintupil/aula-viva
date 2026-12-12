@@ -7,7 +7,9 @@ import { createHash } from 'node:crypto';
 import {
   type ConceptInput,
   GENERATED_QUESTION_TYPES,
+  type OptionInput,
   type QuestionInput,
+  type QuestionType,
   type SourceRef,
 } from '../../contracts/study.contracts.js';
 
@@ -153,3 +155,22 @@ export const cleanConcept = (c: ConceptInput) => ({
   description: clean(c.description) || null,
   sourceRefs: cleanRefs(c.sourceRefs),
 });
+
+/**
+ * Errores de una pregunta editada a mano. Usa las mismas reglas que una entrega del agente
+ * (`validateQuestionBatch`), con el tipo y los conceptos de la pregunta, y exige las mismas
+ * alternativas: no se agregan ni se quitan, porque las pruebas ya hechas guardan sus ids.
+ */
+export function questionEditErrors(
+  current: { type: QuestionType; concepts: readonly string[]; optionIds: readonly string[] },
+  dto: Pick<QuestionInput, 'stem' | 'difficulty' | 'explanation' | 'sourceRefs'> & { options: (OptionInput & { id: string })[] },
+): string[] {
+  const errors: string[] = [];
+  const ids = dto.options.map((o) => o.id);
+  if (ids.length !== current.optionIds.length || new Set(ids).size !== ids.length || ids.some((id) => !current.optionIds.includes(id))) {
+    errors.push('Las alternativas deben ser las mismas de la pregunta: se pueden cambiar, pero no agregar ni quitar.');
+  }
+  const input: QuestionInput = { ...dto, type: current.type, concepts: [...current.concepts] };
+  const known = new Set(current.concepts.map(conceptKey));
+  return [...errors, ...validateQuestionBatch([], [input], known).map((e) => e.replace(/^Pregunta 1(, alternativa (\d+))?: /, (_, __, n) => (n ? `Alternativa ${n}: ` : '')))];
+}

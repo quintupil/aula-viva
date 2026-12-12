@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { InlineMarkdown } from '../../components/InlineMarkdown'
+import { QuestionEditor } from './QuestionEditor'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card, NotFound } from '../../components/ui'
 import { type Course, coursePath, findCourseIn, findTemplate, notebookOf, notebookPath, useCatalogVersion } from '../../content'
@@ -23,6 +24,7 @@ import {
   type QuizWeekStat,
   type QuestionFlag,
   type QuestionBankQuality,
+  type EditableQuestion,
   type QuizSession,
   type QuizSessionSummary,
   type QuizStats,
@@ -907,6 +909,9 @@ function BankQuality({
   const [quality, setQuality] = useState<QuestionBankQuality | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [editing, setEditing] = useState<EditableQuestion | null>(null)
+  const [flash, setFlash] = useState<{ message: string; undo?: () => void } | null>(null)
   useEffect(() => {
     let active = true
     studioApi
@@ -916,7 +921,21 @@ function BankQuality({
     return () => {
       active = false
     }
-  }, [materialId])
+  }, [materialId, reload])
+  const run = (action: () => Promise<unknown>, message: string, undo?: () => void) =>
+    action()
+      .then(() => {
+        setFlash(message ? { message, undo } : null)
+        setReload((n) => n + 1)
+      })
+      .catch((e: unknown) => setFlash({ message: errorMessage(e) }))
+  const openEditor = (id: string) => void run(async () => setEditing(await studioApi.getQuestion(id)), '')
+  const retire = (id: string) =>
+    void run(
+      () => studioApi.retireQuestion(id),
+      'Pregunta retirada: ya no sale en las pruebas.',
+      () => void run(() => studioApi.restoreQuestion(id), 'Pregunta restaurada.'),
+    )
   if (error) return <Notice kind="error">{error}</Notice>
   if (!quality) return <p className="text-sm text-slate-500">Cargando…</p>
   const flagged = quality.questions.filter((q) => q.flags.length > 0)
@@ -945,6 +964,16 @@ function BankQuality({
           <p className="text-2xl font-bold tabular-nums">{flagged.length}</p>
         </div>
       </div>
+      {flash && (
+        <Notice kind="info">
+          {flash.message}{' '}
+          {flash.undo && (
+            <button type="button" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400" onClick={flash.undo}>
+              Deshacer
+            </button>
+          )}
+        </Notice>
+      )}
       <Card className="p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">{showAll ? 'Todas las preguntas que salieron' : '⚠ Preguntas para revisar'}</h2>
@@ -965,11 +994,37 @@ function BankQuality({
             {shown.slice(0, 50).map((q) => {
               const chapter = q.nodeId ? chapterById.get(q.nodeId) : undefined
               const to = chapterLink(course, q.nodeId ?? undefined)
+              if (editing?.id === q.questionId) {
+                return (
+                  <li key={q.questionId} className="py-4">
+                    <QuestionEditor
+                      question={editing}
+                      onCancel={() => setEditing(null)}
+                      onSave={async (edit) => {
+                        await studioApi.editQuestion(q.questionId, edit)
+                        setEditing(null)
+                        setFlash({ message: 'Pregunta guardada. Sus respuestas anteriores siguen contando: es la misma pregunta.' })
+                        setReload((n) => n + 1)
+                      }}
+                    />
+                  </li>
+                )
+              }
               return (
                 <li key={q.questionId} className="py-4 text-sm">
-                  <p className="font-medium">
-                    <InlineMarkdown text={q.stem} />
-                  </p>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="flex-1 font-medium">
+                      <InlineMarkdown text={q.stem} />
+                    </p>
+                    <span className="flex gap-2">
+                      <button type="button" className={smallButton} onClick={() => openEditor(q.questionId)}>
+                        Editar
+                      </button>
+                      <button type="button" className={smallButton} onClick={() => retire(q.questionId)}>
+                        Retirar
+                      </button>
+                    </span>
+                  </div>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {chapter &&
                       (to ? (
