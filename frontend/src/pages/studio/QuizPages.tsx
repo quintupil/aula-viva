@@ -545,7 +545,7 @@ export function QuizzesPage() {
                           <ScoreBars scores={stat.scores} to={(id) => `${quizzesPath(course)}/${id}`} />
                         </>
                       ) : (
-                        <p className="text-slate-500">Todavía no la terminas ninguna vez.</p>
+                        <p className="text-slate-500">Todavía no la has terminado.</p>
                       )}
                     </div>
                   </div>
@@ -744,6 +744,11 @@ function Mastery({
               )
             })}
           </ul>
+          {weakConcepts.length > 12 && (
+            <p className="mt-2 text-xs text-slate-500">
+              Y {weakConcepts.length - 12} más: los ves al abrir cada {label.toLowerCase()} en el dominio de abajo.
+            </p>
+          )}
         </Card>
       )}
 
