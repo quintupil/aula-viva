@@ -571,6 +571,12 @@ export class BookService {
       assertSourceMove(source.status, 'processing');
       await m.update(Source, { id: source.id }, { status: 'processing', statusReason: null });
       // Una lectura nueva reemplaza las imágenes de la anterior: el worker borra sus archivos.
+      // Sus ids se guardan para reutilizarlos (las URL ya están en los textos y las traducciones).
+      const previous = await m.find(SourcePageImage, { where: { sourceId: source.id } });
+      if (previous.length) {
+        const previousImageIds = { ...source.metadata.previousImageIds, ...imageIdsByPosition(previous) };
+        await m.update(Source, { id: source.id }, { metadata: { ...source.metadata, previousImageIds } });
+      }
       const staleStorageKeys = await dropImages(m, source.id);
       return {
         jobId: job.id,
@@ -607,6 +613,7 @@ export class BookService {
     return this.dataSource.transaction(async (m) => {
       const job = await claimedJob(m, jobId, workerId);
       const material = await m.findOneByOrFail(Material, { id: job.materialId });
+      const { previousImageIds = {} } = (await m.findOneByOrFail(Source, { id: job.sourceId! })).metadata;
       for (const image of images) {
         await m.save(
           m.create(StoredFile, {
@@ -623,7 +630,16 @@ export class BookService {
           .createQueryBuilder()
           .insert()
           .into(SourcePageImage)
-          .values({ sourceId: job.sourceId!, page: image.page, position: image.position, fileId: image.fileId, width: image.width, height: image.height })
+          .values({
+            // El id de la lectura anterior, si la imagen ya existía (ver `previousImageIds`).
+            ...(previousImageIds[imageKey(image)] ? { id: previousImageIds[imageKey(image)] } : {}),
+            sourceId: job.sourceId!,
+            page: image.page,
+            position: image.position,
+            fileId: image.fileId,
+            width: image.width,
+            height: image.height,
+          })
           .orUpdate(['file_id', 'width', 'height'], ['source_id', 'page', 'position'])
           .execute();
       }
@@ -770,6 +786,12 @@ interface ChapterContext {
   kind: SourceKind;
   task: JobTask | null;
 }
+
+const imageKey = (image: { page: number; position: number }) => `${image.page}:${image.position}`;
+
+/** El id de cada imagen por `página:posición`, para que una lectura nueva del PDF lo reutilice. */
+const imageIdsByPosition = (images: readonly SourcePageImage[]): Record<string, string> =>
+  Object.fromEntries(images.map((i) => [imageKey(i), i.id]));
 
 /** Borra las imágenes de una lectura del PDF y sus archivos; devuelve las claves para borrarlas del disco. */
 async function dropImages(m: EntityManager, sourceId: string): Promise<string[]> {

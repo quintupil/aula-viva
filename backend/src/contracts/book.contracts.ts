@@ -47,6 +47,12 @@ export interface SourceMetadata {
    * guía de estudio o el que se le pasa a Claude Code para proponer el índice.
    */
   bookRole?: BookSourceRole;
+  /**
+   * Solo mientras el worker vuelve a leer el PDF: el id de cada imagen de la lectura anterior,
+   * por `página:posición`. La lectura nueva los reutiliza, así no se rompen las URL que ya
+   * quedaron en los textos de los capítulos y en sus traducciones. Al completar se borra.
+   */
+  previousImageIds?: Record<string, string>;
 }
 
 export type OutlineOrigin = 'bookmarks' | 'claude_code';
