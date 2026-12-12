@@ -468,8 +468,11 @@ async function quizStats(
   }
 
   const conceptsOf = await conceptLinks(m, answers.map((a) => a.questionId));
+  // Los conceptos con respuestas y los aprobados sin practicar (el mapa de dominio los muestra todos).
   const conceptIds = [...new Set([...conceptsOf.values()].flat())];
-  const concepts = conceptIds.length ? await m.find(Concept, { where: { id: In(conceptIds) } }) : [];
+  const concepts = await m.find(Concept, {
+    where: [{ materialId, reviewStatus: 'approved' }, ...(conceptIds.length ? [{ id: In(conceptIds) }] : [])],
+  });
   const byConcept = recordsByConcept(answers, conceptsOf);
 
   return {

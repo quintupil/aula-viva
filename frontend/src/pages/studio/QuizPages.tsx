@@ -675,6 +675,107 @@ const LevelBadge = ({ level }: { level: MasteryLevel }) => (
   <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${LEVELS[level].badge}`}>{LEVELS[level].label}</span>
 )
 
+/**
+ * Tramos del mapa de dominio: el acierto reciente en cinco pasos de un solo tono (azul), del
+ * claro (poco acierto) al oscuro (dominado). En oscuro la escala se invierte: lo que retrocede
+ * hacia el fondo es lo oscuro. Validado con la skill dataviz (rampa ordinal, fondos blanco y
+ * slate-900). Los tres primeros tramos quedan bajo el 60 % («reforzar»).
+ */
+const MAP_STEPS = [
+  { upTo: 0.2, label: '0–19 %', cell: 'bg-[#84b9f3] text-slate-900 dark:bg-[#1757ac] dark:text-white' },
+  { upTo: 0.4, label: '20–39 %', cell: 'bg-[#519ced] text-slate-900 dark:bg-[#2370cd] dark:text-white' },
+  { upTo: 0.6, label: '40–59 %', cell: 'bg-[#257de0] text-white dark:bg-[#338ced] dark:text-slate-900' },
+  { upTo: 0.8, label: '60–79 %', cell: 'bg-[#1b64be] text-white dark:bg-[#6aabf1] dark:text-slate-900' },
+  { upTo: Infinity, label: '80–100 %', cell: 'bg-[#0f4a96] text-white dark:bg-[#b6d5f8] dark:text-slate-900' },
+] as const
+const UNPRACTICED_CELL = 'border border-dashed border-slate-400 text-slate-500 dark:border-slate-600'
+const mapStep = (rate: number) => MAP_STEPS.find((s) => rate < s.upTo) ?? MAP_STEPS[MAP_STEPS.length - 1]
+
+/**
+ * Mapa de calor del dominio: una fila por capítulo y una celda por concepto, con el color del
+ * acierto de sus últimas respuestas. Los conceptos sin practicar van con borde punteado (sin
+ * dato, no 0 %). El detalle de cada celda aparece al pasar el cursor o con el foco; la lista
+ * «Dominio por capítulo», debajo, es la misma información en forma de tabla.
+ */
+function MasteryMap({ course, stats, label }: { course: Course; stats: QuizStats; label: string }) {
+  const rows = [...stats.chapters]
+    .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
+    .map((chapter) => ({
+      chapter,
+      concepts: stats.concepts.filter((c) => c.nodeId === chapter.nodeId).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    }))
+    .filter((r) => r.concepts.length > 0)
+  if (rows.length === 0) return null
+  return (
+    <Card className="p-5">
+      <h2 className="mb-1 font-semibold">🗺 Mapa de dominio</h2>
+      <p className="mb-3 text-xs text-slate-500">
+        Una fila por {label.toLowerCase()}; cada cuadro es uno de sus conceptos, con el acierto de tus últimas 10 respuestas. Pasa el cursor por un cuadro para ver su
+        nombre.
+      </p>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400" aria-label="Escala del mapa">
+        {MAP_STEPS.map((s) => (
+          <span key={s.label} className="flex items-center gap-1">
+            <span className={`inline-block h-3 w-5 rounded ${s.cell}`} aria-hidden />
+            {s.label}
+          </span>
+        ))}
+        <span className="flex items-center gap-1">
+          <span className={`inline-block h-3 w-5 rounded ${UNPRACTICED_CELL}`} aria-hidden />
+          sin practicar
+        </span>
+        <span className="text-slate-500">· bajo 60 % = reforzar</span>
+      </div>
+      <div className="space-y-2">
+        {rows.map(({ chapter, concepts }) => {
+          const to = chapterLink(course, chapter.nodeId)
+          const title = `Nº ${chapter.number ?? '–'} · ${chapter.title}`
+          return (
+            <div key={chapter.nodeId} className="grid items-start gap-2 sm:grid-cols-[14rem_1fr]">
+              <span className="truncate pt-1 text-xs text-slate-600 dark:text-slate-400" title={title}>
+                {to ? (
+                  <Link to={to} className="hover:underline">
+                    {title}
+                  </Link>
+                ) : (
+                  title
+                )}
+              </span>
+              <div className="flex flex-wrap gap-0.5">
+                {concepts.map((c) => {
+                  const practiced = c.recentRate !== null
+                  const detail = practiced
+                    ? `${c.correct}/${c.answered} correctas · últimas respuestas ${percent(c.recentRate)} · ${LEVELS[c.level].label}`
+                    : 'sin practicar'
+                  return (
+                    <span
+                      key={c.conceptId}
+                      tabIndex={0}
+                      aria-label={`${c.name}: ${detail}`}
+                      className={`group relative flex h-8 min-w-12 items-center justify-center rounded px-1 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                        practiced ? mapStep(c.recentRate!).cell : UNPRACTICED_CELL
+                      }`}
+                    >
+                      {practiced ? Math.round(c.recentRate! * 100) : '–'}
+                      <span
+                        role="tooltip"
+                        className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden w-60 -translate-x-1/2 rounded-md bg-slate-900 px-2 py-1.5 text-left font-normal text-white shadow-lg group-hover:block group-focus:block dark:bg-slate-700"
+                      >
+                        <span className="block font-medium">{c.name}</span>
+                        <span className="block text-slate-300">{detail}</span>
+                      </span>
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
 /** Dominio por capítulo y por concepto, con todas las pruebas cerradas del material. */
 function Mastery({
   course,
@@ -780,6 +881,8 @@ function Mastery({
           )}
         </Card>
       )}
+
+      <MasteryMap course={course} stats={stats} label={label} />
 
       <Card className="p-5">
         <h2 className="mb-1 font-semibold">Dominio por {label.toLowerCase()}</h2>

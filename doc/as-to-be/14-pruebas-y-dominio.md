@@ -458,7 +458,15 @@ Hechas el 2026-12-12. Reglas puras en `quiz-rules.ts` (`questionLevel`, `pickByS
 - **`unseen_first`.** Primero las que nunca te tocaron (en ninguna prueba cerrada), al azar; después las vistas, desde la que respondiste hace más tiempo. Avisa cuántas vistas hubo que usar. `avoidRecent` no se usa: el orden por fecha ya deja al final las recientes.
 - **Pantalla.** «Nueva prueba» tiene «Qué preguntas» (Al azar, Mis puntos débiles primero, Las que no he visto primero) y la receta muestra su estrategia en «Sorteo». «Practicar» de **Qué reforzar** usa `weak_first`.
 
-Sigue pendiente de la iteración 3: el mapa de calor por capítulo y concepto, la calidad del banco (`v_question_stats`) y la evolución por semana.
+### Mapa de dominio
+
+Hecho el 2026-12-12, en **Qué reforzar**, entre los conceptos para reforzar y el dominio por capítulo (`MasteryMap` en `QuizPages.tsx`).
+
+- **Forma.** Una fila por capítulo (en orden) y un cuadro por concepto, con su acierto reciente escrito dentro. Como cada concepto es de un solo capítulo, una matriz capítulo × concepto quedaría casi vacía. El detalle (nombre, correctas, nivel) aparece al pasar el cursor o con el foco del teclado. La lista «Dominio por capítulo» es la misma información en forma de tabla.
+- **Color.** Cinco tramos de un solo tono azul (0–19, 20–39, 40–59, 60–79 y 80–100 %), del claro al oscuro; en modo oscuro la escala se invierte. Los tres primeros quedan bajo el umbral de «reforzar» (60 %). Los conceptos sin practicar van con borde punteado y sin relleno: no son un 0 %. La escala se validó con el script de la skill dataviz como rampa ordinal, sobre blanco y sobre `slate-900`.
+- **Datos.** `stats.concepts` trae, además de los conceptos con respuestas, todos los aprobados del material, con nivel `unpracticed`.
+
+Sigue pendiente de la iteración 3: la calidad del banco (`v_question_stats`) y la evolución por semana.
 
 ## Riesgos
 
