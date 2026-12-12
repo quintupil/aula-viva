@@ -115,6 +115,7 @@ export const ContentPatterns = {
   questionsDiscard: 'content.questions.discard',
   // Fase 6, iteración 2: recetas y pruebas.
   quizOverview: 'content.quiz.overview',
+  quizQuality: 'content.quiz.quality',
   quizBlueprintCreate: 'content.quiz.blueprintCreate',
   quizBlueprintUpdate: 'content.quiz.blueprintUpdate',
   quizBlueprintDelete: 'content.quiz.blueprintDelete',

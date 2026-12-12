@@ -14,6 +14,7 @@ import type {
   QuizSessionSummary,
   QuizSessionView,
   QuizStats,
+  QuestionBankQuality,
   StartQuizDto,
 } from '../../contracts/study.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
@@ -22,6 +23,7 @@ import { ownedMaterial } from '../studio/ownership.js';
 import { bankSummary } from './question-bank.service.js';
 import {
   answerErrors,
+  byQualityConcern,
   DEADLINE_GRACE_MS,
   deadlineFor,
   isCorrectAnswer,
@@ -29,6 +31,8 @@ import {
   mastery,
   type AnswerRecord,
   type QuestionHistory,
+  type QualityItem,
+  questionQuality,
   pickByStrategy,
   revealsResult,
   quizConfig,
@@ -40,6 +44,8 @@ import {
   shuffle,
   strategyWarnings,
   timeSpent,
+  weekStart,
+  weeklyStats,
 } from './quiz-rules.js';
 
 const QUICK_NAME = 'Prueba rápida';
@@ -55,8 +61,12 @@ const HISTORY_LIMIT = 30;
 export class QuizService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  /** Recetas, capítulos con preguntas aprobadas, historial y estadística de dominio del material. */
-  overview(ownerId: string, materialId: string): Promise<QuizOverview> {
+  /**
+   * Recetas, capítulos con preguntas aprobadas, historial y estadística de dominio del material.
+   * `timeZone` (la del navegador) arma las semanas de la evolución.
+   */
+  overview(ownerId: string, materialId: string, timeZone = 'UTC'): Promise<QuizOverview> {
+    assertTimeZone(timeZone);
     return this.dataSource.transaction(async (m) => {
       const material = await ownedMaterial(m, ownerId, materialId);
       await expireDue(m, { ownerId, materialId: material.id });
@@ -80,7 +90,50 @@ export class QuizService {
         })),
         blueprints: blueprints.map(blueprintView),
         sessions: sessions.map((s) => sessionSummary(s, answered.get(s.id) ?? 0)),
-        stats: await quizStats(m, ownerId, material.id, bank.chapters),
+        stats: await quizStats(m, ownerId, material.id, bank.chapters, timeZone),
+      };
+    });
+  }
+
+  /**
+   * Calidad del banco: cada pregunta aprobada que salió en pruebas cerradas, con su acierto,
+   * cuántas veces se marcó cada alternativa y sus avisos (`questionQuality`).
+   */
+  quality(ownerId: string, materialId: string): Promise<QuestionBankQuality> {
+    return this.dataSource.transaction(async (m) => {
+      const material = await ownedMaterial(m, ownerId, materialId);
+      await expireDue(m, { ownerId, materialId: material.id });
+      const questions = await m.find(Question, {
+        where: { materialId: material.id, reviewStatus: 'approved' },
+        select: { id: true, stem: true, nodeId: true },
+      });
+      const items = questions.length
+        ? await m
+            .createQueryBuilder(QuizSessionItem, 'i')
+            .innerJoin(QuizSession, 's', 's.id = i.sessionId')
+            .select('i.questionId', 'questionId')
+            .addSelect('i.selectedOptionIds', 'selectedOptionIds')
+            .addSelect('i.isCorrect', 'isCorrect')
+            .where('s.ownerId = :ownerId', { ownerId })
+            .andWhere('s.materialId = :materialId', { materialId: material.id })
+            .andWhere('s.status IN (:...closed)', { closed: CLOSED })
+            .getRawMany<{ questionId: string; selectedOptionIds: string[] | null; isCorrect: boolean | null }>()
+        : [];
+      const byQuestion = new Map<string, QualityItem[]>();
+      for (const i of items) byQuestion.set(i.questionId, [...(byQuestion.get(i.questionId) ?? []), i]);
+      const asked = questions.filter((q) => byQuestion.has(q.id));
+      const options = asked.length ? await m.find(QuestionOption, { where: { questionId: In(asked.map((q) => q.id)) }, order: { position: 'ASC' } }) : [];
+      return {
+        approved: questions.length,
+        asked: asked.length,
+        questions: asked
+          .map((q) =>
+            questionQuality(
+              { questionId: q.id, stem: q.stem, nodeId: q.nodeId, options: options.filter((o) => o.questionId === q.id) },
+              byQuestion.get(q.id)!,
+            ),
+          )
+          .sort(byQualityConcern),
       };
     });
   }
@@ -382,6 +435,15 @@ const sessionSummary = (s: QuizSession, answered: number): QuizSessionSummary =>
 
 const CLOSED: QuizSessionStatus[] = ['submitted', 'expired'];
 
+/** 400 si la zona horaria no existe (la manda el navegador). */
+function assertTimeZone(timeZone: string): void {
+  try {
+    weekStart(new Date(), timeZone);
+  } catch {
+    throw rpcError(400, `Zona horaria desconocida: ${timeZone}`);
+  }
+}
+
 /** Una respuesta de una prueba cerrada del material, con su pregunta y capítulo. */
 interface ClosedAnswer {
   questionId: string;
@@ -451,10 +513,11 @@ async function quizStats(
   ownerId: string,
   materialId: string,
   chapters: { nodeId: string; number: number | null; title: string; approved: number }[],
+  timeZone: string,
 ): Promise<QuizStats> {
   const closed = await m.find(QuizSession, {
     where: { ownerId, materialId, status: In(CLOSED) },
-    select: { id: true, blueprintId: true, config: true, startedAt: true, score: true },
+    select: { id: true, blueprintId: true, config: true, startedAt: true, submittedAt: true, score: true },
   });
   const answers = closed.length ? await closedAnswers(m, ownerId, materialId) : [];
 
@@ -493,6 +556,12 @@ async function quizStats(
     concepts: concepts
       .filter((c) => c.reviewStatus !== 'retired')
       .map((c) => ({ conceptId: c.id, name: c.name, nodeId: c.nodeId, sourceRefs: c.sourceRefs, ...mastery(byConcept.get(c.id) ?? []) })),
+    weeks: weeklyStats(
+      answers.map((a) => a.record),
+      closed.map((s) => s.submittedAt ?? s.startedAt),
+      timeZone,
+      new Date(),
+    ),
     recipes: recipeStats(
       closed.map((s) => ({ id: s.id, recipeId: recipeOf(s.blueprintId, s.config), startedAt: s.startedAt, score: s.score ?? 0 })),
     ),

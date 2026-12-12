@@ -42,8 +42,13 @@ export class StudyController {
   // ---------- Pruebas ----------
 
   @MessagePattern(ContentPatterns.quizOverview)
-  quizOverview(@Payload() { ownerId, materialId }: OwnedPayload & { materialId: string }) {
-    return this.quiz.overview(ownerId, materialId);
+  quizOverview(@Payload() { ownerId, materialId, timeZone }: OwnedPayload & { materialId: string; timeZone?: string }) {
+    return this.quiz.overview(ownerId, materialId, timeZone);
+  }
+
+  @MessagePattern(ContentPatterns.quizQuality)
+  quizQuality(@Payload() { ownerId, materialId }: OwnedPayload & { materialId: string }) {
+    return this.quiz.quality(ownerId, materialId);
   }
 
   @MessagePattern(ContentPatterns.quizBlueprintCreate)

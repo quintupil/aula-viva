@@ -364,7 +364,7 @@ Las preguntas en borrador aparecen en **Revisión**, junto con los artefactos.
 |---|---|---|
 | 1. Banco | Migración de `concepts`, `questions`, `question_options` y `question_concepts`. Plantilla `generate_quiz`, herramienta `aula_guardar_preguntas` y revisión de preguntas en la web. | Procesas `generate_quiz` de un capítulo de DDIA y apruebas sus preguntas en **Revisión**. |
 | 2. Pruebas | `quiz_blueprints`, `quiz_sessions` y `quiz_session_items`. Estrategia `random`, tiempo límite y feedback inmediato. | Haces una prueba de 10 preguntas en 15 minutos y ves el feedback y qué repasar. |
-| 3. Dominio | `concept_mastery`, las vistas, la pantalla «Dominio» y las estrategias `weak_first` y `unseen_first`. | Después de varias pruebas, la app muestra tus debilidades y arma una prueba con ellas. En parte desde el 2026-12-12 (ver «Estadística de dominio»). |
+| 3. Dominio | `concept_mastery`, las vistas, la pantalla «Dominio» y las estrategias `weak_first` y `unseen_first`. | Después de varias pruebas, la app muestra tus debilidades y arma una prueba con ellas. Cumplida el 2026-12-12 (ver «Estadística de dominio» y lo que sigue), sin `concept_mastery` ni vistas. |
 | 4. Más adelante | `spaced`, preguntas `open` corregidas por el worker con la API de Claude, feedback al final, exportar resultados. | — |
 
 ## Implementación de la iteración 1
@@ -466,7 +466,22 @@ Hecho el 2026-12-12, en **Qué reforzar**, entre los conceptos para reforzar y e
 - **Color.** Cinco tramos de un solo tono azul (0–19, 20–39, 40–59, 60–79 y 80–100 %), del claro al oscuro; en modo oscuro la escala se invierte. Los tres primeros quedan bajo el umbral de «reforzar» (60 %). Los conceptos sin practicar van con borde punteado y sin relleno: no son un 0 %. La escala se validó con el script de la skill dataviz como rampa ordinal, sobre blanco y sobre `slate-900`.
 - **Datos.** `stats.concepts` trae, además de los conceptos con respuestas, todos los aprobados del material, con nivel `unpracticed`.
 
-Sigue pendiente de la iteración 3: la calidad del banco (`v_question_stats`) y la evolución por semana.
+### Evolución por semana
+
+Hecha el 2026-12-12, en **Qué reforzar**, sobre el mapa (`WeeklyProgress` en `QuizPages.tsx`).
+
+- **Datos.** `stats.weeks` (`weeklyStats` en `quiz-rules.ts`): por semana, las respuestas (las sin responder, como incorrectas), las correctas, el acierto y las pruebas entregadas. Las semanas van de lunes a domingo en la zona horaria del navegador (`GET /api/materials/:id/quizzes?tz=`, la misma validación que el visor de avance; 400 si no existe). Se muestran desde la primera semana con actividad, o las últimas 26, hasta la actual, sin saltarse las vacías.
+- **Gráfico.** Una columna por semana con su acierto, en un solo tono, y la línea del 60 % («reforzar»). Solo la última semana con datos lleva su porcentaje escrito; el resto se ve al pasar el cursor o con el foco. Las semanas sin pruebas quedan vacías. Debajo hay una tabla con lo mismo («Ver como tabla»). En lugar de un solo eje con dos medidas, la cantidad de respuestas va en el detalle y en la tabla.
+
+### Calidad del banco
+
+Hecha el 2026-12-12, como pestaña **Calidad del banco** (`?vista=calidad`, `BankQuality`). Reemplaza la vista `v_question_stats`: se calcula al pedirla.
+
+- **Ruta.** `GET /api/materials/:id/questions/quality` (`QuizService.quality`, mensaje `content.quiz.quality`): las preguntas aprobadas que salieron en pruebas cerradas, cada una con las veces que salió, las respondidas, las correctas, cuántas veces se marcó cada alternativa y sus avisos.
+- **Avisos** (`questionQuality` en `quiz-rules.ts`): `too_hard` si salió 3 veces o más y se acierta menos del 30 % (puede estar mal redactada o mal corregida); `too_easy` si salió 5 veces o más y siempre se acertó; `dead_distractor` si, con 5 respuestas o más, una alternativa incorrecta nunca se marcó. Las preguntas con avisos van primero y después las de menor acierto (`byQualityConcern`).
+- **Pantalla.** Totales (aprobadas, que ya salieron, para revisar), y las preguntas con avisos (o todas las que salieron), con el capítulo, el acierto, los avisos y una barra por alternativa con las veces que se marcó; la correcta lleva ✓. Todavía no se puede editar ni retirar una pregunta desde aquí (pendiente desde la iteración 1).
+
+Con esto queda cumplida la iteración 3. Lo pendiente pasa a la 4: `spaced` (repaso espaciado), editar y retirar preguntas aprobadas, y lo que ya estaba en ella.
 
 ## Riesgos
 

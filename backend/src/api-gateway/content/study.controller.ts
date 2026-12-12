@@ -2,6 +2,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
 import { ContentPatterns } from '../../contracts/content.contracts.js';
+import { ProgressQueryDto } from '../../contracts/progress.contracts.js';
 import { ReviewQueryDto } from '../../contracts/studio.contracts.js';
 import {
   AnswerQuizItemDto,
@@ -10,6 +11,7 @@ import {
   QuizConfigDto,
   type QuizAnswerView,
   type QuizBlueprintView,
+  type QuestionBankQuality,
   type QuizOverview,
   type QuizSessionView,
   StartQuizDto,
@@ -63,10 +65,19 @@ export class StudyController {
 
   // ---------- Pruebas (iteración 2) ----------
 
-  /** Recetas, capítulos con preguntas aprobadas e historial de pruebas del material. */
+  /**
+   * Recetas, capítulos con preguntas aprobadas, historial y estadística de las pruebas del
+   * material. `tz` (zona del navegador) arma las semanas de la evolución; por omisión, UTC.
+   */
   @Get('materials/:id/quizzes')
-  quizOverview(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.content.call<QuizOverview>(P.quizOverview, user.id, { materialId: id });
+  quizOverview(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Query() query: ProgressQueryDto) {
+    return this.content.call<QuizOverview>(P.quizOverview, user.id, { materialId: id, timeZone: query.tz });
+  }
+
+  /** Calidad del banco: acierto de cada pregunta aprobada y cuántas veces se marcó cada alternativa. */
+  @Get('materials/:id/questions/quality')
+  quizQuality(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<QuestionBankQuality>(P.quizQuality, user.id, { materialId: id });
   }
 
   @Post('materials/:id/quiz-blueprints')

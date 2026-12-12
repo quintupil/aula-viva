@@ -6,11 +6,14 @@ import {
   FEEDBACK_MODES,
   type MasteryLevel,
   type MasteryStat,
+  type QuestionFlag,
+  type QuestionQuality,
   type QuestionType,
   type QuizConfig,
   type QuizConfigDto,
   type QuizRecipeStat,
   type QuizSettings,
+  type QuizWeekStat,
   type SelectionStrategy,
 } from '../../contracts/study.contracts.js';
 
@@ -263,3 +266,110 @@ export function strategyWarnings(
   }
   return warnings;
 }
+
+// ---------- Evolución por semana (iteración 3) ----------
+
+/** Semanas que muestra la evolución, como máximo (hacia atrás desde la actual). */
+export const MAX_WEEKS = 26;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * El lunes de la semana de `at` en la zona horaria dada, como `YYYY-MM-DD`. Lanza `RangeError`
+ * si la zona no existe.
+ */
+export function weekStart(at: Date, timeZone: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const local = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+  return isoDay(local - WEEKDAYS.indexOf(parts.weekday) * DAY_MS);
+}
+
+const isoDay = (utcMs: number) => new Date(utcMs).toISOString().slice(0, 10);
+const nextWeek = (day: string) => isoDay(Date.parse(`${day}T00:00:00Z`) + 7 * DAY_MS);
+
+/**
+ * Acierto por semana, desde la primera con actividad (o las últimas `MAX_WEEKS`) hasta la
+ * actual, sin saltarse las semanas vacías. `sessions` son las fechas de entrega de las pruebas cerradas.
+ */
+export function weeklyStats(answers: readonly AnswerRecord[], sessions: readonly Date[], timeZone: string, now: Date): QuizWeekStat[] {
+  const dates = [...answers.map((a) => a.at), ...sessions];
+  if (dates.length === 0) return [];
+  const last = weekStart(now, timeZone);
+  const earliest = isoDay(Date.parse(`${last}T00:00:00Z`) - (MAX_WEEKS - 1) * 7 * DAY_MS);
+  const first = dates.map((d) => weekStart(d, timeZone)).reduce((a, b) => (a < b ? a : b));
+  const byWeek = new Map<string, QuizWeekStat>();
+  for (let day = first < earliest ? earliest : first; day <= last; day = nextWeek(day)) {
+    byWeek.set(day, { weekStart: day, sessions: 0, answered: 0, correct: 0, rate: null });
+  }
+  for (const a of answers) {
+    const week = byWeek.get(weekStart(a.at, timeZone));
+    if (!week) continue;
+    week.answered++;
+    if (a.correct) week.correct++;
+  }
+  for (const at of sessions) {
+    const week = byWeek.get(weekStart(at, timeZone));
+    if (week) week.sessions++;
+  }
+  return [...byWeek.values()].map((w) => ({ ...w, rate: w.answered ? ratio(w.correct, w.answered) : null }));
+}
+
+// ---------- Calidad del banco (iteración 3) ----------
+
+/** Desde cuántas veces que salió se juzga una pregunta, y con qué acierto. */
+export const HARD_MIN_ASKED = 3;
+export const HARD_RATE = 0.3;
+export const EASY_MIN_ASKED = 5;
+/** Desde cuántas respuestas una alternativa incorrecta que nadie marca se considera inútil. */
+export const DEAD_MIN_ANSWERED = 5;
+
+export interface QualityQuestionInput {
+  questionId: string;
+  stem: string;
+  nodeId: string | null;
+  options: readonly { id: string; text: string; isCorrect: boolean }[];
+}
+
+/** Una aparición de la pregunta en una prueba cerrada. */
+export interface QualityItem {
+  selectedOptionIds: readonly string[] | null;
+  isCorrect: boolean | null;
+}
+
+/**
+ * Calidad de una pregunta con sus apariciones en pruebas cerradas:
+ * - `too_hard`: salió al menos 3 veces y se acierta menos del 30 %: puede estar mal redactada o mal corregida.
+ * - `too_easy`: salió al menos 5 veces y se acertó siempre: puede ser obvia.
+ * - `dead_distractor`: con al menos 5 respuestas, una alternativa incorrecta nunca se marcó.
+ */
+export function questionQuality(question: QualityQuestionInput, items: readonly QualityItem[]): QuestionQuality {
+  const answered = items.filter((i) => i.selectedOptionIds?.length);
+  const correct = items.filter((i) => i.isCorrect === true).length;
+  const picks = new Map<string, number>();
+  for (const i of answered) for (const id of i.selectedOptionIds!) picks.set(id, (picks.get(id) ?? 0) + 1);
+  const options = question.options.map((o) => ({ optionId: o.id, text: o.text, isCorrect: o.isCorrect, picks: picks.get(o.id) ?? 0 }));
+  const rate = items.length ? ratio(correct, items.length) : null;
+  const flags: QuestionFlag[] = [];
+  if (items.length >= HARD_MIN_ASKED && rate! < HARD_RATE) flags.push('too_hard');
+  if (items.length >= EASY_MIN_ASKED && rate === 1) flags.push('too_easy');
+  if (answered.length >= DEAD_MIN_ANSWERED && options.some((o) => !o.isCorrect && o.picks === 0)) flags.push('dead_distractor');
+  return {
+    questionId: question.questionId,
+    stem: question.stem,
+    nodeId: question.nodeId,
+    asked: items.length,
+    answered: answered.length,
+    correct,
+    rate,
+    flags,
+    options,
+  };
+}
+
+/** Las preguntas con avisos primero; después, de menor a mayor acierto. */
+export const byQualityConcern = (a: QuestionQuality, b: QuestionQuality): number =>
+  b.flags.length - a.flags.length || (a.rate ?? 1) - (b.rate ?? 1) || b.asked - a.asked;

@@ -335,6 +335,54 @@ export interface QuizStats {
   chapters: QuizChapterStat[];
   concepts: QuizConceptStat[];
   recipes: QuizRecipeStat[];
+  /** Acierto por semana (lunes a domingo, en la zona horaria pedida), de la primera a la actual. */
+  weeks: QuizWeekStat[];
+}
+
+/** Una semana de pruebas: respuestas (las sin responder cuentan como incorrectas) y pruebas cerradas. */
+export interface QuizWeekStat {
+  /** Lunes de la semana, `YYYY-MM-DD`. */
+  weekStart: string;
+  sessions: number;
+  answered: number;
+  correct: number;
+  /** null sin respuestas. */
+  rate: number | null;
+}
+
+// ---------- Calidad del banco (iteración 3) ----------
+
+/** Por qué una pregunta merece revisión. */
+export type QuestionFlag = 'too_hard' | 'too_easy' | 'dead_distractor';
+
+export interface QuestionQualityOption {
+  optionId: string;
+  text: string;
+  isCorrect: boolean;
+  /** Veces que se marcó en las pruebas cerradas. */
+  picks: number;
+}
+
+export interface QuestionQuality {
+  questionId: string;
+  stem: string;
+  nodeId: string | null;
+  /** Veces que salió en una prueba cerrada, y cuántas se respondió y se acertó. */
+  asked: number;
+  answered: number;
+  correct: number;
+  /** Acierto sobre las veces que salió (las sin responder cuentan como incorrectas). */
+  rate: number | null;
+  flags: QuestionFlag[];
+  options: QuestionQualityOption[];
+}
+
+/** Calidad del banco de un material: las preguntas aprobadas que ya salieron en pruebas cerradas. */
+export interface QuestionBankQuality {
+  approved: number;
+  /** Aprobadas que salieron al menos una vez. */
+  asked: number;
+  questions: QuestionQuality[];
 }
 
 /** Dónde repasar una pregunta: su capítulo, sus páginas y los conceptos que evalúa. */

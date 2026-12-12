@@ -19,6 +19,9 @@ import {
   type QuizItemResult,
   type QuizOverview,
   type QuizRecipeStat,
+  type QuizWeekStat,
+  type QuestionFlag,
+  type QuestionBankQuality,
   type QuizSession,
   type QuizSessionSummary,
   type QuizStats,
@@ -134,12 +137,13 @@ function QuizCrumbs({ course, last }: { course: Course; last?: string }) {
 
 // ───────────────────────────── Pruebas del material ─────────────────────────────
 
-type Tab = 'nueva' | 'recetas' | 'historial' | 'dominio'
+type Tab = 'nueva' | 'recetas' | 'historial' | 'dominio' | 'calidad'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'nueva', label: '➕ Nueva prueba' },
   { key: 'recetas', label: '📋 Recetas' },
   { key: 'historial', label: '🕘 Historial' },
   { key: 'dominio', label: '📊 Qué reforzar' },
+  { key: 'calidad', label: '🔎 Calidad del banco' },
 ]
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.key === v)
 
@@ -634,6 +638,8 @@ export function QuizzesPage() {
       {tab === 'dominio' && overview && (
         <Mastery course={course} stats={overview.stats} label={label} busy={busy} chapterById={chapterById} onPractice={(ids, n) => void practice(ids, n)} />
       )}
+
+      {tab === 'calidad' && overview && <BankQuality course={course} materialId={materialId} label={label} chapterById={chapterById} />}
     </div>
   )
 }
@@ -776,6 +782,246 @@ function MasteryMap({ course, stats, label }: { course: Course; stats: QuizStats
   )
 }
 
+const shortDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('es', { day: 'numeric', month: 'short' })
+
+/**
+ * Evolución por semana: una columna por semana con su acierto (un solo tono), la línea del 60 %
+ * («reforzar») y el detalle al pasar el cursor. Las semanas sin pruebas quedan vacías. Debajo,
+ * la misma información como tabla.
+ */
+function WeeklyProgress({ weeks }: { weeks: QuizWeekStat[] }) {
+  if (weeks.length === 0) return null
+  const lastWithData = weeks.findLast((w) => w.rate !== null)
+  // Con muchas semanas, una etiqueta cada cuatro (y siempre la actual).
+  const every = weeks.length > 12 ? 4 : 1
+  return (
+    <Card className="p-5">
+      <h2 className="mb-1 font-semibold">📈 Evolución por semana</h2>
+      <p className="mb-4 text-xs text-slate-500">
+        Acierto de todas tus respuestas de cada semana (de lunes a domingo). Pasa el cursor por una columna para ver el detalle.
+      </p>
+      <div className="relative ml-9 h-40 border-b border-slate-300 dark:border-slate-600">
+        {[0, 0.5, 1].map((v) => (
+          <span key={v} className="absolute -left-9 w-7 -translate-y-1/2 text-right text-[10px] text-slate-500 tabular-nums" style={{ top: `${(1 - v) * 100}%` }}>
+            {v * 100} %
+          </span>
+        ))}
+        <div className="absolute inset-x-0 border-t border-dashed border-slate-400 dark:border-slate-500" style={{ top: `${(1 - WEAK_RATE) * 100}%` }} aria-hidden>
+          <span className="absolute -top-4 right-0 text-[10px] text-slate-500">60 % · reforzar</span>
+        </div>
+        <div className="absolute inset-0 flex items-end gap-0.5">
+          {weeks.map((w) => {
+            const detail =
+              w.rate === null
+                ? 'sin pruebas'
+                : `${percent(w.rate)} · ${w.correct}/${w.answered} correctas · ${w.sessions} prueba(s)`
+            return (
+              <div
+                key={w.weekStart}
+                tabIndex={0}
+                aria-label={`Semana del ${shortDay(w.weekStart)}: ${detail}`}
+                className="group relative flex h-full max-w-10 flex-1 items-end justify-center outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                {w.rate !== null && (
+                  <div
+                    className="w-full rounded-t bg-[#2370cd] group-hover:bg-[#1b64be] dark:bg-[#338ced] dark:group-hover:bg-[#6aabf1]"
+                    style={{ height: `max(${w.rate * 100}%, 2px)` }}
+                  />
+                )}
+                {w === lastWithData && (
+                  <span className="absolute text-[10px] font-medium text-slate-700 tabular-nums dark:text-slate-300" style={{ bottom: `calc(${w.rate! * 100}% + 2px)` }}>
+                    {percent(w.rate)}
+                  </span>
+                )}
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden w-52 -translate-x-1/2 rounded-md bg-slate-900 px-2 py-1.5 text-xs text-white shadow-lg group-hover:block group-focus:block dark:bg-slate-700"
+                >
+                  <span className="block font-medium">Semana del {shortDay(w.weekStart)}</span>
+                  <span className="block text-slate-300">{detail}</span>
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      <div className="ml-9 flex gap-0.5">
+        {weeks.map((w, n) => (
+          <span key={w.weekStart} className="max-w-10 flex-1 overflow-visible whitespace-nowrap pt-1 text-center text-[10px] text-slate-500">
+            {n % every === 0 || n === weeks.length - 1 ? shortDay(w.weekStart) : ''}
+          </span>
+        ))}
+      </div>
+      <details className="mt-3 text-xs">
+        <summary className="cursor-pointer text-slate-500">Ver como tabla</summary>
+        <table className="mt-2 w-full max-w-md text-left tabular-nums">
+          <thead className="text-slate-500">
+            <tr>
+              <th className="py-1 font-normal">Semana del</th>
+              <th className="py-1 font-normal">Pruebas</th>
+              <th className="py-1 font-normal">Correctas</th>
+              <th className="py-1 font-normal">Acierto</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            {[...weeks].reverse().map((w) => (
+              <tr key={w.weekStart}>
+                <td className="py-1">{shortDay(w.weekStart)}</td>
+                <td className="py-1">{w.sessions}</td>
+                <td className="py-1">{w.answered ? `${w.correct}/${w.answered}` : '–'}</td>
+                <td className="py-1">{percent(w.rate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </Card>
+  )
+}
+
+/** Bajo este acierto un tema se marca «reforzar» (el mismo umbral del backend, `WEAK_RATE`). */
+const WEAK_RATE = 0.6
+
+const FLAGS: Record<QuestionFlag, { label: string; hint: string }> = {
+  too_hard: { label: 'Casi nadie la acierta', hint: 'Revisa si el enunciado es claro y si la alternativa correcta lo es de verdad.' },
+  too_easy: { label: 'Siempre se acierta', hint: 'Puede ser obvia: los distractores no la hacen pensar.' },
+  dead_distractor: { label: 'Distractor sin uso', hint: 'Una alternativa incorrecta nunca se marca: no funciona como distractor.' },
+}
+
+/**
+ * Calidad del banco: el acierto de cada pregunta que ya salió en pruebas cerradas y cuántas
+ * veces se marcó cada alternativa, con las que merecen revisión primero.
+ */
+function BankQuality({
+  course,
+  materialId,
+  label,
+  chapterById,
+}: {
+  course: Course
+  materialId: string
+  label: string
+  chapterById: Map<string, QuizOverview['chapters'][number]>
+}) {
+  const [quality, setQuality] = useState<QuestionBankQuality | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
+  useEffect(() => {
+    let active = true
+    studioApi
+      .quizQuality(materialId)
+      .then((next) => active && setQuality(next))
+      .catch((e: unknown) => active && setError(errorMessage(e)))
+    return () => {
+      active = false
+    }
+  }, [materialId])
+  if (error) return <Notice kind="error">{error}</Notice>
+  if (!quality) return <p className="text-sm text-slate-500">Cargando…</p>
+  const flagged = quality.questions.filter((q) => q.flags.length > 0)
+  const shown = showAll ? quality.questions : flagged
+  const tile = 'rounded-lg border border-slate-200 p-3 dark:border-slate-800'
+  return (
+    <div className="space-y-6">
+      <Card className="p-5 text-sm">
+        <p className="text-slate-600 dark:text-slate-400">
+          Cómo funcionan tus preguntas, según tus pruebas terminadas. Una pregunta merece revisión si <strong>casi nadie la acierta</strong> (salió 3 veces o más
+          con menos de 30 % de acierto), si <strong>siempre se acierta</strong> (5 veces o más) o si tiene un <strong>distractor sin uso</strong>: una alternativa
+          incorrecta que nadie marcó en 5 respuestas o más.
+        </p>
+      </Card>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className={tile}>
+          <p className="text-xs text-slate-500">Preguntas aprobadas</p>
+          <p className="text-2xl font-bold tabular-nums">{quality.approved}</p>
+        </div>
+        <div className={tile}>
+          <p className="text-xs text-slate-500">Ya salieron en una prueba</p>
+          <p className="text-2xl font-bold tabular-nums">{quality.asked}</p>
+        </div>
+        <div className={tile}>
+          <p className="text-xs text-slate-500">Para revisar</p>
+          <p className="text-2xl font-bold tabular-nums">{flagged.length}</p>
+        </div>
+      </div>
+      <Card className="p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{showAll ? 'Todas las preguntas que salieron' : '⚠ Preguntas para revisar'}</h2>
+          {quality.asked > 0 && (
+            <button type="button" className="text-xs text-indigo-600 hover:underline dark:text-indigo-400" onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Ver solo las que tienen avisos' : `Ver las ${quality.asked} que salieron`}
+            </button>
+          )}
+        </div>
+        {quality.asked === 0 ? (
+          <p className="text-sm text-slate-500">Todavía no terminas ninguna prueba: aquí verás cómo funciona cada pregunta.</p>
+        ) : shown.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Ninguna pregunta tiene avisos por ahora. Con pocas respuestas cuesta juzgarlas: los avisos aparecen cuando una pregunta sale 3 o 5 veces.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+            {shown.slice(0, 50).map((q) => {
+              const chapter = q.nodeId ? chapterById.get(q.nodeId) : undefined
+              const to = chapterLink(course, q.nodeId ?? undefined)
+              return (
+                <li key={q.questionId} className="py-4 text-sm">
+                  <p className="font-medium">{q.stem}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {chapter &&
+                      (to ? (
+                        <Link to={to} className="text-indigo-600 hover:underline dark:text-indigo-400">
+                          {label} Nº {chapter.number ?? '–'} · {chapter.title}
+                        </Link>
+                      ) : (
+                        `${label} Nº ${chapter.number ?? '–'} · ${chapter.title}`
+                      ))}
+                    {chapter && ' · '}
+                    salió {q.asked} vez(ces) · {q.correct}/{q.asked} correctas ({percent(q.rate)})
+                    {q.answered < q.asked && ` · ${q.asked - q.answered} sin responder`}
+                  </p>
+                  {q.flags.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {q.flags.map((f) => (
+                        <li key={f} className="text-xs text-amber-800 dark:text-amber-300">
+                          ⚠ <strong>{FLAGS[f].label}.</strong> {FLAGS[f].hint}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <ul className="mt-2 space-y-1">
+                    {q.options.map((o) => {
+                      const share = q.answered ? o.picks / q.answered : 0
+                      return (
+                        <li key={o.optionId} className="grid grid-cols-[1fr_8rem] items-center gap-3 text-xs">
+                          <span className={o.isCorrect ? 'font-medium' : 'text-slate-600 dark:text-slate-400'}>
+                            {o.isCorrect ? '✓ ' : ''}
+                            {o.text}
+                            {o.isCorrect && <span className="text-slate-500"> (correcta)</span>}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <span className="h-2 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800" aria-hidden>
+                              <span className="block h-full rounded bg-[#2370cd] dark:bg-[#338ced]" style={{ width: `${share * 100}%` }} />
+                            </span>
+                            <span className="w-8 text-right tabular-nums text-slate-500" title={`${o.picks} de ${q.answered} respuestas`}>
+                              {o.picks}
+                            </span>
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {shown.length > 50 && <p className="mt-2 text-xs text-slate-500">Se muestran las primeras 50.</p>}
+      </Card>
+    </div>
+  )
+}
+
 /** Dominio por capítulo y por concepto, con todas las pruebas cerradas del material. */
 function Mastery({
   course,
@@ -881,6 +1127,8 @@ function Mastery({
           )}
         </Card>
       )}
+
+      <WeeklyProgress weeks={stats.weeks} />
 
       <MasteryMap course={course} stats={stats} label={label} />
 

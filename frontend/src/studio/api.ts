@@ -467,6 +467,34 @@ export interface QuizStats {
   chapters: QuizChapterStat[]
   concepts: QuizConceptStat[]
   recipes: QuizRecipeStat[]
+  /** Acierto por semana (lunes a domingo, en la zona del navegador), de la primera a la actual. */
+  weeks: QuizWeekStat[]
+}
+export interface QuizWeekStat {
+  /** Lunes de la semana, `YYYY-MM-DD`. */
+  weekStart: string
+  sessions: number
+  answered: number
+  correct: number
+  rate: number | null
+}
+/** Por qué una pregunta merece revisión: muy difícil, obvia, o con una alternativa que nadie marca. */
+export type QuestionFlag = 'too_hard' | 'too_easy' | 'dead_distractor'
+export interface QuestionQuality {
+  questionId: string
+  stem: string
+  nodeId: string | null
+  asked: number
+  answered: number
+  correct: number
+  rate: number | null
+  flags: QuestionFlag[]
+  options: { optionId: string; text: string; isCorrect: boolean; picks: number }[]
+}
+export interface QuestionBankQuality {
+  approved: number
+  asked: number
+  questions: QuestionQuality[]
 }
 export interface QuizOverview {
   materialId: string
@@ -789,7 +817,9 @@ export const studioApi = {
   approveQuestions: (ids: string[]) => request<QuestionReviewResult>('/questions/approve', json('POST', { ids })),
   discardQuestions: (ids: string[]) => request<QuestionReviewResult>('/questions/discard', json('POST', { ids })),
 
-  quizOverview: (materialId: string) => request<QuizOverview>(`/materials/${materialId}/quizzes`),
+  quizOverview: (materialId: string) =>
+    request<QuizOverview>(`/materials/${materialId}/quizzes?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`),
+  quizQuality: (materialId: string) => request<QuestionBankQuality>(`/materials/${materialId}/questions/quality`),
   createQuizBlueprint: (materialId: string, body: QuizConfigForm & { name: string }) =>
     request<QuizBlueprint>(`/materials/${materialId}/quiz-blueprints`, json('POST', body)),
   updateQuizBlueprint: (id: string, body: QuizConfigForm & { name: string }) => request<QuizBlueprint>(`/quiz-blueprints/${id}`, json('PUT', body)),

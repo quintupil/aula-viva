@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerErrors,
+  byQualityConcern,
+  questionQuality,
+  weekStart,
+  weeklyStats,
   deadlineFor,
   isCorrectAnswer,
   mastery,
@@ -270,5 +274,77 @@ describe('sorteo según el dominio', () => {
     expect(strategyWarnings('weak_first', 2, ['a', 'b'], new Set(['a']), empty)).toEqual([expect.stringContaining('al azar')]);
     const known = new Map<string, QuestionHistory>([['a', h([wrong(1)])]]);
     expect(strategyWarnings('weak_first', 1, ['a'], new Set(['a']), known)).toEqual([]);
+  });
+});
+
+describe('evolución por semana', () => {
+  it('weekStart da el lunes de la semana en la zona horaria pedida', () => {
+    // Domingo 13 de diciembre de 2026, 02:00 UTC: en Santiago (UTC-3) todavía es sábado 12.
+    const at = new Date('2026-12-13T02:00:00Z');
+    expect(weekStart(at, 'UTC')).toBe('2026-12-07');
+    expect(weekStart(at, 'America/Santiago')).toBe('2026-12-07');
+    // Lunes 14 a las 01:00 UTC: en UTC ya es la semana siguiente; en Santiago, domingo 13.
+    const monday = new Date('2026-12-14T01:00:00Z');
+    expect(weekStart(monday, 'UTC')).toBe('2026-12-14');
+    expect(weekStart(monday, 'America/Santiago')).toBe('2026-12-07');
+    expect(() => weekStart(at, 'Marte/Olympus')).toThrow(RangeError);
+  });
+
+  it('weeklyStats cuenta por semana, rellena las vacías y llega hasta la actual', () => {
+    const answers = [
+      { correct: true, at: new Date('2026-11-24T12:00:00Z') },
+      { correct: false, at: new Date('2026-11-25T12:00:00Z') },
+      { correct: true, at: new Date('2026-12-08T12:00:00Z') },
+    ];
+    const weeks = weeklyStats(answers, [new Date('2026-11-25T13:00:00Z')], 'UTC', new Date('2026-12-16T12:00:00Z'));
+    expect(weeks.map((w) => w.weekStart)).toEqual(['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']);
+    expect(weeks[0]).toEqual({ weekStart: '2026-11-23', sessions: 1, answered: 2, correct: 1, rate: 0.5 });
+    expect(weeks[1]).toMatchObject({ answered: 0, rate: null });
+    expect(weeks[2]).toMatchObject({ answered: 1, rate: 1 });
+    expect(weeklyStats([], [], 'UTC', new Date())).toEqual([]);
+  });
+
+  it('weeklyStats muestra como mucho las últimas 26 semanas', () => {
+    const weeks = weeklyStats([{ correct: true, at: new Date('2024-01-03T12:00:00Z') }], [], 'UTC', new Date('2026-12-16T12:00:00Z'));
+    expect(weeks).toHaveLength(26);
+    expect(weeks.at(-1)!.weekStart).toBe('2026-12-14');
+    expect(weeks.every((w) => w.answered === 0)).toBe(true);
+  });
+});
+
+describe('calidad del banco', () => {
+  const question = {
+    questionId: 'q',
+    stem: '¿?',
+    nodeId: null,
+    options: [
+      { id: 'ok', text: 'correcta', isCorrect: true },
+      { id: 'x', text: 'distractor usado', isCorrect: false },
+      { id: 'y', text: 'distractor muerto', isCorrect: false },
+    ],
+  };
+  const pick = (id: string | null) => ({ selectedOptionIds: id ? [id] : null, isCorrect: id === 'ok' });
+
+  it('cuenta las veces que salió, las respondidas y cuántas marcó cada alternativa', () => {
+    const q = questionQuality(question, [pick('ok'), pick('x'), pick(null)]);
+    expect(q).toMatchObject({ asked: 3, answered: 2, correct: 1, rate: 0.333 });
+    expect(q.options.map((o) => o.picks)).toEqual([1, 1, 0]);
+    expect(q.flags).toEqual([]);
+  });
+
+  it('marca la pregunta difícil, la obvia y el distractor que nadie elige', () => {
+    expect(questionQuality(question, [pick('x'), pick('x'), pick(null)]).flags).toEqual(['too_hard']);
+    expect(questionQuality(question, Array.from({ length: 5 }, () => pick('ok'))).flags).toEqual(['too_easy', 'dead_distractor']);
+    const mixed = [pick('ok'), pick('x'), pick('ok'), pick('x'), pick('ok')];
+    expect(questionQuality(question, mixed).flags).toEqual(['dead_distractor']);
+    // Con menos de 5 respuestas no se juzga el distractor.
+    expect(questionQuality(question, mixed.slice(0, 4)).flags).toEqual([]);
+  });
+
+  it('ordena primero las que tienen avisos y después por acierto', () => {
+    const hard = questionQuality(question, [pick('x'), pick('x'), pick('x')]);
+    const fine = questionQuality(question, [pick('ok'), pick('x')]);
+    const fine2 = questionQuality(question, [pick('ok'), pick('ok')]);
+    expect([fine2, fine, hard].sort(byQualityConcern)).toEqual([hard, fine, fine2]);
   });
 });
