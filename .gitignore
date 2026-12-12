@@ -11,3 +11,6 @@ respaldos/
 
 # Archivos adjuntos subidos fuera de Docker (FILES_DIR)
 data/
+
+# Comando de registro del MCP (contiene el token de API)
+config-mcp.txt
