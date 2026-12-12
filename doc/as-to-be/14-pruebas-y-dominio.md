@@ -364,7 +364,7 @@ Las preguntas en borrador aparecen en **Revisión**, junto con los artefactos.
 |---|---|---|
 | 1. Banco | Migración de `concepts`, `questions`, `question_options` y `question_concepts`. Plantilla `generate_quiz`, herramienta `aula_guardar_preguntas` y revisión de preguntas en la web. | Procesas `generate_quiz` de un capítulo de DDIA y apruebas sus preguntas en **Revisión**. |
 | 2. Pruebas | `quiz_blueprints`, `quiz_sessions` y `quiz_session_items`. Estrategia `random`, tiempo límite y feedback inmediato. | Haces una prueba de 10 preguntas en 15 minutos y ves el feedback y qué repasar. |
-| 3. Dominio | `concept_mastery`, las vistas, la pantalla «Dominio» y las estrategias `weak_first` y `unseen_first`. | Después de varias pruebas, la app muestra tus debilidades y arma una prueba con ellas. |
+| 3. Dominio | `concept_mastery`, las vistas, la pantalla «Dominio» y las estrategias `weak_first` y `unseen_first`. | Después de varias pruebas, la app muestra tus debilidades y arma una prueba con ellas. En parte desde el 2026-12-12 (ver «Estadística de dominio»). |
 | 4. Más adelante | `spaced`, preguntas `open` corregidas por el worker con la API de Claude, feedback al final, exportar resultados. | — |
 
 ## Implementación de la iteración 1
@@ -421,8 +421,36 @@ Decisiones de la implementación:
   - **Feedback al final.** `settings.feedbackMode` puede ser `immediate` (el de antes) o `end`. Con `end`, una pregunta respondida se guarda sin mostrar el resultado, y la respuesta se puede cambiar hasta entregar: el tiempo de la pregunta se suma. La vista oculta `result` y `correctCount` hasta que la prueba se cierra (`revealsResult` en `quiz-rules.ts`).
   - **Sin límite, con cronómetro.** El formulario elige entre «Sin límite (se mide cuánto demoras)» y «Con límite de N minutos». La prueba siempre muestra el tiempo que llevas. El resultado y el historial muestran la duración (`durationSeconds`: de `started_at` a `submitted_at`), y cada pregunta muestra el tiempo que le dedicaste.
   - **Todos los capítulos en el formulario.** «Nueva prueba» lista todos los capítulos del material. Solo se pueden marcar los que tienen preguntas aprobadas; los demás aparecen en gris con su motivo, en este orden: preguntas por aprobar en Revisión, preguntas en la cola, sin preguntas (el texto está listo) en la cola para traducirse, traducido pero con sus preguntas guía en la cola (otro trabajo activo en el mismo texto bloquea `generate_quiz`), o sin traducir (en otros materiales, «texto sin procesar»). El resumen sale de `bankSummary`, el mismo cálculo del recuadro del banco.
-  - **Repetir.** `POST /api/quiz-sessions/:id/repeat` crea, a partir de una prueba cerrada, una prueba nueva con las mismas preguntas (las que siguen aprobadas), en otro orden. Usa la misma configuración, salvo el tiempo y el feedback si el cuerpo los cambia. No queda asociada a la receta, para no chocar con una prueba en curso de ella, y se llama «… (repetición)». Está en el historial (↻ Repetir) y al final del resultado, donde se pueden cambiar el tiempo y el feedback.
+  - **Repetir.** `POST /api/quiz-sessions/:id/repeat` crea, a partir de una prueba cerrada, una prueba nueva con las mismas preguntas (las que siguen aprobadas), en otro orden. Usa la misma configuración, salvo el tiempo y el feedback si el cuerpo los cambia. No queda asociada a la receta (`blueprint_id` nulo), para no chocar con una prueba en curso de ella, y se llama «… (repetición)». Desde el 2026-12-12 sí cuenta como intento de la receta en la estadística (ver «Estadística de dominio»). Está en el historial (↻ Repetir) y al final del resultado, donde se pueden cambiar el tiempo y el feedback.
 - **Pendiente:** `abandoned` todavía no se usa, y siguen pendientes los dos puntos de la iteración 1 (editar en **Revisión** y el recuadro del banco en los cursos). En los cursos, la página de **Pruebas** ya funciona si hay preguntas aprobadas.
+
+## Estadística de dominio (adelanto de la iteración 3)
+
+Hecha el 2026-12-12, a pedido: la página de **Pruebas** no dejaba ver de qué capítulos era cada prueba, cuántas veces se había repetido una receta ni qué temas reforzar. Cubre parte de la iteración 3 **sin tablas nuevas**: todo se calcula al pedir la página, a partir de las pruebas cerradas.
+
+| Pieza | Dónde |
+|---|---|
+| Reglas puras | `quiz-rules.ts`, con sus pruebas: `mastery` (acierto total y reciente de una lista de respuestas), `masteryLevel`, `recipeStats` (intentos, mejor y última nota de cada receta) y `recipeOf` (la receta de una prueba: `blueprint_id` o, en una repetición, `config_snapshot.originBlueprintId`). |
+| Servicio | `QuizService.overview` agrega `stats` (`quizStats`): una consulta junta las respuestas de las pruebas `submitted` y `expired` con su pregunta, y las agrupa por capítulo y por concepto (vía `question_concepts`; los conceptos retirados no cuentan). Entran los capítulos con preguntas aprobadas o con respuestas. |
+| Contratos | `study.contracts.ts`: `QuizStats` (`closedSessions`, `answered`, `correct`, `chapters`, `concepts`, `recipes`), `MasteryStat`, `MasteryLevel`, `QuizChapterStat` (con `approved` y `seen`), `QuizConceptStat` (con sus páginas) y `QuizRecipeStat`. `QuizSessionSummary` trae `scopeNodeIds` y `recipeId`. |
+| Ruta | La misma `GET /api/materials/:id/quizzes`; no hay `GET /api/materials/:id/mastery`. |
+| Pantalla | `QuizPages.tsx`, en cuatro pestañas (`?vista=nueva|recetas|historial|dominio`), con una explicación del flujo en tres pasos arriba. |
+
+Las pestañas:
+
+- **Nueva prueba:** solo muestra los capítulos con preguntas aprobadas; los demás, con su motivo, quedan detrás de un enlace. Tiene «Marcar todos» y «Desmarcar», y dos salidas separadas: «Empezar ahora» (prueba rápida) y «Guardar como receta» (que lleva a **Recetas**).
+- **Recetas:** cada receta muestra su configuración completa (preguntas, tiempo, feedback, sorteo y capítulos por nombre), los intentos, la mejor y la última nota, y una barra por intento (las últimas 20; un clic abre esa prueba). Acciones: Empezar o Continuar, Editar (abre **Nueva prueba** con sus valores), Ver intentos y Borrar.
+- **Historial:** cada prueba muestra cuántas preguntas tuvo y de qué capítulos era. Se filtra por receta o solo las rápidas (`?receta=<id>|rapidas`).
+- **Qué reforzar:** totales (pruebas, respuestas, acierto, conceptos débiles); los conceptos débiles con su capítulo y páginas (los 12 primeros, y cuántos más hay) y «Practicar los N capítulos débiles»; y el dominio por capítulo, de peor a mejor, con su acierto, las preguntas vistas de las aprobadas, el nivel y «Practicar». Al abrir un capítulo se ven sus conceptos. El resultado de una prueba enlaza a esta pestaña.
+
+Decisiones:
+
+- **Sin `concept_mastery` ni vistas.** En lugar de la fórmula con α de «Dominio y debilidades», el nivel sale del **acierto de las últimas 10 respuestas** del tema (capítulo o concepto), para que muestre cómo vas ahora y no arrastre los primeros intentos. `weak` si es menor que 60 %; `mastered` si es 80 % o más con al menos 3 respuestas; `improving` entre medio; `unpracticed` sin respuestas. No se pondera por dificultad ni por `weight`. Con pocos datos (un material, una persona) el cálculo al vuelo basta; si se vuelve lento, se pasa a tabla o vista.
+- **Las sin responder cuentan como incorrectas**, igual que en la nota. La fecha de cada respuesta es `answered_at` o, si no hay, la entrega de la prueba.
+- **Las repeticiones cuentan para la receta.** `repeat` guarda en `config_snapshot.originBlueprintId` la receta de la original (o la que ya traía, si se repite una repetición). Las repeticiones anteriores a este cambio no la tienen y no se cuentan.
+- **«Practicar»** arma una prueba rápida de hasta 10 preguntas de esos capítulos, sin límite de tiempo y con feedback inmediato. Usa el sorteo `random`: todavía no prioriza los conceptos débiles.
+
+Sigue pendiente de la iteración 3: las estrategias `weak_first` y `unseen_first`, el mapa de calor por capítulo y concepto, la calidad del banco (`v_question_stats`) y la evolución por semana.
 
 ## Riesgos
 
