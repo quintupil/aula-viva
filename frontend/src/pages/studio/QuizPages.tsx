@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { InlineMarkdown } from '../../components/InlineMarkdown'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card, NotFound } from '../../components/ui'
 import { type Course, coursePath, findCourseIn, findTemplate, notebookOf, notebookPath, useCatalogVersion } from '../../content'
@@ -966,7 +967,9 @@ function BankQuality({
               const to = chapterLink(course, q.nodeId ?? undefined)
               return (
                 <li key={q.questionId} className="py-4 text-sm">
-                  <p className="font-medium">{q.stem}</p>
+                  <p className="font-medium">
+                    <InlineMarkdown text={q.stem} />
+                  </p>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {chapter &&
                       (to ? (
@@ -996,7 +999,7 @@ function BankQuality({
                         <li key={o.optionId} className="grid grid-cols-[1fr_8rem] items-center gap-3 text-xs">
                           <span className={o.isCorrect ? 'font-medium' : 'text-slate-600 dark:text-slate-400'}>
                             {o.isCorrect ? '✓ ' : ''}
-                            {o.text}
+                            <InlineMarkdown text={o.text} />
                             {o.isCorrect && <span className="text-slate-500"> (correcta)</span>}
                           </span>
                           <span className="flex items-center gap-2">
@@ -1544,7 +1547,9 @@ function QuestionView({ item, selected, onToggle }: { item: QuizItem; selected: 
         Pregunta {item.position} · {QUESTION_TYPE_LABELS[item.type]}
         {multiple ? ' (marca todas las correctas)' : ''}
       </p>
-      <p className="mb-4 font-medium whitespace-pre-line">{item.stem}</p>
+      <p className="mb-4 font-medium">
+        <InlineMarkdown text={item.stem} />
+      </p>
       <ul className="space-y-2">
         {item.options.map((o) => {
           const chosen = selected.includes(o.id)
@@ -1569,7 +1574,9 @@ function QuestionView({ item, selected, onToggle }: { item: QuizItem; selected: 
                   disabled={!!result}
                   onChange={() => onToggle(o.id)}
                 />
-                <span className="flex-1">{o.text}</span>
+                <span className="flex-1">
+                  <InlineMarkdown text={o.text} />
+                </span>
                 {result && isRight && <span aria-label="Correcta">✓</span>}
                 {result && chosen && !isRight && <span aria-label="Incorrecta">✗</span>}
               </label>
@@ -1596,12 +1603,16 @@ function Feedback({ course, item }: { course: Course; item: QuizItem }) {
         <ul className="mt-2 space-y-1">
           {result.feedback.map((f) => (
             <li key={f.optionId}>
-              <span className="font-medium">{f.isCorrect ? '✓' : '✗'}</span> {f.text}
+              <span className="font-medium">{f.isCorrect ? '✓' : '✗'}</span> <InlineMarkdown text={f.text} />
             </li>
           ))}
         </ul>
       )}
-      {result.explanation && <p className="mt-2 text-slate-700 dark:text-slate-300">{result.explanation}</p>}
+      {result.explanation && (
+        <p className="mt-2 text-slate-700 dark:text-slate-300">
+          <InlineMarkdown text={result.explanation} />
+        </p>
+      )}
       <ReviewLine course={course} review={result.review} />
     </div>
   )

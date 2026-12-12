@@ -1,4 +1,5 @@
 import { Card } from '../../components/ui'
+import { InlineMarkdown } from '../../components/InlineMarkdown'
 import { formatRefs, QUESTION_TYPE_LABELS, type ReviewQuestion, type ReviewQuestionGroup, studioApi } from '../../studio/api'
 import { dangerButton, primaryButton, smallButton } from '../../studio/ui'
 
@@ -83,7 +84,9 @@ function QuestionItem({ question: q, index, act }: { question: ReviewQuestion; i
           </button>
         </span>
       </div>
-      <p className="mb-3 font-medium whitespace-pre-line">{q.stem}</p>
+      <p className="mb-3 font-medium">
+        <InlineMarkdown text={q.stem} />
+      </p>
       <ul className="mb-3 space-y-2">
         {q.options.map((o) => (
           <li
@@ -95,14 +98,16 @@ function QuestionItem({ question: q, index, act }: { question: ReviewQuestion; i
             }`}
           >
             <span className="font-medium">
-              {o.isCorrect ? '✓' : '✗'} {o.text}
+              {o.isCorrect ? '✓' : '✗'} <InlineMarkdown text={o.text} />
             </span>
-            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{o.feedback}</p>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+              <InlineMarkdown text={o.feedback} />
+            </p>
           </li>
         ))}
       </ul>
       <p className="text-sm">
-        <span className="font-medium">Al responder:</span> {q.explanation}
+        <span className="font-medium">Al responder:</span> <InlineMarkdown text={q.explanation} />
       </p>
       {q.sourceRefs.length > 0 && <p className="mt-1 text-xs text-slate-500">Repasar: {formatRefs(q.sourceRefs)}</p>}
     </li>
