@@ -201,6 +201,8 @@ export interface QuizConfig {
   scopeNodeIds: string[];
   selectionStrategy: SelectionStrategy;
   settings: QuizSettings;
+  /** Solo en la copia de una repetición: la receta de la prueba original, para contar sus intentos. */
+  originBlueprintId?: string | null;
 }
 
 /** Campos de la configuración en un DTO plano (sin objetos anidados que validar). */
@@ -254,6 +256,10 @@ export interface QuizSessionSummary {
   score: number | null;
   /** Cuánto se demoró, del inicio a la entrega (o al plazo); null mientras sigue en curso. */
   durationSeconds: number | null;
+  /** Capítulos que abarca la prueba; vacío = todo el material. */
+  scopeNodeIds: string[];
+  /** La receta de la que sale: la suya, o la de la prueba original si es una repetición. */
+  recipeId: string | null;
 }
 
 export interface QuizChapter {
@@ -277,6 +283,58 @@ export interface QuizOverview {
   chapters: QuizChapter[];
   blueprints: QuizBlueprintView[];
   sessions: QuizSessionSummary[];
+  stats: QuizStats;
+}
+
+/** Cómo vas en un tema, según tus respuestas en las pruebas cerradas. */
+export type MasteryLevel = 'unpracticed' | 'weak' | 'improving' | 'mastered';
+
+export interface MasteryStat {
+  /** Respuestas en pruebas cerradas (las sin responder cuentan como incorrectas). */
+  answered: number;
+  correct: number;
+  /** 0 a 1; null sin respuestas. */
+  rate: number | null;
+  /** Acierto de las últimas respuestas: muestra si vas mejorando. */
+  recentRate: number | null;
+  level: MasteryLevel;
+  lastAt: string | null;
+}
+
+export interface QuizChapterStat extends MasteryStat {
+  nodeId: string;
+  number: number | null;
+  title: string;
+  /** Preguntas aprobadas del capítulo y cuántas de ellas ya te salieron alguna vez. */
+  approved: number;
+  seen: number;
+}
+
+export interface QuizConceptStat extends MasteryStat {
+  conceptId: string;
+  name: string;
+  nodeId: string | null;
+  sourceRefs: SourceRef[];
+}
+
+/** Intentos de una receta (con sus repeticiones). */
+export interface QuizRecipeStat {
+  blueprintId: string;
+  attempts: number;
+  bestScore: number | null;
+  lastScore: number | null;
+  /** Notas en orden cronológico. */
+  scores: { sessionId: string; startedAt: string; score: number }[];
+}
+
+/** Estadística del material: dominio por capítulo y por concepto, e intentos por receta. */
+export interface QuizStats {
+  closedSessions: number;
+  answered: number;
+  correct: number;
+  chapters: QuizChapterStat[];
+  concepts: QuizConceptStat[];
+  recipes: QuizRecipeStat[];
 }
 
 /** Dónde repasar una pregunta: su capítulo, sus páginas y los conceptos que evalúa. */

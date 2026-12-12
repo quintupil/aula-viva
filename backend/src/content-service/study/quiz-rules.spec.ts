@@ -3,6 +3,10 @@ import {
   answerErrors,
   deadlineFor,
   isCorrectAnswer,
+  mastery,
+  masteryLevel,
+  recipeOf,
+  recipeStats,
   isPastDeadline,
   pickQuestions,
   pickWarnings,
@@ -140,5 +144,62 @@ describe('plazo y nota', () => {
     expect(quizScore(7, 10)).toBe(0.7);
     expect(quizScore(2, 3)).toBe(0.667);
     expect(quizScore(0, 0)).toBe(0);
+  });
+});
+
+describe('mastery', () => {
+  const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n));
+  const answers = (pattern: string) => pattern.split('').map((c, i) => ({ correct: c === '1', at: at(i) }));
+
+  it('sin respuestas, el tema está sin practicar', () => {
+    expect(mastery([])).toEqual({ answered: 0, correct: 0, rate: null, recentRate: null, level: 'unpracticed', lastAt: null });
+  });
+
+  it('el nivel sale del acierto de las últimas respuestas', () => {
+    // 10 incorrectas antiguas y 10 correctas recientes: el total es 50 %, pero ahora lo dominas.
+    const stat = mastery(answers('00000000001111111111'));
+    expect(stat).toMatchObject({ answered: 20, correct: 10, rate: 0.5, recentRate: 1, level: 'mastered', lastAt: at(19).toISOString() });
+  });
+
+  it('ordena por fecha antes de tomar las recientes', () => {
+    const list = answers('1111111111' + '0000000000').reverse();
+    expect(mastery(list).recentRate).toBe(0);
+  });
+
+  it('distingue débil, en progreso y dominado', () => {
+    expect(masteryLevel(0.5, 10)).toBe('weak');
+    expect(masteryLevel(0.7, 10)).toBe('improving');
+    expect(masteryLevel(0.9, 10)).toBe('mastered');
+    // Pocas respuestas no alcanzan para darlo por dominado.
+    expect(masteryLevel(1, 2)).toBe('improving');
+  });
+});
+
+describe('recipeStats', () => {
+  it('agrupa por receta en orden cronológico y omite las pruebas rápidas', () => {
+    const d = (n: number) => new Date(Date.UTC(2026, 0, n));
+    const stats = recipeStats([
+      { id: 's2', recipeId: 'r1', startedAt: d(2), score: 0.9 },
+      { id: 's1', recipeId: 'r1', startedAt: d(1), score: 0.5 },
+      { id: 's3', recipeId: null, startedAt: d(3), score: 1 },
+    ]);
+    expect(stats).toEqual([
+      {
+        blueprintId: 'r1',
+        attempts: 2,
+        bestScore: 0.9,
+        lastScore: 0.9,
+        scores: [
+          { sessionId: 's1', startedAt: d(1).toISOString(), score: 0.5 },
+          { sessionId: 's2', startedAt: d(2).toISOString(), score: 0.9 },
+        ],
+      },
+    ]);
+  });
+
+  it('una repetición cuenta para la receta de la original', () => {
+    expect(recipeOf(null, { originBlueprintId: 'r1' })).toBe('r1');
+    expect(recipeOf('r2', { originBlueprintId: 'r1' })).toBe('r2');
+    expect(recipeOf(null, undefined)).toBeNull();
   });
 });

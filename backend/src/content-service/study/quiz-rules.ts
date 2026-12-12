@@ -2,7 +2,16 @@
  * Reglas puras de las pruebas (fase 6, iteración 2; doc/as-to-be/14-pruebas-y-dominio.md).
  * Sin base de datos: configuración, sorteo, corrección, plazo y nota.
  */
-import { FEEDBACK_MODES, type QuestionType, type QuizConfig, type QuizConfigDto, type QuizSettings } from '../../contracts/study.contracts.js';
+import {
+  FEEDBACK_MODES,
+  type MasteryLevel,
+  type MasteryStat,
+  type QuestionType,
+  type QuizConfig,
+  type QuizConfigDto,
+  type QuizRecipeStat,
+  type QuizSettings,
+} from '../../contracts/study.contracts.js';
 
 export const QUIZ_DEFAULTS = { questionCount: 10, avoidRecent: 2, shuffleOptions: true, feedbackMode: 'immediate' } as const;
 /** Margen para una respuesta que salió a tiempo pero llegó tarde por la red (D13-e). */
@@ -105,3 +114,70 @@ export const quizDuration = (startedAt: Date, endedAt: Date | null): number | nu
 
 /** Nota de 0 a 1: las preguntas sin responder cuentan como incorrectas. */
 export const quizScore = (correct: number, total: number): number => (total > 0 ? Math.round((correct / total) * 1000) / 1000 : 0);
+
+// ---------- Dominio (estadística de las pruebas cerradas) ----------
+
+/** Respuestas que mira `recentRate`: las últimas de cada tema. */
+export const RECENT_ANSWERS = 10;
+/** Bajo este acierto, el tema está débil; desde `MASTERED_RATE` con `MASTERED_MIN` respuestas, dominado. */
+export const WEAK_RATE = 0.6;
+export const MASTERED_RATE = 0.8;
+export const MASTERED_MIN = 3;
+
+/** Una respuesta de una prueba cerrada (las sin responder vienen con `correct: false`). */
+export interface AnswerRecord {
+  correct: boolean;
+  at: Date;
+}
+
+/** Acierto total, acierto reciente y nivel de un tema a partir de sus respuestas. */
+export function mastery(answers: readonly AnswerRecord[]): MasteryStat {
+  if (answers.length === 0) return { answered: 0, correct: 0, rate: null, recentRate: null, level: 'unpracticed', lastAt: null };
+  const sorted = [...answers].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const correct = sorted.filter((a) => a.correct).length;
+  const recent = sorted.slice(-RECENT_ANSWERS);
+  const rate = ratio(correct, sorted.length);
+  const recentRate = ratio(recent.filter((a) => a.correct).length, recent.length);
+  return { answered: sorted.length, correct, rate, recentRate, level: masteryLevel(recentRate, sorted.length), lastAt: sorted.at(-1)!.at.toISOString() };
+}
+
+/** El nivel se decide con el acierto reciente: lo que importa es cómo vas ahora. */
+export function masteryLevel(recentRate: number | null, answered: number): MasteryLevel {
+  if (recentRate === null || answered === 0) return 'unpracticed';
+  if (recentRate < WEAK_RATE) return 'weak';
+  if (recentRate >= MASTERED_RATE && answered >= MASTERED_MIN) return 'mastered';
+  return 'improving';
+}
+
+const ratio = (part: number, total: number) => Math.round((part / total) * 1000) / 1000;
+
+/** Una prueba cerrada, para contar los intentos de su receta. */
+export interface ClosedSessionRecord {
+  id: string;
+  recipeId: string | null;
+  startedAt: Date;
+  score: number;
+}
+
+/** Intentos por receta, en orden cronológico. */
+export function recipeStats(sessions: readonly ClosedSessionRecord[]): QuizRecipeStat[] {
+  const byRecipe = new Map<string, ClosedSessionRecord[]>();
+  for (const s of sessions) {
+    if (!s.recipeId) continue;
+    byRecipe.set(s.recipeId, [...(byRecipe.get(s.recipeId) ?? []), s]);
+  }
+  return [...byRecipe].map(([blueprintId, list]) => {
+    const sorted = [...list].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+    return {
+      blueprintId,
+      attempts: sorted.length,
+      bestScore: Math.max(...sorted.map((s) => s.score)),
+      lastScore: sorted.at(-1)!.score,
+      scores: sorted.map((s) => ({ sessionId: s.id, startedAt: s.startedAt.toISOString(), score: s.score })),
+    };
+  });
+}
+
+/** La receta de una prueba: la suya, o la de la original si es una repetición. */
+export const recipeOf = (blueprintId: string | null, config: Pick<QuizConfig, 'originBlueprintId'> | null | undefined): string | null =>
+  blueprintId ?? config?.originBlueprintId ?? null;

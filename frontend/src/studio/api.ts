@@ -410,6 +410,48 @@ export interface QuizSessionSummary {
   correctCount: number | null
   score: number | null
   durationSeconds: number | null
+  /** Capítulos que abarca; vacío = todo el material. */
+  scopeNodeIds: string[]
+  /** La receta de la que sale (también si es una repetición). */
+  recipeId: string | null
+}
+export type MasteryLevel = 'unpracticed' | 'weak' | 'improving' | 'mastered'
+export interface MasteryStat {
+  answered: number
+  correct: number
+  rate: number | null
+  /** Acierto de las últimas 10 respuestas: decide el nivel. */
+  recentRate: number | null
+  level: MasteryLevel
+  lastAt: string | null
+}
+export interface QuizChapterStat extends MasteryStat {
+  nodeId: string
+  number: number | null
+  title: string
+  approved: number
+  seen: number
+}
+export interface QuizConceptStat extends MasteryStat {
+  conceptId: string
+  name: string
+  nodeId: string | null
+  sourceRefs: SourceRef[]
+}
+export interface QuizRecipeStat {
+  blueprintId: string
+  attempts: number
+  bestScore: number | null
+  lastScore: number | null
+  scores: { sessionId: string; startedAt: string; score: number }[]
+}
+export interface QuizStats {
+  closedSessions: number
+  answered: number
+  correct: number
+  chapters: QuizChapterStat[]
+  concepts: QuizConceptStat[]
+  recipes: QuizRecipeStat[]
 }
 export interface QuizOverview {
   materialId: string
@@ -419,6 +461,7 @@ export interface QuizOverview {
   chapters: { nodeId: string; number: number | null; title: string; approved: number; draft: number; hasText: boolean; queued: boolean; busyWith: string | null }[]
   blueprints: QuizBlueprint[]
   sessions: QuizSessionSummary[]
+  stats: QuizStats
 }
 export interface QuizItemResult {
   isCorrect: boolean

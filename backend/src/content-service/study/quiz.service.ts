@@ -13,6 +13,7 @@ import type {
   QuizSessionStatus,
   QuizSessionSummary,
   QuizSessionView,
+  QuizStats,
   StartQuizDto,
 } from '../../contracts/study.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
@@ -25,6 +26,8 @@ import {
   deadlineFor,
   isCorrectAnswer,
   isPastDeadline,
+  mastery,
+  type AnswerRecord,
   pickQuestions,
   pickWarnings,
   revealsResult,
@@ -32,6 +35,8 @@ import {
   quizDuration,
   quizScore,
   quizSettings,
+  recipeOf,
+  recipeStats,
   shuffle,
   timeSpent,
 } from './quiz-rules.js';
@@ -49,7 +54,7 @@ const HISTORY_LIMIT = 30;
 export class QuizService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  /** Recetas, capítulos con preguntas aprobadas e historial de pruebas del material. */
+  /** Recetas, capítulos con preguntas aprobadas, historial y estadística de dominio del material. */
   overview(ownerId: string, materialId: string): Promise<QuizOverview> {
     return this.dataSource.transaction(async (m) => {
       const material = await ownedMaterial(m, ownerId, materialId);
@@ -74,6 +79,7 @@ export class QuizService {
         })),
         blueprints: blueprints.map(blueprintView),
         sessions: sessions.map((s) => sessionSummary(s, answered.get(s.id) ?? 0)),
+        stats: await quizStats(m, ownerId, material.id, bank.chapters),
       };
     });
   }
@@ -180,7 +186,7 @@ export class QuizService {
         materialId: original.materialId,
         blueprintId: null,
         name: repeatName(original.name),
-        config: { ...config, questionCount: current.length },
+        config: { ...config, questionCount: current.length, originBlueprintId: recipeOf(original.blueprintId, original.config) },
         questions: shuffle(current),
         warnings: missing ? [`${missing} pregunta(s) de la prueba original ya no están aprobadas en el banco y no se repiten.`] : [],
       });
@@ -368,7 +374,86 @@ const sessionSummary = (s: QuizSession, answered: number): QuizSessionSummary =>
   correctCount: s.status === 'in_progress' && quizSettings(s.config?.settings).feedbackMode === 'end' ? null : s.correctCount,
   score: s.status === 'in_progress' ? null : s.score,
   durationSeconds: s.status === 'in_progress' ? null : quizDuration(s.startedAt, s.submittedAt),
+  scopeNodeIds: s.config?.scopeNodeIds ?? [],
+  recipeId: recipeOf(s.blueprintId, s.config),
 });
+
+// ---------- Estadística ----------
+
+const CLOSED: QuizSessionStatus[] = ['submitted', 'expired'];
+
+/**
+ * Dominio por capítulo y por concepto con todas las respuestas de las pruebas cerradas del
+ * material (las sin responder cuentan como incorrectas, igual que en la nota), e intentos por receta.
+ */
+async function quizStats(
+  m: EntityManager,
+  ownerId: string,
+  materialId: string,
+  chapters: { nodeId: string; number: number | null; title: string; approved: number }[],
+): Promise<QuizStats> {
+  const closed = await m.find(QuizSession, {
+    where: { ownerId, materialId, status: In(CLOSED) },
+    select: { id: true, blueprintId: true, config: true, startedAt: true, score: true },
+  });
+  const rows = closed.length
+    ? await m
+        .createQueryBuilder(QuizSessionItem, 'i')
+        .innerJoin(QuizSession, 's', 's.id = i.sessionId')
+        .innerJoin(Question, 'q', 'q.id = i.questionId')
+        .select('i.questionId', 'questionId')
+        .addSelect('q.nodeId', 'nodeId')
+        .addSelect('i.isCorrect', 'isCorrect')
+        .addSelect('COALESCE(i.answeredAt, s.submittedAt, s.startedAt)', 'at')
+        .where('s.ownerId = :ownerId', { ownerId })
+        .andWhere('s.materialId = :materialId', { materialId })
+        .andWhere('s.status IN (:...closed)', { closed: CLOSED })
+        .getRawMany<{ questionId: string; nodeId: string | null; isCorrect: boolean | null; at: Date | string }>()
+    : [];
+  const answers = rows.map((r) => ({ questionId: r.questionId, nodeId: r.nodeId, record: { correct: r.isCorrect === true, at: new Date(r.at) } }));
+
+  const byNode = new Map<string, { records: AnswerRecord[]; seen: Set<string> }>();
+  for (const a of answers) {
+    if (!a.nodeId) continue;
+    const entry = byNode.get(a.nodeId) ?? { records: [], seen: new Set<string>() };
+    entry.records.push(a.record);
+    entry.seen.add(a.questionId);
+    byNode.set(a.nodeId, entry);
+  }
+
+  const questionIds = [...new Set(answers.map((a) => a.questionId))];
+  const links = questionIds.length ? await m.find(QuestionConcept, { where: { questionId: In(questionIds) } }) : [];
+  const concepts = links.length ? await m.find(Concept, { where: { id: In([...new Set(links.map((l) => l.conceptId))]) } }) : [];
+  const conceptsOf = new Map<string, string[]>();
+  for (const l of links) conceptsOf.set(l.questionId, [...(conceptsOf.get(l.questionId) ?? []), l.conceptId]);
+  const byConcept = new Map<string, AnswerRecord[]>();
+  for (const a of answers) {
+    for (const conceptId of conceptsOf.get(a.questionId) ?? []) byConcept.set(conceptId, [...(byConcept.get(conceptId) ?? []), a.record]);
+  }
+
+  return {
+    closedSessions: closed.length,
+    answered: answers.length,
+    correct: answers.filter((a) => a.record.correct).length,
+    // Los capítulos con preguntas aprobadas o con respuestas (aunque ya no tengan aprobadas).
+    chapters: chapters
+      .filter((c) => c.approved > 0 || byNode.has(c.nodeId))
+      .map((c) => ({
+        nodeId: c.nodeId,
+        number: c.number,
+        title: c.title,
+        approved: c.approved,
+        seen: byNode.get(c.nodeId)?.seen.size ?? 0,
+        ...mastery(byNode.get(c.nodeId)?.records ?? []),
+      })),
+    concepts: concepts
+      .filter((c) => c.reviewStatus !== 'retired')
+      .map((c) => ({ conceptId: c.id, name: c.name, nodeId: c.nodeId, sourceRefs: c.sourceRefs, ...mastery(byConcept.get(c.id) ?? []) })),
+    recipes: recipeStats(
+      closed.map((s) => ({ id: s.id, recipeId: recipeOf(s.blueprintId, s.config), startedAt: s.startedAt, score: s.score ?? 0 })),
+    ),
+  };
+}
 
 /**
  * La prueba como la ve la interfaz. Las alternativas van en el orden sorteado y sin decir cuál
