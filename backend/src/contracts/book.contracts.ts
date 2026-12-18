@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import type { JobStatus, SourceStatus } from './content.contracts.js';
 import type { ChapterArtifactView } from './studio.contracts.js';
 
@@ -104,6 +104,8 @@ export interface BookView {
 }
 
 export interface BookConfirmResult {
+  /** Nodos de la estructura anterior que se borraron (solo con `replace`). */
+  removed: number;
   parts: { created: number; updated: number };
   chapters: { created: number; updated: number };
   sources: { created: number; updated: number; unchanged: number; kept: number };
@@ -145,6 +147,8 @@ export class BookPartDto {
 export class ConfirmBookDto {
   @IsArray() @ValidateNested({ each: true }) @Type(() => BookPartDto) parts: BookPartDto[];
   @IsArray() @ValidateNested({ each: true }) @Type(() => BookChapterDto) chapters: BookChapterDto[];
+  /** Borra antes la estructura actual (con sus textos y trabajos en cola); 409 si ya tiene contenido propio. */
+  @IsOptional() @IsBoolean() replace?: boolean;
 }
 
 /** Índice pegado (D12-d): las páginas son las impresas; `offset` se suma si el PDF no trae etiquetas. */

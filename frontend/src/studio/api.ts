@@ -568,6 +568,8 @@ export interface ParsedToc {
   warnings: string[]
 }
 export interface BookConfirmResult {
+  /** Nodos de la estructura anterior que se borraron (solo al reemplazar). */
+  removed: number
   parts: { created: number; updated: number }
   chapters: { created: number; updated: number }
   sources: { created: number; updated: number; unchanged: number; kept: number }
@@ -776,8 +778,9 @@ export const studioApi = {
   /** Rearma el texto de los capítulos (por número; vacío = todos) y los vuelve a poner en cola. */
   rebuildBook: (materialId: string, chapters: number[]) =>
     request<BookConfirmResult>(`/materials/${materialId}/book/rebuild`, json('POST', chapters.length ? { chapters } : {})),
-  confirmBook: (materialId: string, outline: BookOutline) =>
-    request<BookConfirmResult>(`/materials/${materialId}/book/confirm`, json('POST', outline)),
+  /** Con `replace` se borra antes la estructura actual (409 si ya tiene contenido propio). */
+  confirmBook: (materialId: string, outline: BookOutline, replace = false) =>
+    request<BookConfirmResult>(`/materials/${materialId}/book/confirm`, json('POST', replace ? { ...outline, replace } : outline)),
   /** Vuelve a armar la guía de estudio y la pone en cola. */
   bookStudyGuide: (materialId: string) => request<BookQueueResult>(`/materials/${materialId}/book/study-guide`, json('POST')),
   /** Preguntas guía de capítulos ya procesados (por número; vacío = los que no las tienen). */

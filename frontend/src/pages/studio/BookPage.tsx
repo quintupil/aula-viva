@@ -69,6 +69,7 @@ export function BookPage() {
   const [upload, setUpload] = useState<{ name: string; fraction: number; abort: () => void } | null>(null)
   const [result, setResult] = useState<BookConfirmResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const [replace, setReplace] = useState(false)
 
   useEffect(() => {
     if (!materialId) return
@@ -124,8 +125,9 @@ export function BookPage() {
     if (!draft) return
     setBusy(true)
     try {
-      const res = await studioApi.confirmBook(materialId, draft)
+      const res = await studioApi.confirmBook(materialId, draft, replace)
       setResult(res)
+      setReplace(false)
       setFlash({
         kind: 'ok',
         message: `Estructura guardada: ${res.jobs} capítulo(s) a la cola${res.studyGuide ? ' y la guía de estudio' : ''}.`,
@@ -295,10 +297,22 @@ export function BookPage() {
               <h2 className="mb-2 font-semibold">3. Confirmar</h2>
               <p className="mb-3 text-sm text-slate-500">
                 Se crean o actualizan los nodos por número. Un {view.levels.child.toLowerCase()} ya procesado conserva su texto. Los nodos
-                que no están en la lista no se borran.
+                que no están en la lista no se borran, salvo que reemplaces la estructura.
               </p>
+              {chapterCount(view.current) > 0 && (
+                <label className="mb-3 flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={replace} disabled={busy} onChange={(e) => setReplace(e.target.checked)} />
+                  <span>
+                    Reemplazar la estructura actual ({chapterCount(view.current)})
+                    <span className="block text-xs text-slate-500">
+                      Borra los nodos actuales, sus textos y sus trabajos en cola, y crea los de la lista desde el PDF que ya está
+                      cargado. Si algún nodo tiene traducción, notas, adjuntos, preguntas o avance de lectura, no se cambia nada.
+                    </span>
+                  </span>
+                </label>
+              )}
               <button type="button" className={primaryButton} disabled={busy} onClick={() => void confirm()}>
-                {busy ? 'Guardando…' : `Confirmar ${chapterCount(draft)} ${view.levels.child.toLowerCase()}(s)`}
+                {busy ? 'Guardando…' : `${replace ? 'Reemplazar por' : 'Confirmar'} ${chapterCount(draft)} ${view.levels.child.toLowerCase()}(s)`}
               </button>
               {result && <ConfirmSummary result={result} />}
             </Card>
@@ -508,6 +522,7 @@ function ConfirmSummary({ result }: { result: BookConfirmResult }) {
   return (
     <div className="mt-4 text-sm">
       <p>
+        {result.removed > 0 && `Estructura anterior: ${result.removed} nodos borrados · `}
         Partes: {result.parts.created} nuevas, {result.parts.updated} actualizadas · Capítulos: {result.chapters.created} nuevos,{' '}
         {result.chapters.updated} actualizados · Textos: {s.created} nuevos, {s.updated} cambiados, {s.unchanged} iguales, {s.kept}{' '}
         conservados · {result.jobs} a la cola{result.studyGuide ? ' · guía de estudio a la cola' : ''}.

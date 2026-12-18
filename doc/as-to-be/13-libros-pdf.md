@@ -148,6 +148,14 @@ Pendiente o conocido:
 - Un capítulo suelto (sin parte, como un prólogo) se guarda, pero el catálogo de la fase 1 solo muestra los capítulos dentro de una sección.
 - En la página del capítulo, la traducción aparece bajo el título «Síntesis».
 
+### Reemplazar la estructura (2026-12-12)
+
+Si el índice del PDF trae un nivel de más (en LB-002, los capítulos quedaron como partes y sus secciones como 154 capítulos), confirmar otro índice no basta: los nodos se combinan por número y los que sobran se conservan. Por eso `POST …/book/confirm` acepta `replace: true` (la casilla «Reemplazar la estructura actual» en la página del libro):
+
+- En una sola transacción borra todos los nodos del material, sus textos y sus trabajos en cola, y crea los nuevos desde `source_pages`. No hay que subir ni volver a leer el PDF.
+- Responde 409, sin cambiar nada, si algún nodo tiene algo que no se puede rearmar: un trabajo tomado, artefactos o notas, adjuntos, avance de lectura, preguntas o conceptos, o un recurso procesado o cargado a mano.
+- La guía de estudio se rearma y se encola aunque ya exista, porque sale de la estructura.
+
 ## Iteración 2: estudio del libro (2026-12-11)
 
 Decisiones (aprobadas el 2026-12-11, la recomendación de cada una):

@@ -34,7 +34,7 @@ import { enqueueSummary } from '../studio/queue.service.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
 import { levelIndex, textSourceKind } from '../studio/template-rules.js';
 import { nodeSlug } from '../studio/text-rules.js';
-import { chapterText, outlineErrors, outlineRequestText, type PageImageRef, parseBookToc, studyGuideText } from './book-rules.js';
+import { chapterText, outlineErrors, outlineRequestText, type PageImageRef, parseBookToc, replaceBlockedMessage, type ReplaceBlocker, studyGuideText } from './book-rules.js';
 
 const DEFAULT_LEASE_SECONDS = 900;
 const WORKER_TASKS = ['extract_pdf_outline'] as const;
@@ -46,6 +46,7 @@ const ROLE_TITLES: Record<BookSourceRole, string> = {
   outline_request: 'Índice del libro (para Claude Code)',
 };
 const emptyResult = (): BookConfirmResult => ({
+  removed: 0,
   parts: { created: 0, updated: 0 },
   chapters: { created: 0, updated: 0 },
   sources: { created: 0, updated: 0, unchanged: 0, kept: 0 },
@@ -209,7 +210,8 @@ export class BookService {
    * Confirma la estructura (D12-c): crea o actualiza las partes y los capítulos (se combinan por
    * número, como el temario pegado), les pone sus páginas y arma el texto de cada capítulo desde
    * `source_pages`, en un recurso hijo del PDF con su trabajo en cola. Un capítulo cuyo texto ya
-   * se procesó no se toca. Los nodos que no vienen en la lista se conservan.
+   * se procesó no se toca. Los nodos que no vienen en la lista se conservan, salvo con `replace`:
+   * ahí se borra antes toda la estructura (sirve para un índice mal importado), sin volver al PDF.
    */
   confirm(ownerId: string, materialId: string, dto: ConfirmBookDto): Promise<BookConfirmResult> {
     return this.dataSource.transaction(async (m) => {
@@ -223,7 +225,12 @@ export class BookService {
       const errors = outlineErrors(outline, pageCount);
       if (errors.length) throw rpcError(400, errors.join(' '));
 
+      if (dto.replace && !outline.chapters.length && !outline.parts.some((p) => p.chapters.length)) {
+        throw rpcError(400, 'La estructura nueva no tiene capítulos.');
+      }
+
       const result = emptyResult();
+      if (dto.replace) result.removed = await this.clearOutline(m, material.id);
       const nodes = await m.find(OutlineNode, { where: { materialId: material.id } });
       const byKindNumber = new Map(nodes.map((n) => [`${n.kind}:${n.number}`, n]));
       const kind = textSourceKind(template.levels[levelIndex(template.levels, child.kind)]) ?? 'text';
@@ -270,10 +277,46 @@ export class BookService {
         await chapterSource(node, chapter);
       }
       // Iteración 2: la guía de estudio sale de la estructura confirmada (con los nodos que ya había).
-      const guide = await this.writeStudyGuideSource(m, ctx, await currentOutline(m, material.id, top, child), false);
+      const guide = await this.writeStudyGuideSource(m, ctx, await currentOutline(m, material.id, top, child), dto.replace === true);
       result.studyGuide = guide === 'queued';
       return result;
     });
+  }
+
+  /**
+   * Borra la estructura del material con los textos de sus capítulos y sus trabajos en cola. Esos
+   * textos se vuelven a armar desde `source_pages`; lo demás no, así que se niega (409) si algún
+   * nodo tiene algo propio: artefactos, adjuntos, lecturas, preguntas o un texto procesado o ajeno
+   * al PDF. Los trabajos se bloquean primero para que nadie tome uno mientras se borra.
+   */
+  private async clearOutline(m: EntityManager, materialId: string): Promise<number> {
+    await m.query(`SELECT "id" FROM "content"."processing_jobs" WHERE "material_id" = $1 ORDER BY "id" FOR UPDATE`, [materialId]);
+    const blockers: ReplaceBlocker[] = await m.query(
+      `SELECT * FROM (
+         SELECT n."title", n."number", CASE
+           WHEN EXISTS (SELECT 1 FROM "content"."processing_jobs" j WHERE j."node_id" = n."id" AND j."status" = 'claimed') THEN 'se está procesando'
+           WHEN EXISTS (SELECT 1 FROM "content"."artifacts" a WHERE a."node_id" = n."id") THEN 'tiene artefactos o notas'
+           WHEN EXISTS (SELECT 1 FROM "content"."attachments" t WHERE t."node_id" = n."id") THEN 'tiene adjuntos'
+           WHEN n."read_at" IS NOT NULL
+             OR EXISTS (SELECT 1 FROM "content"."reading_sessions" r WHERE r."node_id" = n."id") THEN 'tiene avance de lectura'
+           WHEN EXISTS (SELECT 1 FROM "content"."questions" q WHERE q."node_id" = n."id")
+             OR EXISTS (SELECT 1 FROM "content"."concepts" c WHERE c."node_id" = n."id") THEN 'tiene preguntas o conceptos'
+           WHEN EXISTS (SELECT 1 FROM "content"."sources" s WHERE s."node_id" = n."id"
+             AND (s."parent_source_id" IS NULL OR s."status" IN ('processing', 'processed', 'approved'))) THEN 'tiene un recurso procesado o cargado a mano'
+         END AS "reason"
+         FROM "content"."outline_nodes" n WHERE n."material_id" = $1
+       ) x WHERE x."reason" IS NOT NULL ORDER BY x."number"`,
+      [materialId],
+    );
+    const blocked = replaceBlockedMessage(blockers);
+    if (blocked) throw rpcError(409, blocked);
+    const ids = (await m.find(OutlineNode, { where: { materialId }, select: { id: true } })).map((n) => n.id);
+    if (!ids.length) return 0;
+    // Los trabajos de un recurso se van con él (FK en cascada); los demás del nodo, aparte.
+    await m.delete(ProcessingJob, { nodeId: In(ids) });
+    await m.delete(Source, { nodeId: In(ids) });
+    await m.delete(OutlineNode, { id: In(ids) });
+    return ids.length;
   }
 
   /**

@@ -159,6 +159,20 @@ export function outlineErrors(outline: BookOutline, pageCount: number): string[]
   return errors;
 }
 
+/** Un nodo que no se puede borrar al reemplazar la estructura, y qué se perdería. */
+export interface ReplaceBlocker {
+  title: string;
+  reason: string;
+}
+
+/** Por qué no se puede reemplazar la estructura (null si se puede): nombra a lo sumo 5 nodos. */
+export function replaceBlockedMessage(blockers: ReplaceBlocker[]): string | null {
+  if (!blockers.length) return null;
+  const shown = blockers.slice(0, 5).map((b) => `«${b.title}» (${b.reason})`);
+  const rest = blockers.length - shown.length;
+  return `No se puede reemplazar la estructura: se perdería contenido de ${shown.join(', ')}${rest > 0 ? ` y ${rest} más` : ''}. No se cambió nada.`;
+}
+
 /** Imagen de una página, con la URL con que la sirve el gateway. */
 export interface PageImageRef {
   page: number;

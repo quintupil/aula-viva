@@ -14,6 +14,7 @@ import {
   outlineFromProposal,
   outlineRequestText,
   parseBookToc,
+  replaceBlockedMessage,
   studyGuideText,
   withClosedRanges,
 } from './book-rules.js';
@@ -71,6 +72,20 @@ describe('parseBookToc', () => {
       [2, 19, 20],
     ]);
     expect(warnings[0]).toMatch(/fuera del PDF/);
+  });
+});
+
+describe('replaceBlockedMessage', () => {
+  it('sin nodos con contenido propio, se puede reemplazar', () => {
+    expect(replaceBlockedMessage([])).toBeNull();
+  });
+
+  it('nombra hasta 5 nodos con su motivo y cuenta el resto', () => {
+    const message = replaceBlockedMessage(Array.from({ length: 7 }, (_, i) => ({ title: `C${i + 1}`, reason: 'tiene adjuntos' })));
+    expect(message).toContain('«C1» (tiene adjuntos)');
+    expect(message).toContain('«C5»');
+    expect(message).not.toContain('«C6»');
+    expect(message).toContain('y 2 más');
   });
 });
 
