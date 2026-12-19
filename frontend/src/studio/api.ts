@@ -39,6 +39,9 @@ export const JOB_TASK_LABELS: Record<string, string> = {
   generate_guiding_questions: 'Generar preguntas guía',
   propose_book_outline: 'Proponer el índice del libro',
   generate_quiz: 'Generar preguntas de prueba',
+  translate_text: 'Traducir el texto',
+  synthesize_text: 'Sintetizar el texto',
+  digest_text: 'Resumir el texto',
 }
 
 export type SourceKind = 'transcript' | 'markdown' | 'pdf' | 'url' | 'text'
@@ -207,7 +210,38 @@ type Created = { id: string; code: string; notebookId: string; notebookSlug: str
 
 // ─── El capítulo (D10) ────────────────────────────────────────────────────────
 
-export type ChapterEditableKind = 'summary' | 'formatted_transcript' | 'guiding_questions'
+/** Textos que se piden a Claude Code desde el texto del capítulo (D15). */
+export type TextKind = 'translation' | 'synthesis' | 'digest'
+export type TextBase = 'text' | 'original'
+export type ChapterEditableKind = 'summary' | 'formatted_transcript' | 'guiding_questions' | TextKind
+
+export interface TextJob {
+  id: string
+  status: JobStatus
+  from: TextBase
+  error: string | null
+  createdAt: string
+  progress: { done: number; total: number } | null
+}
+export interface ChapterTextsView {
+  materialCode: string | null
+  bases: Record<TextBase, { characters: number; spanish: boolean } | null>
+  suggested: Record<TextKind, TextBase | null>
+  texts: Record<TextKind, { text: ChapterArtifact | null; job: TextJob | null }>
+  comparable: 'translation' | 'text' | null
+}
+export interface ComparisonRow {
+  base: string
+  translation: string
+  /** El original cambió después de traducir este párrafo. */
+  baseChanged: boolean
+}
+export interface ComparisonView {
+  base: { kind: TextBase; id: string; version: number | null; editable: boolean; notice: 'changed' | 'old_version' | null }
+  translation: Omit<ChapterArtifact, 'contentMd'> & { kind: 'translation' | 'summary' }
+  exact: boolean
+  rows: ComparisonRow[]
+}
 
 export interface ChapterArtifact {
   id: string
@@ -749,6 +783,13 @@ export const studioApi = {
   /** Guarda la síntesis o la transcripción formateada editadas: versión nueva, aprobada. */
   /** Texto original del capítulo en Markdown, sin guardarlo (D14). */
   chapterOriginal: (nodeId: string) => request<{ contentMd: string; fromPdf: boolean }>(`/nodes/${nodeId}/original`),
+  chapterTexts: (nodeId: string) => request<ChapterTextsView>(`/nodes/${nodeId}/texts`),
+  /** Pone en la cola la traducción, la síntesis o el resumen del capítulo (D15). */
+  requestChapterText: (nodeId: string, kind: TextKind, from: TextBase) =>
+    request<{ jobId: string }>(`/nodes/${nodeId}/texts/${kind}`, json('POST', { from })),
+  chapterComparison: (nodeId: string) => request<ComparisonView>(`/nodes/${nodeId}/comparison`),
+  saveChapterComparison: (nodeId: string, body: { baseId: string; translationId: string; rows: { base: string; translation: string }[] }) =>
+    request<{ baseVersion: number | null; translationVersion: number }>(`/nodes/${nodeId}/comparison`, json('PUT', body)),
   saveChapterArtifact: (nodeId: string, kind: ChapterEditableKind, contentMd: string) =>
     request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}`, json('PUT', { contentMd })),
   createChapterNote: (nodeId: string, contentMd: string) =>

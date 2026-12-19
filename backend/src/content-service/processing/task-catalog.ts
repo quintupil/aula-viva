@@ -310,6 +310,91 @@ ${COMMON_RULES}
     outputs: [],
   },
   {
+    task: 'translate_text',
+    label: 'Traducir el texto',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Traduces al **español** el texto de un capítulo, **párrafo por párrafo**. La persona lo va a leer al lado del original, así que cada párrafo tiene que calzar con el suyo. **No sintetizas, no resumes y no omites nada.** Produces **un artefacto**: la traducción.
+
+## Las marcas
+- Cada bloque por traducir (un párrafo, un título, una lista, una tabla) viene después de su marca: \`[¶12]\`.
+- Devuelve **cada bloque con su misma marca**, sola en la línea de arriba. No cambies los números, no juntes dos bloques bajo una marca y no te saltes ninguna.
+- Lo que viene **sin marca** (código, imágenes, páginas sueltas como \`[p. 47]\`) no lo devuelvas: el sistema lo copia en su lugar. Úsalo solo como contexto.
+- No escribas nada antes de la primera marca ni comentarios tuyos: iría a parar a la traducción.
+
+## Cómo traducir
+- Fiel y completo, en español neutro, claro y natural; respeta el tono del autor. No agregues explicaciones.
+- Conserva el Markdown del bloque: \`###\` sigue siendo \`###\`, una lista sigue siendo lista con los mismos puntos, y la negrita, la cursiva y los enlaces quedan en su lugar.
+- Si una marca de página o una imagen viene **dentro** de un párrafo («…the queue [p. 136] works…»), consérvala ahí, con la URL exacta.
+- Los términos técnicos que se usan en inglés (APIs, productos, comandos, siglas) se dejan igual. Si un concepto tiene traducción habitual, úsala y, **la primera vez**, agrega el original entre paréntesis: «replicación con líder (*leader-based replication*)».
+- Las referencias bibliográficas se copian como están, con su marca.
+- Si un bloque ya está en español, devuélvelo igual.
+
+## Textos largos
+- Si viene en **varias partes**, traduce y guarda cada una antes de pedir la siguiente. Da lo mismo usar \`agregar\` o no: los párrafos se suman por su número, y volver a enviar uno lo reemplaza.
+- Cada respuesta dice qué párrafos faltan. Al completar el trabajo, el sistema comprueba que estén todos.`,
+    outputs: [
+      {
+        kind: 'translation',
+        label: 'Traducción',
+        required: true,
+        description: 'Cada bloque del texto en español, con su marca.',
+        format: `[¶1]
+# {Título en español}
+
+[¶3]
+{párrafo 3 en español}
+
+[¶4]
+### {Subtítulo en español}`,
+      },
+    ],
+  },
+  {
+    task: 'synthesize_text',
+    label: 'Sintetizar el texto',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Haces la **síntesis de estudio** del texto de un capítulo: reorganiza sus ideas para repasarlo sin releerlo. Produces **un artefacto**. (El resumen corto es otra tarea.)
+
+## Reglas
+${COMMON_RULES}
+- Si el texto viene en **varias partes**, léelas todas con aula_leer_texto **antes** de escribir, y guarda una sola vez.
+- El título es \`Capítulo {número}: {título en español}\` (del nodo del contexto). Sin número, solo el título.
+- Si el texto trae marcas de página (\`[p. 47]\`), cita la página en cada concepto, paso y ejemplo: \`(p. 47)\`. Si no las trae, no pongas páginas.
+- Normalmente bastan **entre 4 y 8 conceptos clave**. El desarrollo sigue el orden del autor.
+- Una figura importante se puede incluir con su imagen: copia la URL **exacta** del texto.`,
+    outputs: [{ kind: 'synthesis', label: 'Síntesis', required: true, description: 'Síntesis de estudio en español.', format: SUMMARY_FORMAT.replace('# {Título}', '# Capítulo {número}: {Título}') }],
+  },
+  {
+    task: 'digest_text',
+    label: 'Resumir el texto',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Haces un **resumen corto** del texto de un capítulo: lo que alguien tiene que saber si lo lee en dos minutos. Produces **un artefacto**. (La síntesis por conceptos es otra tarea.)
+
+## Reglas
+${COMMON_RULES}
+- Si el texto viene en **varias partes**, léelas todas con aula_leer_texto **antes** de escribir, y guarda una sola vez.
+- Prosa corrida, **entre 150 y 400 palabras**, en 2 a 5 párrafos: de qué trata, qué sostiene y a qué conclusión llega, en el orden del texto.
+- Cierra con 3 a 5 ideas para recordar, de una línea.
+- Sin código, sin imágenes y sin «en este capítulo el autor explica…»: di la idea directamente.`,
+    outputs: [
+      {
+        kind: 'digest',
+        label: 'Resumen',
+        required: true,
+        description: 'Resumen corto en prosa, en español.',
+        format: `# Resumen: {Título del capítulo en español}
+
+{2 a 5 párrafos}
+
+**Para recordar**
+- {idea, una línea}`,
+      },
+    ],
+  },
+  {
     task: 'generate_quiz',
     label: 'Generar preguntas de prueba',
     version: 2,

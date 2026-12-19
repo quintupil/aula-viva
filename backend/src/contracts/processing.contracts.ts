@@ -102,6 +102,8 @@ export interface SavedArtifactView {
   replaced: boolean;
   /** Largo del borrador después de guardar (al agregar, el acumulado). */
   characters: number;
+  /** Solo en `translate_text`: qué párrafos faltan y cuáles conviene revisar. */
+  notice?: string;
 }
 
 export interface CompleteJobDto {

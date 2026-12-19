@@ -1116,6 +1116,97 @@
           }
         },
         {
+          "name": "Textos a pedido del capítulo (D15)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/texts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "texts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pedir traducción, síntesis o resumen",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"original\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/texts/translation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "texts",
+                "translation"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Comparar el original y la traducción",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/comparison",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "comparison"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Guardar la comparación",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseId\": \"{{artifactId}}\",\n  \"translationId\": \"{{artifactId}}\",\n  \"rows\": [\n    {\n      \"base\": \"# Title\",\n      \"translation\": \"# Título\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/comparison",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "comparison"
+              ]
+            }
+          }
+        },
+        {
           "name": "Editar nodo",
           "request": {
             "method": "PATCH",

@@ -14,6 +14,7 @@ import { ProcessingService } from './processing/processing.service.js';
 import { AttachmentService } from './studio/attachment.service.js';
 import { ChapterService } from './studio/chapter.service.js';
 import { ReadingService } from './studio/reading.service.js';
+import { TextService } from './studio/text.service.js';
 import { ProgressService } from './progress/progress.service.js';
 import { BookController } from './book/book.controller.js';
 import { BookService } from './book/book.service.js';
@@ -40,6 +41,7 @@ import { QuizSessions1797900000000 } from './migrations/1797900000000-quiz-sessi
 import { GuidingQuestionsKeepSource1798000000000 } from './migrations/1798000000000-guiding-questions-keep-source.js';
 import { RelinkBookImages1798100000000 } from './migrations/1798100000000-relink-book-images.js';
 import { Labs1798200000000 } from './migrations/1798200000000-labs.js';
+import { ChapterTexts1798300000000 } from './migrations/1798300000000-chapter-texts.js';
 import { QuestionBankService, QuestionEditService } from './study/question-bank.service.js';
 import { QuizService } from './study/quiz.service.js';
 import { StudyController } from './study/study.controller.js';
@@ -80,6 +82,7 @@ import { StudyController } from './study/study.controller.js';
           GuidingQuestionsKeepSource1798000000000,
           RelinkBookImages1798100000000,
           Labs1798200000000,
+          ChapterTexts1798300000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
@@ -104,6 +107,7 @@ import { StudyController } from './study/study.controller.js';
     ChapterService,
     AttachmentService,
     ReadingService,
+    TextService,
     ProgressService,
     BookService,
     ProcessingService,

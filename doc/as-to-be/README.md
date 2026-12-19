@@ -27,6 +27,7 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [13-libros-pdf.md](13-libros-pdf.md) | Fase 4, D12 (iteraciones 1 y 2 implementadas): libros en PDF, con worker, estructura desde el índice, traducción de capítulos, guía de estudio y preguntas guía. |
 | [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md) | Fase 6, D13 (iteraciones 1 a 3 implementadas): banco de preguntas con alternativas y feedback, pruebas configurables con tiempo y medición del dominio por concepto. |
 | [15-escribir-sin-el-modelo.md](15-escribir-sin-el-modelo.md) | D14 (iteraciones 1 y 2 implementadas): escribir capítulos y laboratorios en la web, con imágenes entre párrafos, o partir del texto original del PDF, sin gastar tokens. |
+| [16-textos-del-capitulo.md](16-textos-del-capitulo.md) | D15 (implementado): traducir, sintetizar o resumir un capítulo a pedido, y comparar el original con su traducción en dos editores. |
 
 ## Resumen de la propuesta
 

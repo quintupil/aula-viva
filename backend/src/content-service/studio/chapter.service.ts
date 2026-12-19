@@ -16,6 +16,7 @@ import { artifactTitle, cleanArtifactMarkdown } from '../processing/processing-r
 import { AttachmentService } from './attachment.service.js';
 import { chapterSaveAction, noteCreationDates } from './chapter-rules.js';
 import { hasPageMarks, originalToMarkdown } from './original-rules.js';
+import { carryTranslation, translationJson } from './translation-rules.js';
 import { ownedNode, templateOf } from './ownership.js';
 import { chapterReading } from './reading.service.js';
 import { ReviewService } from './review.service.js';
@@ -105,7 +106,7 @@ export class ChapterService {
   }
 
   /** Guarda la síntesis o la transcripción formateada editadas a mano (reglas en `chapterSaveAction`). */
-  async saveArtifact(ownerId: string, nodeId: string, kind: ChapterEditableKind, contentMd: string) {
+  async saveArtifact(ownerId: string, nodeId: string, kind: ChapterEditableKind, contentMd: string, contentJson?: unknown) {
     const text = cleanArtifactMarkdown(contentMd);
     const checksum = sha256(text);
     const { node } = await ownedNode(this.dataSource.manager, ownerId, nodeId);
@@ -113,7 +114,7 @@ export class ChapterService {
     const action = chapterSaveAction(found, checksum);
 
     if (found && action === 'approveDraft') {
-      const approved = await this.review.approve(ownerId, found.id, text);
+      const approved = await this.review.approve(ownerId, found.id, text, contentJson);
       return { id: approved.id, version: approved.version, action };
     }
     if (found && action === 'unchanged') return { id: found.id, version: found.version, action };
@@ -136,9 +137,9 @@ export class ChapterService {
             kind,
             slug: current?.slug ?? node.slug,
             // La síntesis lleva el título del capítulo (como en la migración y en la cola).
-            title: current?.title ?? (kind === 'summary' ? node.title : artifactTitle(undefined, text, node.title)),
+            title: current?.title ?? (['summary', 'translation', 'synthesis', 'digest'].includes(kind) ? node.title : artifactTitle(undefined, text, node.title)),
             contentMd: text,
-            contentJson: null,
+            contentJson: contentJson ?? carryTranslation(current?.contentJson ?? null, current?.contentMd ?? '', text),
             version: (current?.version ?? 0) + 1,
             isCurrent: true,
             reviewStatus: 'approved',
@@ -163,7 +164,8 @@ export class ChapterService {
     const m = this.dataSource.manager;
     const { node } = await ownedNode(m, ownerId, nodeId);
     const rows = await m.find(Artifact, { where: { nodeId: node.id, kind }, order: { version: 'DESC' } });
-    return rows.map(versionView);
+    // Una traducción a medias todavía no es una versión.
+    return rows.filter((a) => !translationJson(a.contentJson)?.segments).map(versionView);
   }
 
   /**
@@ -180,7 +182,8 @@ export class ChapterService {
     if (current?.reviewStatus === 'draft') {
       throw rpcError(409, 'Hay un borrador pendiente de revisión: apruébalo o descártalo antes de restaurar otra versión.');
     }
-    return this.saveArtifact(ownerId, nodeId, kind, target.contentMd ?? '');
+    if (translationJson(target.contentJson)?.segments) throw rpcError(409, 'Esa traducción quedó a medias: no se puede restaurar.');
+    return this.saveArtifact(ownerId, nodeId, kind, target.contentMd ?? '', target.contentJson ?? undefined);
   }
 }
 

@@ -315,7 +315,7 @@ export async function bankSummary(m: EntityManager, material: Material): Promise
     .getRawMany<{ nodeId: string | null }>();
   const queued = await m.find(ProcessingJob, { where: { materialId: material.id, task: 'generate_quiz', status: ACTIVE }, select: { nodeId: true } });
   // Otro trabajo activo en el texto del capítulo (traducción, preguntas guía) bloquea `generate_quiz`.
-  const busy = await m.find(ProcessingJob, { where: { materialId: material.id, task: Not('generate_quiz'), status: ACTIVE }, select: { nodeId: true, task: true } });
+  const busy = await m.find(ProcessingJob, { where: { materialId: material.id, task: Not('generate_quiz'), sourceId: Not(IsNull()), status: ACTIVE }, select: { nodeId: true, task: true } });
   const busyWith = new Map(busy.filter((j) => j.nodeId).map((j) => [j.nodeId!, j.task]));
   const written = await m.find(Artifact, {
     where: { materialId: material.id, kind: 'summary', isCurrent: true, reviewStatus: 'approved', nodeId: Not(IsNull()) },

@@ -1,6 +1,6 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { ContentPatterns, type OwnedPayload, type PersonalKind } from '../../contracts/content.contracts.js';
+import { ContentPatterns, type OwnedPayload, type PersonalKind, type TextKind } from '../../contracts/content.contracts.js';
 import type {
   ApproveArtifactDto,
   ChapterEditableKind,
@@ -17,8 +17,10 @@ import type {
   ReadingBeatDto,
   RegisterFilePayload,
   ReorderAttachmentsDto,
+  RequestTextDto,
   ReviewQueryDto,
   SaveChapterArtifactDto,
+  SaveComparisonDto,
   UpdateAttachmentDto,
   StartMaterialDto,
   UpdateMaterialDto,
@@ -29,6 +31,7 @@ import type { CreateTemplateDto, UpdateTemplateDto } from '../../contracts/templ
 import { type AttachmentScope, AttachmentService } from './attachment.service.js';
 import { ChapterService } from './chapter.service.js';
 import { ReadingService } from './reading.service.js';
+import { TextService } from './text.service.js';
 import { ProgressService } from '../progress/progress.service.js';
 import { NoteService } from './note.service.js';
 import { NotebookService } from './notebook.service.js';
@@ -55,6 +58,7 @@ export class StudioController {
     private readonly attachments: AttachmentService,
     private readonly reading: ReadingService,
     private readonly progress: ProgressService,
+    private readonly texts: TextService,
   ) {}
 
   @MessagePattern(ContentPatterns.categoryCreate)
@@ -147,6 +151,26 @@ export class StudioController {
   @MessagePattern(ContentPatterns.chapterOriginal)
   chapterOriginal(@Payload() { ownerId, id }: WithId) {
     return this.chapters.original(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.chapterTexts)
+  chapterTexts(@Payload() { ownerId, id }: WithId) {
+    return this.texts.texts(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.chapterTextRequest)
+  requestChapterText(@Payload() { ownerId, id, kind, dto }: WithId & { kind: TextKind; dto: RequestTextDto }) {
+    return this.texts.request(ownerId, id, kind, dto);
+  }
+
+  @MessagePattern(ContentPatterns.chapterComparison)
+  chapterComparison(@Payload() { ownerId, id }: WithId) {
+    return this.texts.comparison(ownerId, id);
+  }
+
+  @MessagePattern(ContentPatterns.chapterComparisonSave)
+  saveChapterComparison(@Payload() { ownerId, id, dto }: WithId & { dto: SaveComparisonDto }) {
+    return this.texts.saveComparison(ownerId, id, dto);
   }
 
   @MessagePattern(ContentPatterns.chapterNoteCreate)

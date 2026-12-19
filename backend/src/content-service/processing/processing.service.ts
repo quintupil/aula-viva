@@ -27,6 +27,8 @@ import { isNoOutlineWarning, outlineFromProposal } from '../book/book-rules.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Material, MaterialTemplate, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
 import { ownedJob } from '../studio/ownership.js';
+import { mergeTranslation, originalForJob } from '../studio/text.service.js';
+import { markBlocks, parseSegments, ranges, splitBlocks, type TranslationBase, translationJson } from '../studio/translation-rules.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
 import { bankContext, countJobDrafts, discardJobQuestions, saveJobQuestions } from '../study/question-bank.service.js';
 import {
@@ -165,6 +167,8 @@ export class ProcessingService {
         startedAt: now,
         finishedAt: null,
         error: null,
+        // El avance de un intento anterior ya no vale: sus borradores se descartaron.
+        payload: { ...job.payload, progress: undefined },
       });
       await m.save(job);
       if (source.status !== null && !keepsSourceStatus(job.task)) {
@@ -223,6 +227,7 @@ export class ProcessingService {
       const job = await this.activeJob(m, ownerId, dto.jobId);
       const template = taskTemplate(job.task)!;
       assertOutputKind(template, dto.kind);
+      if (job.task === 'translate_text') return this.saveTranslation(m, job, dto);
       let contentMd = cleanArtifactMarkdown(dto.contentMd);
       const node = job.nodeId ? await m.findOne(OutlineNode, { where: { id: job.nodeId } }) : null;
       const source = job.sourceId ? await m.findOne(Source, { where: { id: job.sourceId } }) : null;
@@ -276,6 +281,69 @@ export class ProcessingService {
     });
   }
 
+  /**
+   * `translate_text` (D15): la entrega son párrafos con su marca `[¶12]`. Se suman a los ya
+   * guardados y el sistema arma el texto, copiando lo que no se traduce. Cada párrafo queda
+   * calzado con el suyo del original.
+   */
+  private async saveTranslation(m: EntityManager, job: ProcessingJob, dto: SaveArtifactDto): Promise<SavedArtifactView> {
+    const base = await baseText(m, job);
+    if (!base) throw rpcError(409, 'El texto de ese trabajo ya no existe.');
+    const { segments, errors, short } = parseSegments(cleanArtifactMarkdown(dto.contentMd), splitBlocks(base.rawText ?? ''));
+    if (errors.length) throw rpcError(400, `No se guardó nada. Corrige y vuelve a llamar:\n- ${errors.slice(0, 30).join('\n- ')}`);
+
+    const own = await m.findOne(Artifact, { where: { jobId: job.id, kind: 'translation', isCurrent: true, reviewStatus: 'draft' } });
+    const origin: TranslationBase = job.payload.from === 'original' ? { from: 'original', sourceId: base.id } : { from: 'text', artifactId: base.id };
+    const merged = mergeTranslation(base.rawText ?? '', own?.contentJson, origin, segments);
+    const content = { contentMd: merged.contentMd, contentJson: merged.json, checksum: sha256(merged.contentMd) };
+    await m.update(ProcessingJob, { id: job.id }, {
+      leaseUntil: leaseUntil(new Date(), this.leaseSeconds),
+      payload: { ...job.payload, progress: { done: merged.total - merged.missing.length, total: merged.total } } as object,
+    });
+    const notice = [
+      merged.missing.length ? `Faltan ${merged.missing.length} párrafo(s): ${ranges(merged.missing)}.` : 'Están todos los párrafos: ya puedes completar el trabajo.',
+      ...(short.length ? [`Revisa que no estén resumidos: ${ranges(short)} quedaron mucho más cortos que el original.`] : []),
+    ].join(' ');
+    if (own) {
+      await m.update(Artifact, { id: own.id }, content as object);
+      return { id: own.id, kind: 'translation', version: own.version, reviewStatus: 'draft', replaced: false, characters: merged.contentMd.length, notice };
+    }
+    const scope = { materialId: job.materialId, kind: 'translation' as const, nodeId: job.nodeId ?? IsNull() };
+    const last = await m.findOne(Artifact, { where: scope, order: { version: 'DESC' } });
+    await m.update(Artifact, { ...scope, isCurrent: true }, { isCurrent: false });
+    const node = job.nodeId ? await m.findOne(OutlineNode, { where: { id: job.nodeId } }) : null;
+    const saved = await m.save(
+      m.create(Artifact, {
+        ...content,
+        materialId: job.materialId,
+        notebookId: null,
+        nodeId: job.nodeId,
+        sourceId: null,
+        jobId: job.id,
+        kind: 'translation',
+        slug: node?.slug ?? last?.slug ?? null,
+        title: artifactTitle(dto.title, '', node?.title ?? base.title),
+        version: (last?.version ?? 0) + 1,
+        isCurrent: true,
+        reviewStatus: 'draft',
+        generatedBy: 'claude_code',
+        sourceRefs: null,
+        originPath: null,
+      }),
+    );
+    return { id: saved.id, kind: 'translation', version: saved.version, reviewStatus: 'draft', replaced: false, characters: merged.contentMd.length, notice };
+  }
+
+  /** Comprueba que no falte ningún párrafo y guarda las filas con que se compara. */
+  private async finishTranslation(m: EntityManager, job: ProcessingJob, draft: Artifact): Promise<void> {
+    const base = await baseText(m, job);
+    const json = translationJson(draft.contentJson);
+    if (!base || !json?.segments) throw rpcError(409, 'La traducción de ese trabajo ya no está completa: vuelve a guardarla.');
+    const merged = mergeTranslation(base.rawText ?? '', json, json.base, {});
+    if (merged.missing.length) throw rpcError(409, `Faltan por traducir ${merged.missing.length} párrafo(s): ${ranges(merged.missing)}.`);
+    await m.update(Artifact, { id: draft.id }, { contentMd: merged.contentMd, contentJson: { base: json.base, rows: merged.rows } as object, checksum: sha256(merged.contentMd) });
+  }
+
   /** Cierra el trabajo si guardó todos los artefactos obligatorios; el recurso queda por revisar. */
   complete(ownerId: string, dto: CompleteJobDto): Promise<CompletedJobView> {
     return this.dataSource.transaction(async (m) => {
@@ -289,6 +357,7 @@ export class ProcessingService {
       }
       const artifacts = await m.find(Artifact, { where: { jobId: job.id, isCurrent: true, reviewStatus: 'draft' } });
       const missing = missingOutputs(template, artifacts.map((a) => a.kind));
+      if (job.task === 'translate_text' && artifacts[0]) await this.finishTranslation(m, job, artifacts[0]);
       if (missing.length) {
         throw rpcError(409, `Faltan artefactos antes de completar el trabajo: ${missing.join(', ')}.`);
       }
@@ -523,6 +592,16 @@ interface JobText {
  * largo no cambian a mitad del trabajo.
  */
 async function jobText(m: EntityManager, job: ProcessingJob): Promise<JobText | null> {
+  const text = await baseText(m, job);
+  // Para traducir, cada párrafo lleva su marca (D15).
+  return text && job.task === 'translate_text' ? { ...text, rawText: markBlocks(splitBlocks(text.rawText ?? '')) } : text;
+}
+
+async function baseText(m: EntityManager, job: ProcessingJob): Promise<JobText | null> {
+  if (job.payload.from === 'original') {
+    const original = await originalForJob(m, job);
+    return original && { id: original.id, kind: 'markdown', title: original.title, rawText: original.contentMd, status: null };
+  }
   if (job.sourceId) return m.findOne(Source, { where: { id: job.sourceId } });
   const id = job.payload.artifactId;
   const own = typeof id === 'string' ? await m.findOne(Artifact, { where: { id, materialId: job.materialId } }) : null;

@@ -39,6 +39,10 @@ export const ContentPatterns = {
   chapterGet: 'content.chapter.get',
   chapterArtifactSave: 'content.chapter.artifactSave',
   chapterOriginal: 'content.chapter.original',
+  chapterTexts: 'content.chapter.texts',
+  chapterTextRequest: 'content.chapter.textRequest',
+  chapterComparison: 'content.chapter.comparison',
+  chapterComparisonSave: 'content.chapter.comparisonSave',
   chapterNoteCreate: 'content.chapter.noteCreate',
   chapterNoteUpdate: 'content.chapter.noteUpdate',
   chapterNoteDelete: 'content.chapter.noteDelete',
@@ -235,6 +239,9 @@ export const ARTIFACT_KINDS = [
   'lab',
   'note',
   'notebook_summary',
+  'translation',
+  'synthesis',
+  'digest',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
@@ -266,6 +273,9 @@ export const JOB_TASKS = [
   'detect_doc_changes',
   'generate_guiding_questions',
   'propose_book_outline',
+  'translate_text',
+  'synthesize_text',
+  'digest_text',
 ] as const;
 export type JobTask = (typeof JOB_TASKS)[number];
 export const JOB_TASK_LABELS = labels<JobTask>({
@@ -284,4 +294,16 @@ export const JOB_TASK_LABELS = labels<JobTask>({
   detect_doc_changes: 'Detectar cambios',
   generate_guiding_questions: 'Generar preguntas guía',
   propose_book_outline: 'Proponer el índice del libro',
+  translate_text: 'Traducir el texto',
+  synthesize_text: 'Sintetizar el texto',
+  digest_text: 'Resumir el texto',
 });
+
+/** Textos que se piden a Claude Code desde el texto de un capítulo (D15) y la tarea de cada uno. */
+export const TEXT_KINDS = ['translation', 'synthesis', 'digest'] as const satisfies readonly ArtifactKind[];
+export type TextKind = (typeof TEXT_KINDS)[number];
+export const TEXT_TASKS = {
+  translation: 'translate_text',
+  synthesis: 'synthesize_text',
+  digest: 'digest_text',
+} as const satisfies Record<TextKind, JobTask>;

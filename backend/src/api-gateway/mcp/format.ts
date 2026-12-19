@@ -82,6 +82,8 @@ const WHOLE_TEXT_DELIVERY: Partial<Record<JobTask, string>> = {
   generate_quiz: 'aula_guardar_preguntas',
   propose_book_outline: 'aula_proponer_estructura',
   generate_guiding_questions: 'aula_guardar_artefacto (una sola vez)',
+  synthesize_text: 'aula_guardar_artefacto (una sola vez)',
+  digest_text: 'aula_guardar_artefacto (una sola vez)',
 };
 
 const partNotice = (task: JobTask, part: number, parts: number, jobId: string) => {

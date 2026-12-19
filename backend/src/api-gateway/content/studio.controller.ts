@@ -16,12 +16,16 @@ import {
   Query,
 } from '@nestjs/common';
 import type { PublicUser } from '../../contracts/auth.contracts.js';
-import { ContentPatterns } from '../../contracts/content.contracts.js';
+import { ContentPatterns, TEXT_KINDS, type TextKind } from '../../contracts/content.contracts.js';
 import {
   ApproveArtifactDto,
   CHAPTER_EDITABLE_KINDS,
   type ChapterDetail,
   type ChapterOriginalView,
+  type ChapterTextsView,
+  type ComparisonView,
+  RequestTextDto,
+  SaveComparisonDto,
   type ChapterArtifactVersionView,
   type ChapterReadingView,
   type ChapterEditableKind,
@@ -56,8 +60,10 @@ import { FileJanitor } from './file-janitor.service.js';
 
 const P = ContentPatterns;
 
-/** `summary` o `formatted_transcript`: cualquier otro tipo en la ruta responde 400. */
+/** Los textos editables del capítulo: cualquier otro tipo en la ruta responde 400. */
 const CHAPTER_KINDS = Object.fromEntries(CHAPTER_EDITABLE_KINDS.map((k) => [k, k])) as Record<ChapterEditableKind, ChapterEditableKind>;
+
+const CHAPTER_TEXTS = Object.fromEntries(TEXT_KINDS.map((k) => [k, k])) as Record<TextKind, TextKind>;
 
 /**
  * Edición desde la web: cuadernos, materiales y plantillas (fase 2.5), estructura,
@@ -227,6 +233,36 @@ export class StudioController {
   @Get('nodes/:id/original')
   chapterOriginal(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.content.call<ChapterOriginalView>(P.chapterOriginal, user.id, { id });
+  }
+
+  // ── Traducir, sintetizar y resumir a pedido (D15) ──
+
+  @Get('nodes/:id/texts')
+  chapterTexts(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<ChapterTextsView>(P.chapterTexts, user.id, { id });
+  }
+
+  /** Pone en la cola `translation`, `synthesis` o `digest` para que lo procese Claude Code. */
+  @Post('nodes/:id/texts/:kind')
+  requestChapterText(
+    @CurrentUser() user: PublicUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(CHAPTER_TEXTS)) kind: TextKind,
+    @Body() dto: RequestTextDto,
+  ) {
+    return this.content.call<{ jobId: string }>(P.chapterTextRequest, user.id, { id, kind, dto });
+  }
+
+  /** El original y su traducción, párrafo a párrafo. */
+  @Get('nodes/:id/comparison')
+  chapterComparison(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<ComparisonView>(P.chapterComparison, user.id, { id });
+  }
+
+  /** Guarda lo editado en la comparación: una versión nueva de cada lado que cambió. */
+  @Put('nodes/:id/comparison')
+  saveChapterComparison(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SaveComparisonDto) {
+    return this.content.call<{ baseVersion: number | null; translationVersion: number }>(P.chapterComparisonSave, user.id, { id, dto });
   }
 
   /** Síntesis o transcripción formateada editadas a mano: versión nueva, aprobada. */

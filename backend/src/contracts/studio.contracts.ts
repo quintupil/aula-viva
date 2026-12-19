@@ -2,9 +2,10 @@
  * Contratos de la edición desde la web: cuadernos y materiales (fase 2.5, D8), estructura,
  * carga de transcripciones, la cola de trabajos y la revisión de artefactos (fase 2).
  */
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -20,6 +21,7 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import {
   type AttachmentKind,
@@ -31,6 +33,7 @@ import {
   type ReviewStatus,
   type SourceKind,
   type SourceStatus,
+  type TextKind,
 } from './content.contracts.js';
 import type { TemplateView } from './template.contracts.js';
 
@@ -230,7 +233,7 @@ export class UpdateMaterialDto {
 }
 
 /** Artefactos de un capítulo que se editan desde su página (D10). */
-export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript', 'guiding_questions'] as const;
+export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript', 'guiding_questions', 'translation', 'synthesis', 'digest'] as const;
 export type ChapterEditableKind = (typeof CHAPTER_EDITABLE_KINDS)[number];
 
 /** Versión vigente de un artefacto del capítulo. */
@@ -290,6 +293,69 @@ export interface ChapterOriginalView {
   contentMd: string;
   /** Viene de un PDF: se reordenó por la forma de las líneas y conviene revisarlo. */
   fromPdf: boolean;
+}
+
+/** De dónde sale un texto pedido (D15): el texto del capítulo o el original cargado (o extraído del PDF). */
+export const TEXT_BASES = ['text', 'original'] as const;
+export type TextBase = (typeof TEXT_BASES)[number];
+
+export class RequestTextDto {
+  /** Por omisión, la que sugiere `GET /api/nodes/:id/texts`. */
+  @IsOptional() @IsIn(TEXT_BASES) from?: TextBase;
+}
+
+export interface TextJobView {
+  id: string;
+  status: JobStatus;
+  from: TextBase;
+  error: string | null;
+  createdAt: string;
+  /** Párrafos traducidos hasta ahora, mientras Claude Code lo procesa. */
+  progress: { done: number; total: number } | null;
+}
+
+/** Traducción, síntesis y resumen de un capítulo: lo hecho, lo que está en la cola y lo que se puede pedir. */
+export interface ChapterTextsView {
+  materialCode: string | null;
+  bases: Record<TextBase, { characters: number; spanish: boolean } | null>;
+  suggested: Record<TextKind, TextBase | null>;
+  texts: Record<TextKind, { text: ChapterArtifactView | null; job: TextJobView | null }>;
+  /** Qué se puede comparar con el original: la traducción, o el texto del capítulo si es una traducción anterior a D15. */
+  comparable: 'translation' | 'text' | null;
+}
+
+export interface ComparisonRow {
+  base: string;
+  translation: string;
+  /** El original cambió después de traducir este párrafo. */
+  baseChanged: boolean;
+}
+
+/** El original y su traducción, párrafo a párrafo. */
+export interface ComparisonView {
+  base: {
+    kind: TextBase;
+    id: string;
+    version: number | null;
+    editable: boolean;
+    /** `changed`: el texto se editó después de traducir; `old_version`: ya es otro texto y se muestra el que se tradujo. */
+    notice: 'changed' | 'old_version' | null;
+  };
+  translation: Omit<ChapterArtifactView, 'contentMd'> & { kind: 'translation' | 'summary' };
+  /** false: se calzó por la forma de los párrafos y puede haber desfases. */
+  exact: boolean;
+  rows: ComparisonRow[];
+}
+
+export class ComparisonRowDto {
+  @IsString() @MaxLength(400_000) base: string;
+  @IsString() @MaxLength(400_000) translation: string;
+}
+
+export class SaveComparisonDto {
+  @IsUUID() baseId: string;
+  @IsUUID() translationId: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10_000) @ValidateNested({ each: true }) @Type(() => ComparisonRowDto) rows: ComparisonRowDto[];
 }
 
 /** Lectura de un capítulo (D11-a). */

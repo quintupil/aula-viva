@@ -65,6 +65,7 @@ describe('processing-rules', () => {
 
   it('el catálogo cubre las tareas que encolan las plantillas del sistema', () => {
     expect([...AGENT_TASKS].sort()).toEqual([
+      'digest_text',
       'format_and_summarize',
       'generate_guiding_questions',
       'generate_quiz',
@@ -72,7 +73,9 @@ describe('processing-rules', () => {
       'propose_book_outline',
       'summarize_book_chapter',
       'summarize_doc_page',
+      'synthesize_text',
       'translate_book_chapter',
+      'translate_text',
     ]);
     expect(taskTemplate('generate_flashcards')).toBeUndefined();
     // Las tareas que encola un nivel de plantilla dejan el texto de estudio del capítulo.

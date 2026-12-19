@@ -6,6 +6,7 @@ import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Material, Notebook, OutlineNode, Source } from '../entities.js';
 import { materialRefs } from './queue.service.js';
 import { assertSourceMove } from './state-rules.js';
+import { carryTranslation, translationJson } from './translation-rules.js';
 
 /**
  * Revisión de lo generado: los artefactos en borrador (`draft`) se aprueban, con o sin
@@ -20,10 +21,12 @@ export class ReviewService {
     const m = this.dataSource.manager;
     const refs = await materialRefs(m, ownerId, query);
     if (refs.size === 0) return [];
-    const drafts = await m.find(Artifact, {
+    const found = await m.find(Artifact, {
       where: { materialId: In([...refs.keys()]), reviewStatus: 'draft', isCurrent: true },
       order: { createdAt: 'ASC' },
     });
+    // Una traducción que Claude Code todavía está haciendo no se revisa (D15).
+    const drafts = found.filter((a) => !translationJson(a.contentJson)?.segments);
     const nodeIds = [...new Set(drafts.map((a) => a.nodeId).filter((id): id is string => id !== null))];
     const nodes = nodeIds.length ? await m.find(OutlineNode, { where: { id: In(nodeIds) } }) : [];
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -46,9 +49,12 @@ export class ReviewService {
     });
   }
 
-  approve(ownerId: string, id: string, contentMd?: string) {
+  approve(ownerId: string, id: string, contentMd?: string, contentJson?: unknown) {
     return this.dataSource.transaction(async (m) => {
       const artifact = await this.ownedDraft(m, ownerId, id);
+      if (translationJson(artifact.contentJson)?.segments) {
+        throw rpcError(409, 'La traducción todavía se está haciendo: espera a que termine para aprobarla.');
+      }
       let approved = artifact;
       if (contentMd !== undefined && contentMd !== artifact.contentMd) {
         // Editar = versión nueva; la generada queda en el historial.
@@ -64,7 +70,7 @@ export class ReviewService {
             slug: artifact.slug,
             title: artifact.title,
             contentMd,
-            contentJson: artifact.contentJson,
+            contentJson: contentJson ?? carryTranslation(artifact.contentJson, artifact.contentMd ?? '', contentMd),
             version: artifact.version + 1,
             isCurrent: true,
             reviewStatus: 'approved',
