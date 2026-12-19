@@ -7,6 +7,7 @@ Documentación técnica de aula-viva. Casi todos los diagramas están escritos e
 ```text
 doc/
 ├── README.md        ← este índice: herramientas y convenciones
+├── diagrama/        ← diagramas de Excalidraw
 ├── postman/         ← colección con las rutas de la API
 ├── as-is/           ← la aplicación antes de la fase 1 (histórico)
 │   ├── README.md
@@ -38,6 +39,7 @@ doc/
 |---|---|---|
 | [as-is/](as-is/README.md) | Visor de notas de cursos de Udemy hasta la fase 0: frontend con el contenido en el bundle, backend solo para el login. Es histórico: los cambios posteriores se resumen al inicio. | [as-is/README.md](as-is/README.md) |
 | [as-to-be/](as-to-be/README.md) | Cuadernos de estudio con el contenido en PostgreSQL: cursos de Udemy, libros en PDF, documentación oficial, estados de procesamiento, MCP para Claude Code, banco de preguntas y pruebas. Incluye lo construido y lo pendiente. | [as-to-be/README.md](as-to-be/README.md) y luego [01](as-to-be/01-vision-y-conceptos.md), [09](as-to-be/09-cuadernos-materiales-y-plantillas.md) y [03](as-to-be/03-modelo-de-datos.md) |
+| [diagrama/](diagrama/modelo-de-datos-contenido.excalidraw) | Diagrama entidad-relación del modelo de datos, en Excalidraw. **No incluye las 7 tablas de la fase 6** (banco de preguntas y pruebas); la versión completa y al día es [03-modelo-de-datos.md](as-to-be/03-modelo-de-datos.md). | Abrirlo en [excalidraw.com](https://excalidraw.com) o con la extensión de Excalidraw para VS Code |
 | [postman/](postman/aula-viva.postman_collection.json) | Las rutas de la API y el endpoint MCP, agrupados por tema. Acepta la cookie de sesión o un token de API. | Importarla en Postman y completar `email` y `password` |
 
 ## Estado de la implementación
