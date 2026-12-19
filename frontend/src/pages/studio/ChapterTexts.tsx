@@ -17,7 +17,7 @@ const TEXTS: Record<TextKind, { view: View; label: string; icon: string; verb: s
     icon: '🌐',
     verb: 'Pedir la traducción',
     again: 'Volver a traducir',
-    about: 'El capítulo completo en español, párrafo por párrafo, para leerlo al lado del original.',
+    about: 'El texto completo en el otro idioma, párrafo por párrafo, para leerlo al lado del original: del español al inglés, o al español si está en otro idioma.',
   },
   synthesis: {
     view: 'sintesis',
@@ -216,8 +216,11 @@ function RequestedText({
           ))}
         </fieldset>
       )}
-      {kind === 'translation' && chosen.spanish && (
-        <p className="text-sm text-amber-700 dark:text-amber-400">Ese texto ya parece estar en español.</p>
+      {kind === 'translation' && (
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Se traducirá {chosen.spanish ? 'del español al ' : 'al '}
+          <strong>{chosen.spanish ? 'inglés' : 'español'}</strong>.
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={primaryButton} disabled={busy} onClick={() => void act(() => studioApi.requestChapterText(nodeId, kind, base))}>

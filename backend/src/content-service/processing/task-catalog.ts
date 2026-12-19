@@ -9,6 +9,7 @@
  */
 import type { JobTask } from '../../contracts/content.contracts.js';
 import type { TaskTemplate } from '../../contracts/processing.contracts.js';
+import type { TranslationTarget } from '../studio/translation-rules.js';
 
 const COMMON_RULES = `- **No inventes nada.** Todo lo que escribas tiene que estar en el texto del recurso. Si algo no queda claro, no lo completes de tu cosecha.
 - Escribe en **español**, aunque el texto original esté en otro idioma. Los términos técnicos que normalmente no se traducen (nombres de APIs, comandos, palabras clave de código) se dejan como están.
@@ -52,6 +53,57 @@ const GUIDING_QUESTIONS_OUTPUT = {
   description: 'Entre 5 y 8 preguntas abiertas en español para leer antes del capítulo, sin respuesta y con las páginas donde se responden.',
   format: GUIDING_QUESTIONS_FORMAT,
 } as const;
+
+/** `translate_text`: el idioma de destino depende del texto (`translationTarget`). */
+export function translateTextTemplate(target: TranslationTarget): TaskTemplate {
+  const lang = target === 'en' ? 'inglés' : 'español';
+  const style = target === 'en' ? 'inglés claro y natural' : 'español neutro, claro y natural';
+  const terms =
+    target === 'en'
+      ? `- Los términos técnicos van en su forma habitual en inglés. Si el texto trae el original entre paréntesis («replicación con líder (*leader-based replication*)»), escribe solo el término en inglés (*leader-based replication*), sin repetirlo.`
+      : `- Los términos técnicos que se usan en inglés (APIs, productos, comandos, siglas) se dejan igual. Si un concepto tiene traducción habitual, úsala y, **la primera vez**, agrega el original entre paréntesis: «replicación con líder (*leader-based replication*)».`;
+  return {
+    task: 'translate_text',
+    label: 'Traducir el texto',
+    version: 2,
+    processor: 'claude_code',
+    instructions: `Traduces al **${lang}** el texto de un capítulo, **párrafo por párrafo**. La persona lo va a leer al lado del original, así que cada párrafo tiene que calzar con el suyo. **No sintetizas, no resumes y no omites nada.** Produces **un artefacto**: la traducción.
+
+## Las marcas
+- Cada bloque por traducir (un párrafo, un título, una lista, una tabla) viene después de su marca: \`[¶12]\`.
+- Devuelve **cada bloque con su misma marca**, sola en la línea de arriba. No cambies los números, no juntes dos bloques bajo una marca y no te saltes ninguna.
+- Lo que viene **sin marca** (código, imágenes, páginas sueltas como \`[p. 47]\`) no lo devuelvas: el sistema lo copia en su lugar. Úsalo solo como contexto.
+- No escribas nada antes de la primera marca ni comentarios tuyos: iría a parar a la traducción.
+
+## Cómo traducir
+- Fiel y completo, en ${style}; respeta el tono del autor. No agregues explicaciones.
+- Conserva el Markdown del bloque: \`###\` sigue siendo \`###\`, una lista sigue siendo lista con los mismos puntos, y la negrita, la cursiva y los enlaces quedan en su lugar.
+- Si una marca de página o una imagen viene **dentro** de un párrafo («…the queue [p. 136] works…»), consérvala ahí, con la URL exacta.
+${terms}
+- Las referencias bibliográficas se copian como están, con su marca.
+- Si un bloque ya está en ${lang}, devuélvelo igual.
+
+## Textos largos
+- Si viene en **varias partes**, traduce y guarda cada una antes de pedir la siguiente. Da lo mismo usar \`agregar\` o no: los párrafos se suman por su número, y volver a enviar uno lo reemplaza.
+- Cada respuesta dice qué párrafos faltan. Al completar el trabajo, el sistema comprueba que estén todos.`,
+    outputs: [
+      {
+        kind: 'translation',
+        label: 'Traducción',
+        required: true,
+        description: `Cada bloque del texto en ${lang}, con su marca.`,
+        format: `[¶1]
+# {Título en ${lang}}
+
+[¶3]
+{párrafo 3 en ${lang}}
+
+[¶4]
+### {Subtítulo en ${lang}}`,
+      },
+    ],
+  };
+}
 
 const TEMPLATES: TaskTemplate[] = [
   {
@@ -309,47 +361,7 @@ ${COMMON_RULES}
 - Si algo no queda claro (no encuentras dónde empieza un capítulo, el índice está incompleto), dilo en \`avisos\`: no lo inventes. Si no hay índice ni títulos reconocibles, usa aula_reportar_error.`,
     outputs: [],
   },
-  {
-    task: 'translate_text',
-    label: 'Traducir el texto',
-    version: 1,
-    processor: 'claude_code',
-    instructions: `Traduces al **español** el texto de un capítulo, **párrafo por párrafo**. La persona lo va a leer al lado del original, así que cada párrafo tiene que calzar con el suyo. **No sintetizas, no resumes y no omites nada.** Produces **un artefacto**: la traducción.
-
-## Las marcas
-- Cada bloque por traducir (un párrafo, un título, una lista, una tabla) viene después de su marca: \`[¶12]\`.
-- Devuelve **cada bloque con su misma marca**, sola en la línea de arriba. No cambies los números, no juntes dos bloques bajo una marca y no te saltes ninguna.
-- Lo que viene **sin marca** (código, imágenes, páginas sueltas como \`[p. 47]\`) no lo devuelvas: el sistema lo copia en su lugar. Úsalo solo como contexto.
-- No escribas nada antes de la primera marca ni comentarios tuyos: iría a parar a la traducción.
-
-## Cómo traducir
-- Fiel y completo, en español neutro, claro y natural; respeta el tono del autor. No agregues explicaciones.
-- Conserva el Markdown del bloque: \`###\` sigue siendo \`###\`, una lista sigue siendo lista con los mismos puntos, y la negrita, la cursiva y los enlaces quedan en su lugar.
-- Si una marca de página o una imagen viene **dentro** de un párrafo («…the queue [p. 136] works…»), consérvala ahí, con la URL exacta.
-- Los términos técnicos que se usan en inglés (APIs, productos, comandos, siglas) se dejan igual. Si un concepto tiene traducción habitual, úsala y, **la primera vez**, agrega el original entre paréntesis: «replicación con líder (*leader-based replication*)».
-- Las referencias bibliográficas se copian como están, con su marca.
-- Si un bloque ya está en español, devuélvelo igual.
-
-## Textos largos
-- Si viene en **varias partes**, traduce y guarda cada una antes de pedir la siguiente. Da lo mismo usar \`agregar\` o no: los párrafos se suman por su número, y volver a enviar uno lo reemplaza.
-- Cada respuesta dice qué párrafos faltan. Al completar el trabajo, el sistema comprueba que estén todos.`,
-    outputs: [
-      {
-        kind: 'translation',
-        label: 'Traducción',
-        required: true,
-        description: 'Cada bloque del texto en español, con su marca.',
-        format: `[¶1]
-# {Título en español}
-
-[¶3]
-{párrafo 3 en español}
-
-[¶4]
-### {Subtítulo en español}`,
-      },
-    ],
-  },
+  translateTextTemplate('es'),
   {
     task: 'synthesize_text',
     label: 'Sintetizar el texto',

@@ -27,10 +27,12 @@ Síntesis y resumen son distintos: la **síntesis** reorganiza el capítulo por 
 - `GET /api/nodes/:id/texts`: los tres textos, su trabajo en la cola, las bases disponibles y la sugerida.
 - `POST /api/nodes/:id/texts/:kind` con `{ "from": "text" | "original" }` (opcional) encola `translate_text`, `synthesize_text` o `digest_text`. Hay uno activo por tipo y capítulo (409).
 - La base `text` es el texto del capítulo **aprobado**. `original` es el recurso cargado; si viene de un PDF, pasa por `originalToMarkdown` (D14).
-- Base sugerida: para traducir, el texto del capítulo, salvo que ya esté en español y el original no. Para sintetizar y resumir, el texto del capítulo, salvo que mida menos de la mitad del original.
+- Base sugerida: para traducir, el texto del capítulo. Para sintetizar y resumir, el texto del capítulo, salvo que mida menos de la mitad del original.
 - El trabajo no lleva `source_id`, así que el recurso no cambia de estado. `payload` guarda `from` y `artifactId` (una versión fija) o `sourceId`.
 
 ## Traducción párrafo por párrafo
+
+**Idioma de destino:** sale del texto elegido (`translationTarget`). Si está en español, se traduce al inglés; si no, al español. `aula_tomar_trabajo` entrega las instrucciones para ese idioma (`translateTextTemplate`). 🔜 Elegir otros idiomas.
 
 Las reglas son puras y están en `studio/translation-rules.ts`, con pruebas.
 
@@ -58,5 +60,6 @@ Las reglas son puras y están en `studio/translation-rules.ts`, con pruebas.
 
 ## Límites
 
-- «¿Está en español?» se estima por las palabras más comunes; solo sirve para sugerir la base y avisar.
+- «¿Está en español?» se estima por las palabras más comunes; decide el idioma de destino de la traducción, que la web muestra antes de pedirla.
+- Hay una sola traducción vigente por capítulo: pedirla hacia el otro idioma crea una versión nueva, y la anterior queda en el historial.
 - Las preguntas de prueba siguen saliendo del recurso o del texto del capítulo, no de estos textos.

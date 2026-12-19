@@ -28,7 +28,7 @@ import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Material, MaterialTemplate, Notebook, OutlineNode, ProcessingJob, Source } from '../entities.js';
 import { ownedJob } from '../studio/ownership.js';
 import { mergeTranslation, originalForJob } from '../studio/text.service.js';
-import { markBlocks, parseSegments, ranges, splitBlocks, type TranslationBase, translationJson } from '../studio/translation-rules.js';
+import { markBlocks, parseSegments, ranges, splitBlocks, translationTarget, type TranslationBase, translationJson } from '../studio/translation-rules.js';
 import { assertJobMove, assertSourceMove } from '../studio/state-rules.js';
 import { bankContext, countJobDrafts, discardJobQuestions, saveJobQuestions } from '../study/question-bank.service.js';
 import {
@@ -44,7 +44,7 @@ import {
   nodePath,
   statusAfterFailure,
 } from './processing-rules.js';
-import { AGENT_TASKS, taskTemplate, taskTemplates } from './task-catalog.js';
+import { AGENT_TASKS, taskTemplate, translateTextTemplate, taskTemplates } from './task-catalog.js';
 
 const DEFAULT_LEASE_SECONDS = 900;
 const DEFAULT_LIMIT = 20;
@@ -211,7 +211,7 @@ export class ProcessingService {
           const parts = splitText(source.rawText);
           return { id: source.id, kind: source.kind, title: source.title, text: parts[0], characters: source.rawText.length, part: 1, parts: parts.length };
         })(),
-        template,
+        template: job.task === 'translate_text' ? translateTextTemplate(translationTarget(source.rawText)) : template,
         bank: job.task === 'generate_quiz' ? await bankContext(m, job) : null,
       };
     });

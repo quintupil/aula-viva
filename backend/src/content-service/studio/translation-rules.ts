@@ -287,6 +287,12 @@ export function looksSpanish(text: string): boolean {
   return es > en;
 }
 
+/** Idiomas a los que se traduce; por ahora, solo entre español e inglés. */
+export type TranslationTarget = 'es' | 'en';
+
+/** Lo que está en español se traduce al inglés; lo demás, al español. */
+export const translationTarget = (text: string): TranslationTarget => (looksSpanish(text) ? 'en' : 'es');
+
 /** El `content_json` de una versión editada a mano de una traducción. */
 export function carryTranslation(json: unknown, before: string, after: string): unknown {
   const t = translationJson(json);

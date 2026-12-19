@@ -12,6 +12,7 @@ import {
   rowsFit,
   rowTexts,
   splitBlocks,
+  translationTarget,
 } from './translation-rules.js';
 
 const TEXT = `# Title
@@ -114,6 +115,13 @@ describe('alignByShape', () => {
 
   it('acepta un lado vacío', () => {
     expect(alignByShape(['a'], [])).toEqual([[1, 0]]);
+  });
+});
+
+describe('translationTarget', () => {
+  it('lo que está en español va al inglés y lo demás, al español', () => {
+    expect(translationTarget(markBlocks(['# Capítulo 1: Microservices', 'Los microservicios son servicios que colaboran por red.']))).toBe('en');
+    expect(translationTarget(markBlocks(['# Capítulo 1: Microservices', 'Microservices are small services that work together.']))).toBe('es');
   });
 });
 

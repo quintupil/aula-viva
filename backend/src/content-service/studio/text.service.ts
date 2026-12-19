@@ -247,11 +247,12 @@ const isOldTranslation = ({ text, original }: Bases): boolean =>
   looksSpanish(text.contentMd) &&
   !looksSpanish(original.contentMd);
 
-/** La base que conviene: el texto del capítulo, salvo que ya esté en español (al traducir) o sea solo una síntesis. */
+/** La base que conviene: el texto del capítulo, salvo que para sintetizar o resumir ya sea solo una síntesis. */
 function suggestBase(kind: TextKind, { text, original }: Bases): TextBase | null {
   if (!text) return original ? 'original' : null;
   if (!original) return 'text';
-  if (kind === 'translation') return looksSpanish(text.contentMd) && !looksSpanish(original.contentMd) ? 'original' : 'text';
+  // Al traducir, el idioma de destino sale del texto: si ya está en español, va al inglés.
+  if (kind === 'translation') return 'text';
   return text.contentMd.length < original.contentMd.length * FULL_TEXT_RATIO ? 'original' : 'text';
 }
 

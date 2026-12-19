@@ -12,7 +12,7 @@ import {
   splitText,
   statusAfterFailure,
 } from './processing-rules.js';
-import { AGENT_TASKS, taskTemplate } from './task-catalog.js';
+import { AGENT_TASKS, taskTemplate, translateTextTemplate } from './task-catalog.js';
 
 const levels: TemplateLevel[] = [
   { kind: 'section', label: 'Sección', plural: 'Secciones', numbered: true },
@@ -82,6 +82,13 @@ describe('processing-rules', () => {
     for (const task of ['format_and_summarize', 'summarize_book_chapter', 'summarize_doc_page', 'translate_book_chapter'] as const) {
       expect(taskTemplate(task)!.outputs.some((o) => o.kind === 'summary')).toBe(true);
     }
+  });
+
+  it('D15: translate_text pide el idioma de destino', () => {
+    expect(translateTextTemplate('es').instructions).toContain('Traduces al **español**');
+    const en = translateTextTemplate('en');
+    expect(en.instructions).toContain('Traduces al **inglés**');
+    expect(JSON.stringify(en)).not.toContain('en español');
   });
 
   it('fase 6, iteración 1: generate_quiz entrega por aula_guardar_preguntas y no toca el recurso', () => {
