@@ -7,14 +7,32 @@ import { inputClass, JobBadge, Notice, smallButton } from '../../studio/ui'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 
+/** Lo que todavía necesita que alguien haga algo: procesarlo, terminarlo o reintentarlo. */
+const PENDING_STATUSES: JobStatus[] = ['queued', 'claimed', 'failed']
+/** Valor de `?estado=` para verlos todos; sin `estado` se ven los pendientes. */
+const ALL = 'todos'
+
 /**
- * Cola de trabajos de todos los cursos (`/cola`). En la fase 2 nadie los toma todavía:
- * quedan «En cola» hasta que la fase 3 conecte a Claude Code por MCP.
+ * Se pide cada estado por separado: la API devuelve como máximo 500 trabajos, y filtrando la
+ * lista completa aquí los pendientes antiguos quedarían tapados por los completados.
+ */
+async function pendingJobs(materialId?: string): Promise<JobView[]> {
+  const lists = await Promise.all(PENDING_STATUSES.map((status) => studioApi.jobs({ status, materialId })))
+  // Un trabajo puede cambiar de estado entre una petición y otra: se deja una sola vez.
+  const byId = new Map(lists.flat().map((job) => [job.id, job]))
+  return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+/**
+ * Cola de trabajos de todos los materiales (`/cola`). Muestra lo pendiente; los completados y
+ * cancelados se ven con el filtro (`?estado=completed`, `?estado=todos`...).
  */
 export function QueuePage() {
   useCatalogVersion()
   const [params, setParams] = useSearchParams()
-  const status = (params.get('estado') as JobStatus | null) ?? undefined
+  const filter = params.get('estado') ?? ''
+  const status = filter in JOB_STATUS_LABELS ? (filter as JobStatus) : undefined
+  const onlyPending = !status && filter !== ALL
   const materialId = params.get('material') ?? undefined
   const [jobs, setJobs] = useState<JobView[] | null>(null)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null)
@@ -23,14 +41,14 @@ export function QueuePage() {
 
   useEffect(() => {
     let active = true
-    studioApi
-      .jobs({ status, materialId })
+    const request = onlyPending ? pendingJobs(materialId) : studioApi.jobs({ status, materialId })
+    request
       .then((list) => active && setJobs(list))
       .catch((error: unknown) => active && setFlash({ kind: 'error', message: errorMessage(error) }))
     return () => {
       active = false
     }
-  }, [status, materialId, version])
+  }, [onlyPending, status, materialId, version])
 
   const act = async (action: () => Promise<unknown>, ok: string) => {
     try {
@@ -57,13 +75,14 @@ export function QueuePage() {
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Cola de trabajos' }]} />
       <h1 className="text-2xl font-bold tracking-tight">Cola de trabajos</h1>
       <p className="mt-1 mb-6 text-sm text-slate-500">
-        Cada texto cargado deja en cola la tarea de su plantilla (p. ej. «Formatear y sintetizar»). Desde la fase 3 los tomará Claude Code
-        (/aula-procesar); mientras, puedes cancelarlos o reintentarlos.
+        Lo que falta por hacer: trabajos en cola, tomados o fallidos. Los procesa Claude Code (/aula-procesar) o, si son de un PDF, el
+        worker. Los completados y cancelados están en el filtro de estado.
       </p>
 
       <div className="mb-4 flex flex-wrap gap-3">
-        <select aria-label="Estado" value={status ?? ''} onChange={(e) => setFilter('estado', e.target.value)} className={`${inputClass} w-auto`}>
-          <option value="">Todos los estados</option>
+        <select aria-label="Estado" value={status ?? (onlyPending ? '' : ALL)} onChange={(e) => setFilter('estado', e.target.value)} className={`${inputClass} w-auto`}>
+          <option value="">Pendientes</option>
+          <option value={ALL}>Todos los estados</option>
           {(Object.keys(JOB_STATUS_LABELS) as JobStatus[]).map((s) => (
             <option key={s} value={s}>
               {JOB_STATUS_LABELS[s]}
@@ -93,7 +112,7 @@ export function QueuePage() {
       {jobs === null ? (
         <p className="text-sm text-slate-500">Cargando…</p>
       ) : jobs.length === 0 ? (
-        <EmptyState>No hay trabajos con este filtro.</EmptyState>
+        <EmptyState>{onlyPending ? 'No hay trabajos pendientes.' : 'No hay trabajos con este filtro.'}</EmptyState>
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full text-sm">
