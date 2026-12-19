@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card, EmptyState } from '../../components/ui'
 import { coursePath, notebooks, useCatalogVersion } from '../../content'
 import { errorMessage, JOB_STATUS_LABELS, JOB_TASK_LABELS, type JobStatus, type JobView, studioApi } from '../../studio/api'
-import { inputClass, JobBadge, Notice, smallButton } from '../../studio/ui'
+import { inputClass, JobBadge, Notice, secondaryButton, smallButton } from '../../studio/ui'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 
@@ -36,15 +36,22 @@ export function QueuePage() {
   const materialId = params.get('material') ?? undefined
   const [jobs, setJobs] = useState<JobView[] | null>(null)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null)
-  // Cambia después de cada acción para volver a pedir la lista.
+  // Cambia después de cada acción, o con «Actualizar», para volver a pedir la lista.
   const [version, setVersion] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
 
   useEffect(() => {
     let active = true
     const request = onlyPending ? pendingJobs(materialId) : studioApi.jobs({ status, materialId })
     request
-      .then((list) => active && setJobs(list))
+      .then((list) => {
+        if (!active) return
+        setJobs(list)
+        setUpdatedAt(new Date())
+      })
       .catch((error: unknown) => active && setFlash({ kind: 'error', message: errorMessage(error) }))
+      .finally(() => active && setRefreshing(false))
     return () => {
       active = false
     }
@@ -58,6 +65,12 @@ export function QueuePage() {
     } catch (error) {
       setFlash({ kind: 'error', message: errorMessage(error) })
     }
+  }
+
+  const refresh = () => {
+    setFlash(null)
+    setRefreshing(true)
+    setVersion((v) => v + 1)
   }
 
   const setFilter = (key: string, value: string) => {
@@ -79,7 +92,7 @@ export function QueuePage() {
         worker. Los completados y cancelados están en el filtro de estado.
       </p>
 
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <select aria-label="Estado" value={status ?? (onlyPending ? '' : ALL)} onChange={(e) => setFilter('estado', e.target.value)} className={`${inputClass} w-auto`}>
           <option value="">Pendientes</option>
           <option value={ALL}>Todos los estados</option>
@@ -101,6 +114,10 @@ export function QueuePage() {
             </optgroup>
           ))}
         </select>
+        <button type="button" className={secondaryButton} disabled={refreshing} onClick={refresh}>
+          {refreshing ? 'Actualizando…' : '↻ Actualizar'}
+        </button>
+        {updatedAt && <span className="text-xs text-slate-500">Actualizado a las {updatedAt.toLocaleTimeString('es-CL')}</span>}
       </div>
 
       {flash && (

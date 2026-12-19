@@ -95,7 +95,7 @@ Las reglas puras de cada módulo están en archivos `*-rules.ts`, con sus prueba
 | `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, preguntas guía, PDF, transcripción, laboratorios, notas y archivos. Un capítulo sin texto se escribe aquí, en blanco o desde su texto original. En la pestaña Texto, `?texto=` elige la traducción, la síntesis, el resumen o la comparación | 1, D10, D11, D14, D15 y 4 |
 | `/cursos/:plantilla/:código/notas/nueva`, `/notas/:nota`, `/notas/:nota/editar` | Notas del material | 1 y 2.6 |
 | `/cursos/:plantilla/:código/laboratorios/nuevo`, `/laboratorios/:lab`, `/laboratorios/:lab/editar` | Laboratorios del material | D14 |
-| `/cola` (`?estado=`, `?material=`), `/revision`, `/cuenta` | Cola de trabajos (por defecto, solo los pendientes; `?estado=todos` o un estado para el resto), revisión de borradores (artefactos y preguntas), contraseña y tokens de API | 2, 3 y 6 |
+| `/cola` (`?estado=`, `?material=`), `/revision`, `/cuenta` | Cola de trabajos (por defecto, solo los pendientes; `?estado=todos` o un estado para el resto; «↻ Actualizar» vuelve a pedir la lista), revisión de borradores (artefactos y preguntas), contraseña y tokens de API | 2, 3 y 6 |
 
 Redirecciones: `/cursos/:id/*` (sin plantilla, fase 0) y `/cursos/:plantilla/roadmap` (antes de la fase 2.6).
 
