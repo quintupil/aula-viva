@@ -1,5 +1,7 @@
 # Modelo de datos (to-be)
 
+> Al día con las migraciones hasta `1798100000000-relink-book-images` (revisado el 2026-12-19).
+
 Dos esquemas en la misma base:
 
 - **`auth`**: `users` y `api_tokens`. Desde la fase 1, `users` y el historial de migraciones de auth-service están en `auth` (antes estaban en `public`).
@@ -15,11 +17,13 @@ Decisiones que dan forma al modelo:
 - **D7:** los nombres de tablas y los valores de enums van en **inglés**, igual que el código. La interfaz muestra etiquetas en español. Los enums están en `backend/src/contracts/content.contracts.ts`, con sus etiquetas en los mapas `*_LABELS`.
 - **D8 (fase 2.5):** el cuaderno es el **tema** y el **material** (curso, libro, documentación) es dueño de la estructura, los recursos, los trabajos y los artefactos. Las plantillas de material son datos. Detalle en [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md).
 - **D9 (fase 2.6):** el roadmap son materiales de cualquier plantilla con `roadmap_position`, cada uno en un cuaderno real. Un material planificado no tiene código hasta que se empieza (`POST /api/materials/:id/start`). Ver [10-roadmap.md](10-roadmap.md).
+- **D13 (fase 6):** el estudio se separa en banco (`questions`, `concepts`), receta (`quiz_blueprints`) y prueba rendida (`quiz_sessions`). El dominio se calcula, no se guarda. Ver [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md).
+- **D12 (fase 4):** el PDF de un libro es un recurso con archivo, su texto queda por página en `source_pages` y cada capítulo recibe un recurso hijo. Ver [13-libros-pdf.md](13-libros-pdf.md).
 - **D10:** el capítulo es un espacio de trabajo: varias notas por capítulo (D10-a), síntesis y transcripción editables con historial, y archivos y enlaces adjuntos al capítulo o al material, guardados con `@nestjs/storage` (D10-c, D10-d). Ver [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md).
 
 ## Diagrama entidad-relación
 
-### Vigente (fases 1 a 3, D10, D11 y fase 4, iteración 1)
+### Vigente: contenido (fases 1 a 4, D10 y D11)
 
 ```mermaid
 erDiagram
@@ -137,6 +141,7 @@ erDiagram
         int page_start "libros"
         int page_end "libros"
         varchar url "documentación"
+        timestamptz read_at "null: sin leer (D11-a)"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -146,7 +151,7 @@ erDiagram
         uuid node_id FK "null: recurso del material entero"
         uuid parent_source_id FK "capítulo extraído del PDF (fase 4)"
         uuid file_id FK "el archivo de un recurso pdf (fase 4)"
-        jsonb metadata "pdf: páginas, índice propuesto, avisos"
+        jsonb metadata "pdf: páginas, índice propuesto; hijos: bookRole"
         varchar kind "transcript, markdown, pdf, url, text"
         varchar channel "web, filesystem, migration, crawler"
         varchar title
@@ -253,20 +258,122 @@ erDiagram
 
 `owner_id` apunta a `auth.users`, pero está en otro esquema y lo administra otro servicio, así que no hay FK: el aislamiento lo garantiza `content-service`, que filtra todas las consultas por `owner_id`.
 
-### Fases futuras 🔜
+### Estudio (fase 6)
 
-PDF como recurso procesable (`sources.file_id`), repaso espaciado, pruebas y RAG. Cuelgan del material o del cuaderno, igual que los artefactos.
-
-> **Pruebas:** el diseño de `quiz_questions` y `quiz_attempts` de este diagrama quedó reemplazado por [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md). Ese documento propone un banco de preguntas con conceptos y alternativas con feedback, recetas de prueba, pruebas rendidas y el dominio por concepto. Aquí quedan solo las flashcards y el RAG.
+Banco de preguntas y pruebas. Las tablas de contenido (`materials`, `outline_nodes`, `processing_jobs`) son las del diagrama anterior.
 
 ```mermaid
 erDiagram
-    files |o--o{ sources : "archivo de"
+    materials ||--o{ concepts : "se mide en"
+    outline_nodes |o--o{ concepts : "capítulo de"
+    processing_jobs |o--o{ concepts : "generó"
+    materials ||--o{ questions : "banco de"
+    outline_nodes |o--o{ questions : "capítulo de"
+    processing_jobs |o--o{ questions : "generó"
+    questions ||--o{ question_options : "alternativas"
+    questions ||--o{ question_concepts : "evalúa"
+    concepts ||--o{ question_concepts : "evaluado por"
+    materials ||--o{ quiz_blueprints : "recetas de"
+    materials ||--o{ quiz_sessions : "pruebas de"
+    quiz_blueprints |o--o{ quiz_sessions : "se rinde en"
+    quiz_sessions ||--o{ quiz_session_items : "sortea"
+    questions ||--o{ quiz_session_items : "aparece en"
+
+    concepts {
+        uuid id PK
+        uuid material_id FK
+        uuid node_id FK
+        uuid job_id FK "el generate_quiz que lo guardó"
+        varchar name "único en su capítulo, sin distinguir mayúsculas"
+        text description
+        jsonb source_refs "páginas impresas, sección"
+        varchar review_status "draft, approved, retired"
+        int position
+        timestamptz created_at
+    }
+    questions {
+        uuid id PK
+        uuid material_id FK
+        uuid node_id FK
+        uuid job_id FK
+        varchar type "single_choice, multiple_choice, true_false, open"
+        text stem "enunciado"
+        smallint difficulty "1 a 3"
+        text explanation "se muestra siempre, también al acertar"
+        jsonb source_refs
+        varchar review_status "draft, approved, retired"
+        int version "sube al editar"
+        char checksum "sha256 del enunciado normalizado"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    question_options {
+        uuid id PK
+        uuid question_id FK
+        smallint position "única en la pregunta"
+        text text
+        boolean is_correct
+        text feedback "por qué es o no es"
+    }
+    question_concepts {
+        uuid question_id PK "FK questions"
+        uuid concept_id PK "FK concepts"
+        real weight "mayor que 0, hasta 1"
+    }
+    quiz_blueprints {
+        uuid id PK
+        uuid owner_id
+        uuid material_id FK
+        varchar name
+        smallint question_count "1 a 100"
+        int time_limit_seconds "null: sin límite"
+        uuid_array scope_node_ids "capítulos; sin FK"
+        varchar selection_strategy "random, weak_first, unseen_first, spaced"
+        jsonb settings "feedbackMode, shuffleOptions, avoidRecent"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    quiz_sessions {
+        uuid id PK
+        uuid owner_id
+        uuid material_id FK
+        uuid blueprint_id FK "null: rápida, repetición o receta borrada"
+        varchar name "copia del nombre de la receta"
+        jsonb config_snapshot "configuración al empezar"
+        varchar status "in_progress, submitted, expired, abandoned"
+        jsonb warnings "avisos del sorteo"
+        timestamptz started_at
+        timestamptz deadline_at "null: sin límite"
+        timestamptz submitted_at
+        smallint question_total
+        smallint correct_count
+        real score "0 a 1; null hasta cerrar"
+    }
+    quiz_session_items {
+        uuid id PK
+        uuid session_id FK
+        uuid question_id FK "única en la prueba"
+        int question_version "la que se mostró"
+        smallint position "única en la prueba"
+        uuid_array option_order "orden sorteado"
+        uuid_array selected_option_ids "null: sin responder"
+        boolean is_correct
+        timestamptz answered_at
+        int time_spent_ms
+    }
+```
+
+### Fases futuras 🔜
+
+Repaso espaciado (flashcards) y búsqueda semántica (RAG). Cuelgan del material, igual que los artefactos.
+
+> Las tablas `quiz_questions` y `quiz_attempts` del primer borrador no se crearon: las reemplazó el [estudio de la fase 6](#estudio-fase-6). `concept_mastery` tampoco existe: el dominio se calcula al pedirlo ([14](14-pruebas-y-dominio.md#estadística-de-dominio-adelanto-de-la-iteración-3)).
+
+```mermaid
+erDiagram
     materials ||--o{ flashcards : "contiene"
     artifacts |o--o{ flashcards : "origen de"
     flashcards ||--o{ review_logs : "se repasa en"
-    materials ||--o{ quiz_questions : "contiene"
-    quiz_questions ||--o{ quiz_attempts : "se responde en"
     sources |o--o{ chunks : "se fragmenta en"
     artifacts |o--o{ chunks : "se fragmenta en"
 
@@ -293,24 +400,6 @@ erDiagram
         timestamptz reviewed_at
         int elapsed_days
     }
-    quiz_questions {
-        uuid id PK
-        uuid material_id FK
-        uuid node_id FK
-        varchar type "multiple_choice, true_false, open"
-        text prompt
-        jsonb options
-        jsonb answer
-        text explanation
-        jsonb source_refs
-    }
-    quiz_attempts {
-        uuid id PK
-        uuid question_id FK
-        jsonb response
-        boolean correct
-        timestamptz answered_at
-    }
     chunks {
         uuid id PK
         uuid material_id FK
@@ -336,11 +425,14 @@ erDiagram
 | `files`, `attachments` | `content` | ✅ D10, iteración 2 | `1797200000000-files-and-attachments` |
 | `reading_sessions` y `outline_nodes.read_at` | `content` | ✅ D11-a | `1797300000000-reading-progress` |
 | `source_pages`, `sources.file_id` y `sources.metadata` | `content` | ✅ fase 4, iteración 1 | `1797400000000-book-pdf` |
+| (tarea `translate_book_chapter` en `processing_jobs.task` y en la plantilla `book`) | `content` | ✅ fase 4 | `1797500000000-translate-book-chapter` |
 | `source_page_images` | `content` | ✅ fase 4 | `1797600000000-book-images` |
-| `flashcards`, `review_logs`, `chunks` | `content` | 🔜 | — |
+| (tareas `generate_guiding_questions` y `propose_book_outline`) | `content` | ✅ fase 4, iteración 2 | `1797700000000-book-study` |
 | `concepts`, `questions`, `question_options`, `question_concepts` | `content` | ✅ fase 6, iteración 1 ([14](14-pruebas-y-dominio.md)) | `1797800000000-question-bank` |
 | `quiz_blueprints`, `quiz_sessions`, `quiz_session_items` | `content` | ✅ fase 6, iteración 2 ([14](14-pruebas-y-dominio.md)) | `1797900000000-quiz-sessions` |
-| `concept_mastery` | `content` | 🔜 fase 6, iteración 3 ([14](14-pruebas-y-dominio.md)) | — |
+| (reparación de datos: recursos que las preguntas guía devolvieron a `pending`) | `content` | ✅ | `1798000000000-guiding-questions-keep-source` |
+| (reparación de datos: URL de imágenes rotas al volver a leer un PDF) | `content` | ✅ | `1798100000000-relink-book-images` |
+| `flashcards`, `review_logs`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
 
@@ -397,6 +489,21 @@ Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` 
 - `reading_sessions` tiene una fila por cada carga de la página del capítulo. `active_seconds` lo informa la interfaz cada minuto y al salir; el servidor no lo deja bajar ni superar el tiempo real desde `started_at` (más 10 s de holgura), y una sesión sin avisos por 6 horas ya no acepta más (`reading-rules.ts`). `finished_at` es la hora en que pulsaste «Leído» en esa visita.
 - El tiempo dedicado a un capítulo es la suma de sus sesiones; el de un material, la de todas las suyas (`GET /api/materials/:id/reading`). Borrar un capítulo o un material borra sus sesiones en cascada.
 
+### Banco de preguntas (`concepts`, `questions`, fase 6)
+
+- Solo las preguntas `approved` entran en las pruebas. Las genera `generate_quiz` en `draft`, con `job_id` para borrar los borradores si el trabajo se libera sin terminar.
+- `generate_quiz` y `generate_guiding_questions` **no cambian `sources.status`**, porque ese estado es el avance del capítulo.
+- Descartar un borrador lo **borra**, junto con los conceptos en borrador que quedan sin preguntas. Una aprobada no se borra: se **retira** (`retired`) y sus respuestas siguen en la estadística.
+- Editar una pregunta sube `version` y recalcula `checksum`. No se agregan ni se quitan alternativas, porque las pruebas guardan sus ids. No queda historial de versiones: una prueba antigua muestra el texto nuevo.
+
+### Pruebas (`quiz_blueprints`, `quiz_sessions`, `quiz_session_items`)
+
+- `config_snapshot` copia la configuración al empezar, así editar o borrar la receta no altera las pruebas hechas. En una repetición, `originBlueprintId` dice de qué receta viene (su `blueprint_id` es nulo).
+- El plazo lo fija el servidor (`deadline_at`). Una prueba vencida pasa a `expired` cuando alguien la consulta: no hay un proceso que las cierre.
+- Al cerrar, las preguntas sin responder quedan con `is_correct = false`.
+- `selected_option_ids`, `option_order` y `scope_node_ids` son arreglos de uuid **sin FK**; los valida `content-service`.
+- El dominio, la evolución por semana y la calidad del banco salen de estas tablas al pedir la página. No hay tablas ni vistas para eso.
+
 ### `api_tokens`
 
 El token completo es `aula_<key_id>_<secreto>` y se muestra una sola vez al crearlo. auth-service busca por `key_id` y compara el hash del secreto (`token_hash`). Los scopes se comprueban por ruta en el gateway (`api-token-scopes.ts`): `jobs:process` para `/mcp`, `content:read` para GET y `content:write` para el resto.
@@ -418,6 +525,15 @@ Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Post
 | `review_status` | `artifacts.review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | `REVIEW_STATUSES` |
 | `attachment_kind` | `attachments.kind` | `file` Archivo · `link` Enlace | `ATTACHMENT_KINDS` |
 | `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha · `notebook_summary` Resumen del cuaderno | `ARTIFACT_KINDS` |
+
+Los del estudio están en `study.contracts.ts`:
+
+| Enum | Columna | Valor → etiqueta o significado | En código |
+|---|---|---|---|
+| `bank_status` | `concepts.review_status`, `questions.review_status` | `draft` borrador · `approved` aprobada · `retired` retirada | `BANK_STATUSES` |
+| `question_type` | `questions.type` | `single_choice` Selección única · `multiple_choice` Selección múltiple · `true_false` Verdadero o falso · `open` Abierta (todavía no se puede generar) | `QUESTION_TYPES` |
+| `selection_strategy` | `quiz_blueprints.selection_strategy` | `random` al azar · `weak_first` puntos débiles primero · `unseen_first` no vistas primero · `spaced` (la base la admite, la API todavía no) | `SELECTION_STRATEGIES`, `AVAILABLE_STRATEGIES` |
+| `quiz_session_status` | `quiz_sessions.status` | `in_progress` en curso · `submitted` entregada · `expired` vencida · `abandoned` (sin uso todavía) | `QUIZ_SESSION_STATUSES` |
 
 Ya no son enums:
 
@@ -443,6 +559,14 @@ Versiones y trabajos:
 - `CHK_artifacts_owner`: `num_nonnulls(material_id, notebook_id) = 1`; un artefacto es del material o del cuaderno.
 - `processing_jobs (source_id) WHERE status IN ('queued', 'claimed')`: **único parcial**, un solo trabajo activo por recurso.
 - `CHK_processing_jobs_attempts`: `0 <= attempts <= max_attempts`.
+
+Estudio (fase 6):
+
+- `concepts (material_id, node_id, lower(name))`: **único**, con `NULLS NOT DISTINCT`.
+- `questions (material_id, checksum) WHERE review_status <> 'retired'`: **único parcial**, no se repite un enunciado en el material.
+- `quiz_sessions (owner_id, blueprint_id) WHERE status = 'in_progress' AND blueprint_id IS NOT NULL`: **único parcial**, una sola prueba en curso por persona y receta.
+- `quiz_session_items (session_id, question_id)` y `(session_id, position)`: **únicos**.
+- Borrados: un capítulo borra en cascada sus conceptos y preguntas, y una pregunta borrada, sus apariciones en pruebas. Borrar una receta conserva sus pruebas (`SET NULL`).
 
 Consultas frecuentes:
 
@@ -533,6 +657,36 @@ stateDiagram-v2
 
 Cada edición crea una **nueva versión** (`version + 1`, `is_current = true`); la anterior queda como historial (ver «Versiones de un artefacto»).
 
+### Pregunta y concepto (`review_status`, fase 6)
+
+```mermaid
+stateDiagram-v2
+    state "draft · Borrador" as draft
+    state "approved · Aprobada" as approved
+    state "retired · Retirada" as retired
+    [*] --> draft : generate_quiz
+    draft --> approved : apruebas (también aprueba sus conceptos)
+    draft --> [*] : descartas (se borra)
+    approved --> retired : retirar
+    retired --> approved : restaurar
+```
+
+`retirar` y `restaurar` son acciones de las preguntas.
+
+### Prueba (`quiz_sessions.status`, fase 6)
+
+```mermaid
+stateDiagram-v2
+    state "in_progress · En curso" as in_progress
+    state "submitted · Entregada" as submitted
+    state "expired · Vencida" as expired
+    [*] --> in_progress : empezar o repetir
+    in_progress --> submitted : entregar
+    in_progress --> expired : pasó el plazo y alguien la consulta
+    submitted --> [*]
+    expired --> [*]
+```
+
 ### Material (`materials.status`; antes `notebooks.status`)
 
 Desde la fase 2.5 el estado es del material. `planned → in_progress` es «Empezar» (fase 2.6): el material recibe su código en ese momento.
@@ -554,4 +708,4 @@ stateDiagram-v2
     planned --> archived
 ```
 
-El **avance** (porcentaje de capítulos con síntesis aprobada, flashcards pendientes de repaso, etc.) no se guarda: se calcula en una vista.
+El **avance** (porcentaje de capítulos con síntesis aprobada, flashcards pendientes de repaso, etc.) no se guarda: lo calcula `content-service` al pedirlo (`ProgressService`, [12](12-visor-de-avance.md)).

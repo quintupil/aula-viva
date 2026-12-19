@@ -1,6 +1,6 @@
-# aula-viva: arquitectura actual (as-is)
+# aula-viva: arquitectura anterior a la fase 1 (as-is)
 
-> Describe la aplicación **hasta la fase 0**. La propuesta de evolución está en [`../as-to-be/`](../as-to-be/README.md).
+> **Documento histórico.** Describe la aplicación **hasta la fase 0**. Cómo es hoy está en [`../as-to-be/`](../as-to-be/README.md).
 >
 > **Cambios de la fase 1 (2026-12-09) que estos documentos todavía no reflejan:**
 > - El contenido ya no se lee de los `.md` con `import.meta.glob`: está en el esquema `content` y el frontend lo pide a `GET /api/catalog`. Los `.md` se cargan con `frontend/scripts/migrar-contenido.ts`.
@@ -11,8 +11,9 @@
 > - Fase 2: edición desde la web (estructura, temario pegado, transcripciones), tabla `processing_jobs` con cola y estados, revisión de borradores, `aula importar` y cambio de contraseña.
 > - Fase 2.5 (D8): el cuaderno es un tema que agrupa **materiales** (curso de Udemy, libro, documentación…); cada tipo es una **plantilla** guardada en `material_templates`. La estructura, los recursos y los trabajos cuelgan del material.
 > - Fase 2.6 (D9): el roadmap es una lista de materiales de cualquier plantilla en cuadernos reales, en `/roadmap`; un material planificado recibe su código al empezarlo.
+> - Después: tokens de API y MCP (fase 3), el capítulo como espacio de trabajo (D10), visor de avance (D11), libros en PDF con un worker (fase 4) y banco de preguntas con pruebas (fase 6).
 >
-> El detalle está en los resultados de cada fase en [08-plan-de-migracion.md](../as-to-be/08-plan-de-migracion.md), la API y las pantallas construidas en [as-to-be/04-componentes.md](../as-to-be/04-componentes.md#implementado-hasta-la-fase-26), y el modelo vigente en [as-to-be/09-cuadernos-materiales-y-plantillas.md](../as-to-be/09-cuadernos-materiales-y-plantillas.md) y [as-to-be/10-roadmap.md](../as-to-be/10-roadmap.md).
+> El detalle está en los resultados de cada fase en [08-plan-de-migracion.md](../as-to-be/08-plan-de-migracion.md), la API y las pantallas construidas en [as-to-be/04-componentes.md](../as-to-be/04-componentes.md#lo-implementado), y el modelo vigente en [as-to-be/03-modelo-de-datos.md](../as-to-be/03-modelo-de-datos.md), [as-to-be/09-cuadernos-materiales-y-plantillas.md](../as-to-be/09-cuadernos-materiales-y-plantillas.md) y [as-to-be/10-roadmap.md](../as-to-be/10-roadmap.md).
 
 | Documento | Qué responde |
 |---|---|

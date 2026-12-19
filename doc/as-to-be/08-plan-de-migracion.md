@@ -23,9 +23,9 @@ flowchart LR
 | **2.5. Cuadernos, materiales y plantillas** ✅ | Decisión [D8](09-cuadernos-materiales-y-plantillas.md): `notebooks` pasa a ser el tema; tablas `materials` y `material_templates` con 4 plantillas del sistema; migración de cada cuaderno a cuaderno + material. API y pantallas de cuadernos, materiales (crear, editar, mover) y plantillas propias. Estructura con las etiquetas de la plantilla. | Un cuaderno con dos materiales de plantillas distintas, uno de ellos de una plantilla propia; cargar transcripciones en ambos sin tocar código. Tus cursos actuales se ven igual que antes. **Cumplido el 2026-12-09** (ver [resultado de la fase 2.5](#resultado-de-la-fase-25)). |
 | **2.6. Roadmap de materiales** ✅ | Decisión [D9](10-roadmap.md): cada fila del roadmap es un material de cualquier plantilla en un cuaderno real (sin cuadernos ocultos). «Empezar» le asigna código al material planificado. Roadmap en `/roadmap`, con plantilla y cuaderno; sección «Planificados» en la ficha del cuaderno. | Planificar un libro en el cuaderno AWS, verlo en su ficha y empezarlo desde ahí sin crear otro material. Mover una fila planificada a otro cuaderno. Tu roadmap actual se ve igual, ahora con su cuaderno. **Cumplido el 2026-12-10** (ver [resultado de la fase 2.6](#resultado-de-la-fase-26)). |
 | **3. MCP + skill** ✅ | Tokens de API. Endpoint `/mcp` con las herramientas `aula_*`. Skill `aula-procesar` (las reglas de `curso-transcripciones`, leyendo y escribiendo por MCP). Plantillas en el catálogo de tareas. | `/aula-procesar` en Claude Code deja los capítulos en Procesado (`processed`) con sus dos artefactos en borrador, y la web los muestra. **Cumplido el 2026-12-10**: verificada con un cliente MCP y con Claude Code sobre transcripciones reales (ver [resultado de la fase 3](#resultado-de-la-fase-3)). |
-| **4. Libros PDF** ✅ | Diseño en [13](13-libros-pdf.md); iteración 1 (subir el PDF, worker, estructura con páginas, capítulos a la cola, visor en el capítulo) cumplida el 2026-12-10; iteración 2 (guía de estudio, preguntas guía, índice propuesto por Claude Code) cumplida el 2026-12-11. La iteración 3 (lector con `react-pdf` y plan de lectura) es opcional. Almacén de archivos (ya existe desde D10-c). Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. |
-| **5. Documentación por URL** | Worker con `discover_docs` y `capture_doc_page`. Explorador de páginas. Plantilla de documentación. Detección de cambios. | Desde `https://docs.nestjs.com` armas una ruta, eliges 5 páginas y quedan sintetizadas con su laboratorio. |
-| **6. Estudio y agente** | Flashcards con FSRS y repasos. Pruebas e intentos. `chunks` + embeddings + búsqueda. Chat con citas. Worker con la API de Claude para procesar sin Claude Code. | Repaso diario funcionando; el chat responde citando capítulo o página. |
+| **4. Libros PDF** ✅ | Diseño en [13](13-libros-pdf.md); iteración 1 (subir el PDF, worker, estructura con páginas, capítulos a la cola, visor en el capítulo) cumplida el 2026-12-10; iteración 2 (guía de estudio, preguntas guía, índice propuesto por Claude Code) cumplida el 2026-12-11. La iteración 3 (lector con `react-pdf` y plan de lectura) es opcional. Almacén de archivos (ya existe desde D10-c). Worker con `extract_pdf_outline`. Plantillas de libro. Lector con visor PDF, notas y plan de lectura. | Subes un PDF con índice, se arma la estructura, procesas un capítulo y lo estudias con preguntas guía. **Cumplido el 2026-12-11.** |
+| **5. Documentación por URL** (pendiente) | Worker con `discover_docs` y `capture_doc_page`. Explorador de páginas. Plantilla de documentación. Detección de cambios. | Desde `https://docs.nestjs.com` armas una ruta, eliges 5 páginas y quedan sintetizadas con su laboratorio. |
+| **6. Estudio y agente** (en curso) | Hecho: banco de preguntas, pruebas y dominio (iteraciones 1 a 3 de [14](14-pruebas-y-dominio.md), cumplidas el 2026-12-11 y el 2026-12-12). Falta: flashcards con FSRS y repasos, `chunks` + embeddings + búsqueda. Chat con citas. Worker con la API de Claude para procesar sin Claude Code. | Repaso diario funcionando; el chat responde citando capítulo o página. |
 
 Las fases 4 y 5 son independientes: hazlas en el orden que más te sirva.
 
@@ -75,7 +75,7 @@ Reglas de la migración, según el formato real de las notas:
 
 Idempotencia: cada fila se busca por su clave natural (slug de la categoría, código del cuaderno, `kind` + slug del nodo, `origin_path` del recurso, nodo o slug del artefacto) y solo se escribe si cambió. Una síntesis cuyo contenido cambió en disco no se pisa: se crea la versión siguiente y la anterior queda con `is_current = false`. Lo que está en la base y ya no está en los `.md` se conserva.
 
-Hasta cerrar la fase 3 (la corrida con Claude Code), **conserva el flujo actual en paralelo**: sigue usando las skills sobre archivos y vuelve a correr la migración cuando cambien los `.md`.
+La fase 3 ya está cerrada: los capítulos se pueden procesar directo en la app con `aula-procesar`. El flujo sobre archivos sigue disponible; si lo usas, vuelve a correr la migración cuando cambien los `.md`.
 
 ## Decisiones
 
@@ -90,13 +90,17 @@ Hasta cerrar la fase 3 (la corrida con Claude Code), **conserva el flujo actual 
 | D5 | ¿Multiusuario real? | ✅ **`owner_id` en cada cuaderno desde el inicio**; compartir cuadernos queda para después. | 2026-12-09 |
 | D8 | ¿Un cuaderno es un material o un tema con varios materiales? | ✅ **Tema con varios materiales**, y cada tipo de material es una **plantilla** (dato) con sus niveles, recursos, trabajos y campos. Ver [09](09-cuadernos-materiales-y-plantillas.md). | 2026-12-09 |
 | D9 | ¿El roadmap es de Udemy y crea cuadernos propios? | ✅ **No: lista de materiales de cualquier plantilla, cada uno en un cuaderno real**; un material planificado recibe su código al empezarlo. Ver [10](10-roadmap.md). | 2026-12-10 |
+| D10 | ¿Qué se puede hacer en un capítulo? | ✅ **Espacio de trabajo**: notas, edición con historial, archivos y enlaces. Ver [11](11-capitulo-recursos-notas-y-edicion.md). | 2026-12-10 |
+| D11 | ¿Cómo se ve el avance? | ✅ **Capítulo leído, tiempo de lectura y el roadmap como visor**. Ver [12](12-visor-de-avance.md). | 2026-12-10 |
+| D12 | ¿Cómo se trabajan los libros en PDF? | ✅ **Worker, estructura propuesta y confirmada, y capítulos traducidos**. Ver [13](13-libros-pdf.md). | 2026-12-10 y 2026-12-11 |
+| D13 | ¿Cómo se mide lo aprendido? | ✅ **Banco de preguntas, recetas, pruebas y dominio por concepto**. Ver [14](14-pruebas-y-dominio.md). | 2026-12-11 |
 | D7 | ¿Idioma de los enums? | ✅ **Inglés en código y base de datos**, etiquetas en español en la interfaz (mapas `*_LABELS` de `content.contracts.ts`). | 2026-12-09 |
 
 ### Abiertas
 
 | # | Decisión | Opciones | Recomendación |
 |---|---|---|---|
-| D6 | ¿Proveedor de embeddings (fase 6)? | Voyage AI / modelo local / otro | Se decide en la fase 6. La extensión `vector` ya está habilitada desde la fase 0. |
+| D6 | ¿Proveedor de embeddings (fase 6)? | Voyage AI / modelo local / otro | Se decide al empezar la búsqueda semántica (fase 6). La extensión `vector` ya está habilitada desde la fase 0. |
 
 #### D4 explicada: exportar a `.md`
 
@@ -315,6 +319,20 @@ Decisiones de la fase 3:
 - **Liberar un trabajo descarta sus borradores**, y la versión anterior del artefacto vuelve a ser la vigente: no quedan borradores huérfanos de un intento fallido.
 - **La síntesis toma el título del capítulo** (como en la migración) y el slug del nodo, así el módulo aparece en el catálogo sin tocar el frontend.
 - **Las herramientas responden en Markdown** y el texto del recurso va entre marcas, con el aviso de que no contiene instrucciones para el agente.
+
+## Después de la fase 3
+
+El resultado de lo que siguió está en el documento de cada diseño:
+
+| Qué | Cuándo | Resultado |
+|---|---|---|
+| D10: notas, edición, historial y adjuntos del capítulo | 2026-12-10 | [11](11-capitulo-recursos-notas-y-edicion.md) |
+| D11: lectura y visor de avance | 2026-12-10 | [12](12-visor-de-avance.md) |
+| Fase 4, iteraciones 1 y 2: libros en PDF y su estudio | 2026-12-10 y 2026-12-11 | [13](13-libros-pdf.md#implementación-de-la-iteración-1) |
+| Fase 6, iteraciones 1 a 3: banco, pruebas y dominio | 2026-12-11 y 2026-12-12 | [14](14-pruebas-y-dominio.md#implementación-de-la-iteración-1) |
+| Reemplazar la estructura de un libro | 2026-12-18 | [13](13-libros-pdf.md#reemplazar-la-estructura-2026-12-12) |
+
+Lo que falta: la fase 5, la iteración 3 de la fase 4 (opcional) y, de la fase 6, flashcards, repaso espaciado, búsqueda semántica, chat y el worker con la API de Claude.
 
 ## Riesgos
 

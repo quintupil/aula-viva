@@ -1,6 +1,6 @@
 # 14. Pruebas y dominio del tema (fase 6)
 
-Propuesta del 2026-12-11. **Estado: decisiones D13-a a D13-g aprobadas el 2026-12-11 (la recomendación de cada una); iteraciones 1 y 2 cumplidas el 2026-12-11 (ver [iteración 1](#implementación-de-la-iteración-1) e [iteración 2](#implementación-de-la-iteración-2)).**
+Propuesta del 2026-12-11. **Estado: decisiones D13-a a D13-g aprobadas el 2026-12-11 (la recomendación de cada una); iteraciones 1 y 2 cumplidas el 2026-12-11 (ver [iteración 1](#implementación-de-la-iteración-1) e [iteración 2](#implementación-de-la-iteración-2)); iteración 3 cumplida el 2026-12-12 (ver [estadística de dominio](#estadística-de-dominio-adelanto-de-la-iteración-3)).** Las tablas tal como quedaron están en [03](03-modelo-de-datos.md#estudio-fase-6).
 
 Reemplaza el borrador de `quiz_questions` y `quiz_attempts` de [03 § Fases futuras](03-modelo-de-datos.md#fases-futuras-) y baja a tablas la idea de «material de práctica» de [01](01-vision-y-conceptos.md). Las flashcards (`flashcards`, `review_logs`) y el RAG (`chunks`) siguen como estaban en 03: este documento trata solo las pruebas.
 
@@ -479,7 +479,7 @@ Hecha el 2026-12-12, como pestaña **Calidad del banco** (`?vista=calidad`, `Ban
 
 - **Ruta.** `GET /api/materials/:id/questions/quality` (`QuizService.quality`, mensaje `content.quiz.quality`): las preguntas aprobadas que salieron en pruebas cerradas, cada una con las veces que salió, las respondidas, las correctas, cuántas veces se marcó cada alternativa y sus avisos.
 - **Avisos** (`questionQuality` en `quiz-rules.ts`): `too_hard` si salió 3 veces o más y se acierta menos del 30 % (puede estar mal redactada o mal corregida); `too_easy` si salió 5 veces o más y siempre se acertó; `dead_distractor` si, con 5 respuestas o más, una alternativa incorrecta nunca se marcó. Las preguntas con avisos van primero y después las de menor acierto (`byQualityConcern`).
-- **Pantalla.** Totales (aprobadas, que ya salieron, para revisar), y las preguntas con avisos (o todas las que salieron), con el capítulo, el acierto, los avisos y una barra por alternativa con las veces que se marcó; la correcta lleva ✓. Todavía no se puede editar ni retirar una pregunta desde aquí (pendiente desde la iteración 1).
+- **Pantalla.** Totales (aprobadas, que ya salieron, para revisar), y las preguntas con avisos (o todas las que salieron), con el capítulo, el acierto, los avisos y una barra por alternativa con las veces que se marcó; la correcta lleva ✓. Desde aquí también se edita o se retira una pregunta (abajo).
 
 Con esto queda cumplida la iteración 3.
 

@@ -1,6 +1,8 @@
 # aula-viva: arquitectura objetivo (to-be)
 
-> Estado: **fases 0 a 2.6 terminadas** (2026-12-10). Decisiones D1 a D5, D7, D8 y D9 tomadas; D6 se decide en la fase 6 (ver [08-plan-de-migracion.md](08-plan-de-migracion.md#decisiones)). Describe cómo podría quedar la aplicación. La arquitectura actual está en [`../as-is/`](../as-is/README.md).
+> Estado (2026-12-19): **fases 0 a 4 terminadas** (de la 4 queda la iteración 3, opcional) y **fase 6 en curso** (banco de preguntas, pruebas y dominio listos). La fase 5 está pendiente. Decisiones D1 a D5 y D7 a D13 tomadas; D6 (embeddings) sigue abierta (ver [08-plan-de-migracion.md](08-plan-de-migracion.md#decisiones)).
+>
+> **Esta carpeta describe la aplicación como está hoy** más lo que falta, marcado como propuesta o 🔜. [`../as-is/`](../as-is/README.md) es la aplicación anterior a la fase 1.
 
 ## La idea en una frase
 
@@ -16,18 +18,18 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [04-componentes.md](04-componentes.md) | C4 nivel 3: módulos de cada servicio, API REST, herramientas MCP y pantallas del frontend. |
 | [05-flujos.md](05-flujos.md) | Ingesta por web y por filesystem, procesamiento con la skill de Claude, PDF y documentación por URL. |
 | [06-tipos-de-cuaderno.md](06-tipos-de-cuaderno.md) | Cómo se estudia y se documenta cada tipo: curso de Udemy, libro en PDF y documentación oficial. |
-| [07-infraestructura.md](07-infraestructura.md) | Docker Compose objetivo, volúmenes, variables nuevas. |
+| [07-infraestructura.md](07-infraestructura.md) | Docker Compose, volúmenes, variables, conexión de Claude Code y respaldo. |
 | [08-plan-de-migracion.md](08-plan-de-migracion.md) | Fases, migración del contenido actual, decisiones abiertas y riesgos. |
 | [09-cuadernos-materiales-y-plantillas.md](09-cuadernos-materiales-y-plantillas.md) | Decisión D8: el cuaderno es un tema con varios materiales; cada tipo de material es una plantilla. |
 | [10-roadmap.md](10-roadmap.md) | Decisión D9: el roadmap es una lista de materiales planificados de cualquier plantilla, cada uno en un cuaderno real. |
 | [11-capitulo-recursos-notas-y-edicion.md](11-capitulo-recursos-notas-y-edicion.md) | D10 (implementado): archivos, enlaces, notas, edición e historial de cada capítulo. |
 | [12-visor-de-avance.md](12-visor-de-avance.md) | D11 (implementado): capítulo leído, tiempo de lectura y el roadmap como visor de avance de los cursos. |
-| [13-libros-pdf.md](13-libros-pdf.md) | Propuesta (fase 4, D12, en diseño): libros en PDF, con worker, estructura desde el índice y lector. |
-| [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md) | Fase 6, D13 (aprobadas; iteraciones 1 y 2 implementadas: banco de preguntas y pruebas): banco de preguntas con alternativas y feedback, pruebas configurables con tiempo y medición del dominio por concepto. |
+| [13-libros-pdf.md](13-libros-pdf.md) | Fase 4, D12 (iteraciones 1 y 2 implementadas): libros en PDF, con worker, estructura desde el índice, traducción de capítulos, guía de estudio y preguntas guía. |
+| [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md) | Fase 6, D13 (iteraciones 1 a 3 implementadas): banco de preguntas con alternativas y feedback, pruebas configurables con tiempo y medición del dominio por concepto. |
 
 ## Resumen de la propuesta
 
-| Tema | Hoy (as-is) | Objetivo (to-be) |
+| Tema | Antes (as-is) | Objetivo (to-be) |
 |---|---|---|
 | Fuente de verdad del contenido | Archivos `.md` en disco, incrustados en el bundle | **PostgreSQL**. El filesystem pasa a ser un **canal de entrada** (y, si se quiere, de exportación). |
 | Unidad principal | Curso de Udemy (carpeta `UD-*`) | **Cuaderno** (un tema) con varios **materiales**: cursos, libros, documentación. Cada tipo de material es una **plantilla** que puedes crear o duplicar. |

@@ -1,6 +1,8 @@
-# Infraestructura (to-be)
+# Infraestructura
 
-Sigue siendo **local con Docker Compose**. Se suman `content-service`, `worker`, un volumen de archivos y la imagen de Postgres con pgvector. El frontend puede seguir con `npm run dev`, pero ya no depende de leer el disco de notas.
+> Al día con `docker-compose.yml` y `.env.example` (2026-12-19).
+
+Sigue siendo **local con Docker Compose**. Son cinco servicios: `postgres` (con pgvector), `auth-service`, `content-service`, `worker` y `api-gateway`, más un volumen de archivos. El frontend corre con `npm run dev` y ya no depende de leer el disco de notas.
 
 ## Despliegue local
 
@@ -9,7 +11,7 @@ flowchart LR
     subgraph pc ["💻 Máquina anfitriona"]
         browser["🌐 Navegador<br/>:5173"]
         vite["Vite dev server<br/>:5173 · proxy /api"]
-        cli["CLI aula<br/>(node dist/cli/main.js)"]
+        cli["CLI aula<br/>(node frontend/scripts/*.ts)"]
         cc["Claude Code<br/>MCP → localhost:3000/mcp"]
         notes[("📁 Notas en disco<br/>(solo como entrada)")]
 
@@ -33,8 +35,7 @@ flowchart LR
     gw --> auth
     gw --> content
     gw -- "escribe" --> v2
-    worker -- "lee" --> v2
-    worker --> pg
+    worker -- "lee PDF,<br/>escribe imágenes" --> v2
     worker -- "TCP" --> content
     auth --> pg
     content --> pg
@@ -53,10 +54,10 @@ flowchart LR
 | postgres | `pgvector/pgvector:pg17` | `5432` (solo en desarrollo) | `pgdata` |
 | auth-service | backend `APP=auth-service` | no | — |
 | content-service | backend `APP=content-service` | no | — |
-| worker | backend `APP=worker` | no | `files` (lectura) |
+| worker | backend `APP=worker` | no | `files` (lee los PDF y escribe sus imágenes) |
 | api-gateway | backend `APP=api-gateway` | `3000` | `files` (escritura) |
 
-El `Dockerfile` actual ya sirve: solo se agregan servicios con otro `ARG APP`. La CLI no necesita contenedor; se ejecuta con Node desde `backend/`.
+El mismo `Dockerfile` construye los cuatro servicios del backend, eligiendo con `ARG APP`. La CLI no necesita contenedor: son scripts de Node en `frontend/scripts/`.
 
 ### Orden de arranque
 
@@ -71,20 +72,32 @@ flowchart LR
 
 Cada servicio aplica **sus** migraciones sobre **su** esquema (`auth` y `content`), con una tabla de migraciones por esquema para que no choquen.
 
-## Variables nuevas
+## Variables
+
+Salen de `.env` (ver `.env.example`) y de `docker-compose.yml`.
 
 | Variable | Servicio | Por defecto | Notas |
 |---|---|---|---|
-| `CONTENT_SERVICE_HOST`, `CONTENT_SERVICE_PORT` | gateway, worker | `content-service`, `3002` | |
-| `FILE_STORAGE_DRIVER` | gateway, worker | `local` | `local` o `s3` |
-| `FILE_STORAGE_PATH` | gateway, worker | `/data/files` | Montaje del volumen `files` |
-| `UPLOAD_MAX_MB` | gateway | `100` | Libros grandes |
-| `JOB_LEASE_SECONDS` | content-service | `900` | Cuánto dura un trabajo tomado sin renovar |
-| `JOB_MAX_ATTEMPTS` | content-service | `3` | Aún no se lee: la columna `max_attempts` vale 3 por omisión |
-| `WORKER_CONCURRENCY` | worker | `2` | |
-| `CRAWLER_DELAY_MS` | worker | `1000` | Pausa entre páginas de un mismo sitio |
-| `ANTHROPIC_API_KEY` | worker (fase 6) | — | Solo cuando el worker procese con la API de Claude |
-| `EMBEDDINGS_PROVIDER` | worker (fase 6) | — | Proveedor de embeddings para RAG |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | postgres, auth, content | — | Obligatorias |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | auth, content | `postgres`, `5432` | Fuera de Docker, `localhost` |
+| `POSTGRES_HOST_PORT`, `GATEWAY_HOST_PORT` | Docker Compose | `5432`, `3000` | Puertos publicados en la máquina |
+| `JWT_SECRET` | auth | — | Obligatoria; `openssl rand -base64 32` |
+| `SESSION_TTL_SECONDS` | auth, gateway | `3600` | Duración de la sesión |
+| `COOKIE_SECURE` | gateway | `false` | `true` solo con HTTPS |
+| `FRONTEND_ORIGIN` | gateway | `http://localhost:5173` | CORS |
+| `FILES_MAX_BYTES` | gateway | `524288000` (500 MB) | El frontend lo lee de `GET /api/attachments/limits` |
+| `FILES_DIR` | gateway, worker | `/data/files` en Docker, `./data/files` fuera | Donde se monta el volumen `files` |
+| `GATEWAY_JSON_LIMIT` | gateway | `25mb` | `docker-compose.yml` no la pasa: hoy solo se puede cambiar fuera de Docker |
+| `JOB_LEASE_SECONDS` | content | `900` | Cuánto dura un trabajo tomado sin renovar |
+| `WORKER_POLL_MS` | worker | `5000` | Cada cuánto pregunta por trabajos |
+| `AUTH_SERVICE_HOST`, `AUTH_SERVICE_PORT` | gateway | `auth-service`, `3001` | Fuera de Docker, `localhost` |
+| `CONTENT_SERVICE_HOST`, `CONTENT_SERVICE_PORT` | gateway, worker | `content-service`, `3002` | Fuera de Docker, `localhost` |
+| `AUTH_SERVICE_BIND_HOST`, `CONTENT_SERVICE_BIND_HOST` | auth, content | `0.0.0.0` en Docker | Interfaz donde escucha cada microservicio |
+| `GATEWAY_PORT` | gateway | `3000` | Puerto interno del gateway |
+
+El máximo de intentos de un trabajo no es una variable: es la columna `processing_jobs.max_attempts`, 3 por omisión.
+
+Previstas, todavía sin uso: `CRAWLER_DELAY_MS` (fase 5), `ANTHROPIC_API_KEY` y `EMBEDDINGS_PROVIDER` (fase 6).
 
 ## Conectar Claude Code al MCP
 
@@ -99,6 +112,6 @@ La skill `aula-procesar` vive en la raíz de las notas (`01-udemy-v1/.claude/ski
 
 ## Respaldo
 
-- `docker compose exec postgres pg_dump …` programado: es ahora **la** copia de tu conocimiento.
+- La base es ahora **la** copia de tu conocimiento. El respaldo no está programado: corre el script a mano o prográmalo tú.
 - Respaldar también el volumen `files` (archivos adjuntos, D10): `pg_dump` no lo incluye, y `content.files` sin sus archivos deja adjuntos rotos. `sh scripts/respaldar.sh` saca las dos copias juntas en `respaldos/` (la base en `.sql` y los archivos en `-archivos.tar.gz`, leídos desde el contenedor del api-gateway); el mismo script explica cómo restaurarlas.
-- Opcional: `aula exportar --destino ./export` vuelca cuadernos a `.md` legibles para guardarlos en git.
+- 🔜 Opcional (D4, sin implementar): `aula exportar --destino ./export` vuelca cuadernos a `.md` legibles para guardarlos en git.

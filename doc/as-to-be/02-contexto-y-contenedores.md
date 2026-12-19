@@ -1,5 +1,7 @@
 # C4 nivel 1 y 2: contexto y contenedores (to-be)
 
+> **Qué está construido (2026-12-19):** todos los contenedores del nivel 2. Faltan las dos conexiones del worker hacia fuera: los sitios de documentación (fase 5) y la API de Claude (fase 6). La exportación a `.md` (D4) tampoco existe todavía.
+
 ## Nivel 1 — Contexto
 
 ```mermaid
@@ -36,10 +38,10 @@ flowchart TB
 flowchart TB
     user["👤 Estudiante"]
     cc["🤖 Claude Code<br/>skill aula-procesar"]
-    cli["⌨️ <b>CLI aula</b><br/>[Node, punto de entrada del backend]<br/>importar · migrar · exportar"]
+    cli["⌨️ <b>CLI aula</b><br/>[scripts de Node en frontend/scripts]<br/>importar · migrar"]
 
     subgraph browser ["Navegador"]
-        spa["<b>SPA React</b><br/>[React 19, TanStack Query]<br/>Cuadernos, editor de estructura,<br/>carga de recursos, revisión, estudio"]
+        spa["<b>SPA React</b><br/>[React 19]<br/>Cuadernos, editor de estructura,<br/>carga de recursos, revisión, estudio"]
     end
 
     subgraph backend ["Backend NestJS 12 (un proyecto, varios puntos de entrada)"]
@@ -66,9 +68,9 @@ flowchart TB
     gw -- "guarda archivos" --> files
     auth -- "SQL" --> db
     content -- "SQL" --> db
-    worker -- "toma trabajos<br/>(SKIP LOCKED)" --> db
-    worker -- "lee PDF" --> files
-    worker -- "HTTP" --> ext
+    worker -- "TCP: toma trabajos<br/>y entrega resultados" --> content
+    worker -- "lee PDF,<br/>escribe imágenes" --> files
+    worker -. "HTTP, fase 5" .-> ext
     worker -. "fase posterior" .-> api
 
     classDef person fill:#08427b,color:#fff,stroke:#052e56
@@ -83,13 +85,13 @@ flowchart TB
     class db,files store
 ```
 
-Con borde punteado, los contenedores nuevos.
+Con borde punteado, los contenedores que no existían en la fase 0.
 
 | Contenedor | Cambio | Responsabilidad |
 |---|---|---|
 | SPA React | **Cambia mucho** | Deja de usar `import.meta.glob`: todo viene de la API. Pantallas nuevas para crear cuadernos, editar la estructura, cargar recursos, revisar artefactos y estudiar. |
 | api-gateway | **Crece** | Rutas REST nuevas, subida *multipart* (escribe al almacén y manda solo metadatos por TCP), endpoint MCP y autenticación por **token de API** además de la cookie. |
-| auth-service | **Crece poco** | Tabla `api_tokens` y el patrón `auth.verifyToken` para la CLI y Claude Code. |
+| auth-service | **Crece poco** | Tabla `api_tokens` y los patrones `auth.tokens.*` para la CLI y Claude Code. |
 | content-service | **Nuevo** | Dueño del dominio de contenido: casos de uso, reglas de estado, cola de trabajos, vistas calculadas (sección consolidada, avance). |
 | worker | **Nuevo** | Trabajos largos que no conviene hacer dentro de una petición HTTP: extraer texto y tabla de contenidos del PDF, rastrear documentación, generar fragmentos y embeddings. Más adelante, llamar a la API de Claude. |
 | CLI `aula` | **Nueva** | Canal filesystem: importa `.md`, transcripciones y PDF, y migra el contenido actual. Habla con la API, no con la base de datos. |
@@ -102,11 +104,11 @@ Con borde punteado, los contenedores nuevos.
 | ADR | Estado |
 |---|---|
 | ADR-01 `content-service` como microservicio | ✅ Aceptado (D2, 2026-12-09) |
-| ADR-02 Cola de trabajos en Postgres | Propuesto (se implementa en la fase 2) |
+| ADR-02 Cola de trabajos en Postgres | ✅ Implementado (fase 2; lease y `SKIP LOCKED` en la fase 3) |
 | ADR-03 La skill accede por MCP | ✅ Aceptado (D1, 2026-12-09) |
 | ADR-04 Dos procesadores para la misma cola | ✅ Aceptado (D1, 2026-12-09) |
 | ADR-05 Postgres como fuente de verdad | ✅ Aceptado (requerimiento original + D4, 2026-12-09) |
-| ADR-06 Archivos en volumen Docker detrás de `FileStorage` | ✅ Aceptado (D3, 2026-12-09) |
+| ADR-06 Archivos en volumen Docker detrás de `FileStorage` | ✅ Implementado con `@nestjs/storage` (D3 y D10-c, 2026-12-10) |
 
 ### ADR-01 — Un `content-service` separado y no ampliar `auth-service`
 
@@ -116,7 +118,7 @@ Con borde punteado, los contenedores nuevos.
 
 ### ADR-02 — Cola de trabajos propia en Postgres (sin Redis)
 
-- **Decisión**: tabla `processing_jobs`. Para tomar un trabajo se usa `SELECT … FOR UPDATE SKIP LOCKED` con un *lease* (`lease_until`). Un trabajo que queda colgado vuelve a la cola al vencer el lease. El worker se despierta con `LISTEN/NOTIFY`.
+- **Decisión**: tabla `processing_jobs`. Para tomar un trabajo se usa `SELECT … FOR UPDATE SKIP LOCKED` con un *lease* (`lease_until`). Un trabajo que queda colgado vuelve a la cola al vencer el lease. El diseño preveía despertar al worker con `LISTEN/NOTIFY`; en la implementación, el worker pregunta a content-service por TCP cada `WORKER_POLL_MS` (5 s) y no se conecta a la base.
 - **Por qué no BullMQ ni pg-boss**: la misma cola la consume un agente externo (Claude Code por MCP), y la interfaz necesita mostrar los estados. Una tabla propia es visible, consultable y no agrega infraestructura.
 
 ### ADR-03 — La skill de Claude accede por MCP, nunca por SQL directo
@@ -140,3 +142,4 @@ Con borde punteado, los contenedores nuevos.
 - **Contexto**: los PDF y los adjuntos no deben ir en la base de datos (`bytea` hincha los respaldos y la memoria).
 - **Decisión**: una interfaz `FileStorage` (`put`, `get`, `delete`, `exists`) con una implementación `LocalVolumeStorage` sobre el volumen `files`. La base de datos guarda solo la referencia (`files.storage_key`, `sha256`, tamaño, tipo).
 - **Consecuencia**: pasar a S3 o MinIO es agregar `S3Storage` y cambiar `FILE_STORAGE_DRIVER=s3`; los casos de uso no cambian. Las claves (`storage_key`) se diseñan desde ya con formato compatible con S3: `{owner_id}/{notebook_id}/{file_id}.{ext}`.
+- **Implementación (D10-c)**: en lugar de una interfaz propia se usa `@nestjs/storage` (`LocalDisk` en `FILES_DIR`; pasar a S3 es cambiar a `S3Disk`). La clave es `{2 primeros caracteres}/{file_id}`, sin dueño ni extensión, y `sha256` queda nulo por ahora.

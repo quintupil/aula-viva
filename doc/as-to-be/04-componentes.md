@@ -1,17 +1,18 @@
 # C4 nivel 3: componentes (to-be)
 
-## Implementado hasta la fase 2.6
+## Lo implementado
 
-Lo que sigue en este documento es la **propuesta**. Esta sección resume lo que ya está construido (2026-12-10). Los detalles de cada fase están en [08-plan-de-migracion.md](08-plan-de-migracion.md).
+Esta sección resume lo que ya está construido: fases 0 a 4 e iteraciones 1 a 3 de la fase 6 (revisado el 2026-12-19). Lo que viene desde [Propuesta original](#propuesta-original) es el **diseño inicial**, y no siempre coincide con lo construido. Los detalles de cada fase están en [08-plan-de-migracion.md](08-plan-de-migracion.md), [13](13-libros-pdf.md) y [14](14-pruebas-y-dominio.md).
 
 ### API REST del api-gateway
 
-Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready`, `auth/register` y `auth/login`. El gateway reenvía a cada microservicio por TCP (`sendRpc`, 5 s de timeout) y toma el `ownerId` de la sesión.
+Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready`, `auth/register` y `auth/login`. El gateway reenvía a cada microservicio por TCP (`sendRpc`, 5 s de timeout) y toma el `ownerId` de la sesión o del token de API. La [colección de Postman](../postman/aula-viva.postman_collection.json) trae todas las rutas listas para probar.
 
 | Grupo | Rutas | Fase | Servicio |
 |---|---|---|---|
 | Salud | `GET /health`, `GET /ready` | 0 | gateway (`ready` consulta `auth.health` y `content.health`) |
 | Sesión | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/password` | 0 y 2 | auth-service |
+| Tokens de API | `GET /tokens`, `POST /tokens` (el token se ve una sola vez), `DELETE /tokens/:id`; solo con la cookie | 3 | auth-service `tokens/` |
 | Catálogo | `GET /catalog` (categorías, cuadernos con materiales y planificados, plantillas, roadmap), `POST /import/catalog` (`aula migrar`) | 1, 2.5 y 2.6 | content-service `catalog/` |
 | Roadmap | `POST /roadmap`, `PUT /roadmap/:id`, `DELETE /roadmap/:id` (el id es el del material) | 1 y 2.6 | `RoadmapService` |
 | Categorías | `POST /categories` | 2 | `NotebookService` |
@@ -19,9 +20,55 @@ Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready
 | Materiales | `POST /materials`, `PATCH /materials/:id` (también mueve de cuaderno), `POST /materials/:id/start` (empezar un planificado), `DELETE /materials/:id` | 2.5 y 2.6 | `NotebookService` |
 | Plantillas | `GET /material-templates`, `POST /material-templates`, `PATCH /material-templates/:id`, `DELETE /material-templates/:id` | 2.5 | `TemplateService` |
 | Estructura | `GET /materials/:id/outline`, `POST /materials/:id/outline/import` (temario de Udemy), `POST /materials/:id/nodes`, `PATCH /nodes/:id`, `DELETE /nodes/:id` | 2 y 2.5 | `OutlineService` |
+| Notas | `POST /materials/:id/notes`, `PUT` y `DELETE /materials/:id/notes/:slug`; lo mismo en `/nodes/:id/notes` para un capítulo | 2.6 y D10 | `NoteService` |
+| Capítulo | `GET /nodes/:id`, `PUT /nodes/:id/artifacts/:kind` (editar), `GET …/:kind/versions`, `POST …/:kind/versions/:version/restore` | D10 | `ChapterService` |
+| Lectura y avance | `POST /nodes/:id/reading-sessions`, `POST /reading-sessions/:id/beat`, `PUT` y `DELETE /nodes/:id/read`, `GET /materials/:id/reading`, `GET /progress?tz=` | D11 | `ReadingService`, `ProgressService` |
+| Adjuntos | `GET /attachments/limits`; `GET` y `POST /nodes/:id/attachments`, `POST /nodes/:id/links`, `PUT /nodes/:id/attachments/order` (y lo mismo en `/materials/:id/…`); `PATCH` y `DELETE /attachments/:id`, `GET /attachments/:id/download` | D10 | gateway (archivos) y `AttachmentService` (metadatos) |
+| Libro en PDF | Bajo `/materials/:id/book`: `GET`, `POST` y `GET …/pdf`, `GET …/images/:imageId`, `POST …/toc`, `…/confirm` (con `replace` para rehacer la estructura), `…/reextract`, `…/rebuild`, `…/study-guide`, `…/guiding-questions`, `…/outline-request` | 4 | `BookService` |
+| Banco de preguntas | `GET /materials/:id/questions/bank`, `POST /materials/:id/questions/generate`, `GET /materials/:id/questions/quality`, `GET /review/questions`, `POST /questions/approve`, `POST /questions/discard`, `GET` y `PUT /questions/:id`, `POST /questions/:id/retire`, `POST /questions/:id/restore` | 6 | `QuestionBankService`, `QuestionEditService`, `QuizService` (calidad) |
+| Pruebas | `GET /materials/:id/quizzes?tz=` (recetas, historial y estadística), `POST /materials/:id/quiz-blueprints`, `PUT` y `DELETE /quiz-blueprints/:id`, `POST /quiz-sessions`, `GET /quiz-sessions/:id`, `PUT /quiz-sessions/:id/items/:itemId`, `POST …/submit`, `POST …/repeat` | 6 | `QuizService` |
 | Recursos | `POST /nodes/:id/transcript` (texto, `.vtt`, `.srt`), `GET /sources/:id`, `POST /sources/:id/reprocess`, `POST /sources/:id/discard` | 2 | `QueueService` |
 | Cola | `GET /jobs?status=&materialId=&notebookId=`, `POST /jobs/:id/retry`, `POST /jobs/:id/cancel` | 2 | `QueueService` |
 | Revisión | `GET /review?materialId=&notebookId=`, `POST /artifacts/:id/approve` (tal cual o editado), `POST /artifacts/:id/discard` | 2 | `ReviewService` |
+
+### Herramientas MCP
+
+El servidor está en `/mcp`, fuera del prefijo `/api`. Un token de API necesita el scope `jobs:process`. El código está en `api-gateway/mcp/aula-tools.ts`.
+
+| Herramienta | Para qué |
+|---|---|
+| `aula_listar_pendientes` | Trabajos en cola (`task?`, `material?`, `limit?`). |
+| `aula_tomar_trabajo` | Toma uno con lease y entrega contexto, instrucciones, formato y la parte 1 del texto. |
+| `aula_leer_texto` | Otra parte de un texto largo (`parte`). |
+| `aula_guardar_artefacto` | Guarda un artefacto en borrador; con `agregar: true`, suma una parte. |
+| `aula_proponer_estructura` | Solo `propose_book_outline`: el índice de un libro sin bookmarks. |
+| `aula_guardar_preguntas` | Solo `generate_quiz`: conceptos y preguntas con feedback. |
+| `aula_completar_trabajo` | Cierra el trabajo; exige lo obligatorio de la tarea. |
+| `aula_reportar_error` | Libera el trabajo o lo deja fallido. |
+| `aula_renovar_lease` | Extiende el lease. |
+
+### Módulos del backend
+
+```text
+backend/src/
+├── contracts/          patrones de mensaje, DTOs y vistas compartidos
+├── api-gateway/        HTTP :3000
+│   ├── auth/           cookie, tokens de API y scopes
+│   ├── content/        controladores catalog, studio, attachments, book y study; FileJanitor
+│   ├── mcp/            herramientas aula_* y su formato Markdown
+│   └── health/, rpc/   salud y sendRpc
+├── auth-service/       TCP :3001: users/, tokens/
+├── content-service/    TCP :3002
+│   ├── catalog/        importación, catálogo y roadmap
+│   ├── studio/         cuadernos, plantillas, estructura, cola, revisión, notas, capítulo, lectura, adjuntos
+│   ├── processing/     tomar, guardar y completar trabajos; catálogo de tareas
+│   ├── book/           libros en PDF y mensajes del worker
+│   ├── progress/       avance para el roadmap
+│   └── study/          banco de preguntas y pruebas
+└── worker/             sin puertos: trabajos worker_local (texto e imágenes de los PDF)
+```
+
+Las reglas puras de cada módulo están en archivos `*-rules.ts`, con sus pruebas al lado.
 
 ### Pantallas del frontend
 
@@ -30,21 +77,39 @@ Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready
 | `/login`, `/register` | Inicio de sesión y registro | 0 |
 | `/` | Mis cuadernos, por categoría | 2.5 |
 | `/cuadernos/nuevo` | Cuaderno nuevo | 2.5 |
-| `/cuadernos/:slug` | Ficha del cuaderno: materiales, «+ Agregar material», planificados con «▶ Empezar» | 2.5 y 2.6 |
+| `/cuadernos/:slug` | Ficha del cuaderno: materiales, «+ Agregar material» y su «🗺️ Roadmap» con «▶ Empezar» | 2.5, 2.6 y D11 |
 | `/cuadernos/:slug/nuevo?plantilla=` | Material nuevo en ese cuaderno | 2.5 |
 | `/plantillas` | Plantillas de material: ver, duplicar, crear, editar, borrar | 2.5 |
-| `/roadmap` (`?cuaderno=<id>`) | Roadmap de materiales de cualquier plantilla | 1 y 2.6 |
+| `/roadmap` (`?cuaderno=<id>`, `?vista=lista`) | Roadmap: «Avance» (visor) o «Lista» | 1, 2.6 y D11 |
 | `/cursos/:plantilla` | Materiales de una plantilla por categoría | 1 y 2.5 |
 | `/cursos/:plantilla/nuevo` | Material nuevo («+ Nuevo curso de Udemy») | 2 y 2.5 |
 | `/cursos/:plantilla/:código` | Ficha del material | 1 |
 | `/cursos/:plantilla/:código/editar` | Editar, mover de cuaderno o borrar el material | 2 y 2.5 |
 | `/cursos/:plantilla/:código/estructura` | Estructura genérica con las etiquetas de la plantilla, temario pegado y carga de textos | 2 y 2.5 |
-| `/cursos/:plantilla/:código/secciones/:sec`, `/modulos/:mod`, `/notas/:nota` | Lectura de secciones, síntesis y notas | 1 |
-| `/cola`, `/revision`, `/cuenta` | Cola de trabajos, revisión de borradores, cambio de contraseña | 2 |
+| `/cursos/:plantilla/:código/libro` | PDF del libro, índice, capítulos y estudio | 4 |
+| `/cursos/:plantilla/:código/pruebas` (`?vista=nueva\|recetas\|historial\|dominio\|calidad`) | Armar pruebas, recetas, historial, qué reforzar y calidad del banco | 6 |
+| `/cursos/:plantilla/:código/pruebas/:prueba` | Prueba en curso o su resultado | 6 |
+| `/cursos/:plantilla/:código/secciones/:sec` | Lectura de una sección | 1 |
+| `/cursos/:plantilla/:código/modulos/:mod` | Capítulo: lectura, edición con historial, preguntas guía, notas, adjuntos y PDF | 1, D10, D11 y 4 |
+| `/cursos/:plantilla/:código/notas/nueva`, `/notas/:nota`, `/notas/:nota/editar` | Notas del material | 1 y 2.6 |
+| `/cola`, `/revision`, `/cuenta` | Cola de trabajos, revisión de borradores (artefactos y preguntas), contraseña y tokens de API | 2, 3 y 6 |
 
 Redirecciones: `/cursos/:id/*` (sin plantilla, fase 0) y `/cursos/:plantilla/roadmap` (antes de la fase 2.6).
 
-## Estructura del backend
+## Propuesta original
+
+Diseño inicial, anterior a la fase 1. Sirve para entender el porqué y lo que falta (fase 5, flashcards, RAG). Diferencias con lo construido:
+
+| Propuesta | Lo construido |
+|---|---|
+| Interfaz `FileStorage` propia | `@nestjs/storage` (`LocalDisk`; se puede cambiar por `S3Disk`) |
+| La CLI vive en el backend (`src/cli/`) | Scripts en `frontend/scripts/`, con los parsers de `parse.ts` |
+| El worker escucha con `LISTEN/NOTIFY` y lee la base | Pregunta a content-service por TCP cada `WORKER_POLL_MS`; no se conecta a la base |
+| TanStack Query, dnd-kit y `react-pdf` | Catálogo en memoria (`src/content/`) y el visor de PDF del navegador |
+| Rutas `/cuadernos/:id/estudio` y `/ajustes/tokens` | `/cursos/:plantilla/:código/pruebas` y `/cuenta` |
+| Herramientas `aula_leer_paginas_pdf` y `aula_crear_recursos` | `aula_leer_texto`; los recursos por capítulo los crea content-service al confirmar la estructura |
+
+## Estructura del backend (propuesta)
 
 Sigue siendo **un proyecto Nest con varios puntos de entrada**, como hoy:
 
@@ -76,7 +141,7 @@ backend/src/
 └── shared/                        utilidades sin dependencias de Nest
 ```
 
-## api-gateway
+## api-gateway (propuesta)
 
 ```mermaid
 flowchart TB
@@ -122,7 +187,7 @@ flowchart TB
 - **Los bytes no viajan por TCP.** El gateway guarda el archivo y le pasa al `content-service` solo la referencia.
 - El MCP es otra "cara" de los mismos casos de uso: no tiene lógica propia.
 
-### API REST (principal)
+### API REST (propuesta)
 
 | Recurso | Endpoints |
 |---|---|
@@ -135,7 +200,7 @@ flowchart TB
 | Estudio | `GET /api/study/due`, `POST /api/study/reviews`, `GET /api/notebooks/:id/quiz`, `POST /api/quiz/:id/attempts` |
 | Tokens | `GET/POST /api/tokens`, `DELETE /api/tokens/:id` (el token se muestra una sola vez) |
 
-### Herramientas MCP (`/mcp`)
+### Herramientas MCP (propuesta)
 
 Pensadas para que la skill trabaje con poco contexto y sin conocer el esquema:
 
@@ -152,7 +217,7 @@ Pensadas para que la skill trabaje con poco contexto y sin conocer el esquema:
 | `aula_renovar_lease` | `job_id` | Extiende el lease en trabajos largos. |
 | `aula_buscar` (fase 6) | `notebook`, `consulta` | Fragmentos relevantes con su ubicación, para citar. |
 
-## content-service
+## content-service (propuesta)
 
 ```mermaid
 flowchart TB
@@ -203,7 +268,7 @@ El **catálogo de tareas** decide qué trabajo genera cada recurso:
 | `libro` | `pdf` | `extract_pdf_outline` → por capítulo `summarize_book_chapter` | `worker_local` → `claude_code` |
 | `documentacion` | `url` (raíz) | `discover_docs` → por página `capture_doc_page` → `summarize_doc_page` | `worker_local` → `claude_code` |
 
-## worker
+## worker (propuesta)
 
 ```mermaid
 flowchart LR
@@ -220,7 +285,7 @@ flowchart LR
 
 El worker **no escribe en las tablas directamente** salvo para tomar el trabajo. Los resultados los guarda llamando al `content-service`, igual que la skill.
 
-## Frontend
+## Frontend (propuesta)
 
 ```mermaid
 flowchart TB

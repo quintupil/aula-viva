@@ -125,6 +125,8 @@ Las **reglas de redacción** (no inventar, limpieza moderada, 4 a 8 conceptos cl
 
 ## 5. Libro en PDF
 
+Implementado (fase 4). Detalle en [13-libros-pdf.md](13-libros-pdf.md).
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -135,24 +137,28 @@ sequenceDiagram
     participant W as worker
     participant CC as Claude Code (skill)
 
-    U->>SPA: Nuevo cuaderno "libro" + sube el PDF + "para qué lo leo"
-    SPA->>GW: upload PDF
-    GW->>CS: ingest { kind: pdf } → pendiente, trabajo extract_pdf_outline (worker_local)
-    W->>CS: tomar trabajo
-    W->>W: Leer el índice del PDF (outline/bookmarks) y el texto por página
-    alt El PDF tiene índice
-        W->>CS: proponer estructura: partes → capítulos con page_start/page_end
-    else Sin índice
-        W->>CS: encolar extract_pdf_outline para claude_code (deducirla del texto)
+    U->>SPA: Crea un material «Libro» y sube el PDF
+    SPA->>GW: POST /api/materials/:id/book/pdf
+    GW->>GW: guarda el archivo en el volumen files
+    GW->>CS: metadatos → recurso pdf + trabajo extract_pdf_outline (worker_local)
+    W->>CS: toma el trabajo (pregunta cada 5 s)
+    W->>W: bookmarks, números impresos, texto e imágenes por página
+    W->>CS: páginas en lotes (source_pages, source_page_images) y estructura propuesta
+    alt El PDF no trae índice
+        U->>SPA: Pega el índice, o se lo pide a Claude Code
+        CC->>CS: propose_book_outline → aula_proponer_estructura
     end
-    W->>CS: un recurso hijo por capítulo (texto de sus páginas), cada uno en pendiente
-    CS-->>SPA: estructura propuesta
-    U->>SPA: Ajusta el árbol y confirma
-    CS->>CS: encolar generate_study_guide (libro) y summarize_book_chapter (cada capítulo)
-    CC->>CS: procesa como en el flujo 4, con la plantilla de libro (ver 06)
+    U->>SPA: Corrige títulos y páginas, y confirma
+    SPA->>CS: POST /api/materials/:id/book/confirm (vía gateway)
+    CS->>CS: nodos con page_start/page_end y un recurso hijo por capítulo
+    CS->>CS: encola translate_book_chapter (por capítulo) y generate_study_guide
+    CC->>CS: procesa como en el flujo 4: traducción + preguntas guía, en borrador
+    U->>SPA: Aprueba en Revisión
 ```
 
 ## 6. Documentación oficial desde una URL
+
+🔜 Propuesta de la fase 5: todavía no está implementada.
 
 ```mermaid
 sequenceDiagram
@@ -179,7 +185,40 @@ sequenceDiagram
     Note over W,WEB: Periódicamente: detect_doc_changes compara checksums<br/>y marca "la documentación cambió"
 ```
 
-## 7. Generar material de estudio (fase 6)
+## 7. Preguntas y pruebas (fase 6)
+
+Implementado. Detalle en [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant SPA as SPA
+    participant CS as content-service (vía gateway)
+    participant CC as Claude Code (skill)
+
+    U->>SPA: Pide preguntas de unos capítulos
+    SPA->>CS: POST /api/materials/:id/questions/generate
+    CS->>CS: encola generate_quiz (el recurso no cambia de estado)
+    CC->>CS: aula_tomar_trabajo → texto + conceptos y enunciados que ya existen
+    CC->>CS: aula_guardar_preguntas → valida y guarda en draft
+    CC->>CS: aula_completar_trabajo
+    U->>SPA: Aprueba, edita o descarta en Revisión
+    U->>SPA: Empieza una prueba (receta o rápida)
+    SPA->>CS: POST /api/quiz-sessions
+    CS->>CS: sortea preguntas approved según la estrategia y fija el plazo
+    loop por pregunta
+        U->>SPA: Responde
+        SPA->>CS: PUT /api/quiz-sessions/:id/items/:itemId
+        CS-->>SPA: feedback (o al final, si feedbackMode es end)
+    end
+    SPA->>CS: POST /api/quiz-sessions/:id/submit → nota y qué repasar
+    U->>SPA: «Qué reforzar» → practicar los puntos débiles (weak_first)
+```
+
+## 8. Flashcards (fase 6)
+
+🔜 Propuesta: todavía no está implementada.
 
 ```mermaid
 sequenceDiagram
