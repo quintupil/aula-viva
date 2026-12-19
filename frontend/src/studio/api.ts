@@ -747,6 +747,8 @@ export const studioApi = {
   /** El capítulo como espacio de trabajo (D10): síntesis, transcripción formateada y notas. */
   chapter: (nodeId: string) => request<ChapterDetail>(`/nodes/${nodeId}`),
   /** Guarda la síntesis o la transcripción formateada editadas: versión nueva, aprobada. */
+  /** Texto original del capítulo en Markdown, sin guardarlo (D14). */
+  chapterOriginal: (nodeId: string) => request<{ contentMd: string; fromPdf: boolean }>(`/nodes/${nodeId}/original`),
   saveChapterArtifact: (nodeId: string, kind: ChapterEditableKind, contentMd: string) =>
     request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}`, json('PUT', { contentMd })),
   createChapterNote: (nodeId: string, contentMd: string) =>

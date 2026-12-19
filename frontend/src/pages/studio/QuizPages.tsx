@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { InlineMarkdown } from '../../components/InlineMarkdown'
+import { QuestionBankBox } from './QuestionBankBox'
 import { QuestionEditor } from './QuestionEditor'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card, NotFound } from '../../components/ui'
@@ -336,7 +337,7 @@ export function QuizzesPage() {
       {overview && overview.approvedQuestions === 0 && (
         <div className="mb-4">
           <Notice kind="info">
-            Este material todavía no tiene preguntas aprobadas. Genéralas en la página del libro y apruébalas en Revisión.
+            Este material todavía no tiene preguntas aprobadas. Pídelas más abajo, en «Preguntas de prueba», y apruébalas en Revisión.
           </Notice>
         </div>
       )}
@@ -493,6 +494,17 @@ export function QuizzesPage() {
             </div>
           </div>
         </Card>
+      )}
+
+      {tab === 'nueva' && (
+        <QuestionBankBox
+          materialId={materialId}
+          onQueued={(message) => {
+            setFlash({ kind: 'ok', message })
+            setVersion((v) => v + 1)
+          }}
+          onError={(message) => setFlash({ kind: 'error', message })}
+        />
       )}
 
       {tab === 'recetas' && (
@@ -1272,8 +1284,8 @@ function unavailableReason(c: QuizOverview['chapters'][number], isBook: boolean)
   if (c.busyWith === 'translate_book_chapter') return 'en la cola para traducirse'
   if (c.busyWith === 'generate_guiding_questions') return 'traducido; sus preguntas guía están en la cola (después puedes generar las de prueba)'
   if (c.busyWith) return 'su texto tiene otro trabajo en la cola'
-  if (c.hasText) return isBook ? 'sin preguntas: genéralas en la página del libro' : 'sin preguntas todavía'
-  return isBook ? 'sin traducir' : 'texto sin procesar'
+  if (c.hasText) return 'sin preguntas: pídelas más abajo'
+  return isBook ? 'sin traducir ni escribir' : 'sin texto: escríbelo o procésalo'
 }
 
 const inQuestions = (n: number) => `${n} aprobada(s)`

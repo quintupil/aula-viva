@@ -18,6 +18,9 @@ type View = 'write' | 'split' | 'preview'
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']
 const SPLIT_MIN_WIDTH = 1280
 const DRAFT_DELAY_MS = 400
+/** Desde este largo, la vista previa espera una pausa: volver a armarla en cada tecla frenaría la escritura. */
+const LONG_TEXT = 30_000
+const LONG_TEXT_DELAY_MS = 700
 
 type Tool = 'h2' | 'h3' | 'bold' | 'italic' | 'list' | 'steps' | 'quote' | 'code' | 'block' | 'table' | 'link' | 'image'
 
@@ -75,6 +78,7 @@ async function deleteUnused(scope: AttachmentScope, uploads: string[]) {
  */
 export function MarkdownEditor<T>({
   initial,
+  start,
   courseId,
   scope,
   draftKey,
@@ -86,6 +90,8 @@ export function MarkdownEditor<T>({
   onCancel,
 }: {
   initial: string
+  /** Con qué texto empezar si no hay borrador (aún sin guardar); por omisión, `initial`. */
+  start?: string
   courseId: string
   /** Dónde se guardan las imágenes: el capítulo o el material. */
   scope: AttachmentScope
@@ -106,7 +112,7 @@ export function MarkdownEditor<T>({
     const draft = readDraft(draftKey)
     return draft && draft.markdown !== initial ? draft : null
   })
-  const [markdown, setMarkdown] = useState(recovered?.markdown ?? initial)
+  const [markdown, setMarkdown] = useState(recovered?.markdown ?? start ?? initial)
   const [view, setView] = useState<View>(() => (window.innerWidth >= SPLIT_MIN_WIDTH ? 'split' : 'write'))
   const [fullscreen, setFullscreen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -174,8 +180,13 @@ export function MarkdownEditor<T>({
     }
   }, [fullscreen])
 
-  // La vista previa va un paso atrás del teclado: en un capítulo largo no frena la escritura.
-  const deferred = useDeferredValue(markdown)
+  // La vista previa va un paso atrás del teclado, para no frenar la escritura.
+  const [settled, setSettled] = useState(markdown)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(markdown), markdown.length > LONG_TEXT ? LONG_TEXT_DELAY_MS : 0)
+    return () => clearTimeout(timer)
+  }, [markdown])
+  const deferred = useDeferredValue(settled)
   const images = useMemo(() => imagesIn(markdown), [markdown])
   const showPreview = view !== 'write'
   const rendered = useMemo(() => (showPreview ? <Markdown markdown={deferred} courseId={courseId} /> : null), [showPreview, deferred, courseId])

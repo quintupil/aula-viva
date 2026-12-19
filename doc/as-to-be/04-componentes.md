@@ -22,7 +22,7 @@ Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready
 | Estructura | `GET /materials/:id/outline`, `POST /materials/:id/outline/import` (temario de Udemy), `POST /materials/:id/nodes`, `PATCH /nodes/:id`, `DELETE /nodes/:id` | 2 y 2.5 | `OutlineService` |
 | Notas | `POST /materials/:id/notes`, `PUT` y `DELETE /materials/:id/notes/:slug`; lo mismo en `/nodes/:id/notes` para un capítulo | 2.6 y D10 | `NoteService` |
 | Laboratorios | `POST /materials/:id/labs`, `PUT` y `DELETE /materials/:id/labs/:slug`; lo mismo en `/nodes/:id/labs` para un capítulo | D14 | `NoteService` (`kind: 'lab'`) |
-| Capítulo | `GET /nodes/:id`, `PUT /nodes/:id/artifacts/:kind` (editar), `GET …/:kind/versions`, `POST …/:kind/versions/:version/restore` | D10 | `ChapterService` |
+| Capítulo | `GET /nodes/:id`, `GET /nodes/:id/original` (texto original en Markdown, D14), `PUT /nodes/:id/artifacts/:kind` (editar), `GET …/:kind/versions`, `POST …/:kind/versions/:version/restore` | D10 | `ChapterService` |
 | Lectura y avance | `POST /nodes/:id/reading-sessions`, `POST /reading-sessions/:id/beat`, `PUT` y `DELETE /nodes/:id/read`, `GET /materials/:id/reading`, `GET /progress?tz=` | D11 | `ReadingService`, `ProgressService` |
 | Adjuntos | `GET /attachments/limits`; `GET` y `POST /nodes/:id/attachments`, `POST /nodes/:id/links`, `PUT /nodes/:id/attachments/order` (y lo mismo en `/materials/:id/…`); `PATCH` y `DELETE /attachments/:id`, `GET /attachments/:id/download` | D10 | gateway (archivos) y `AttachmentService` (metadatos) |
 | Libro en PDF | Bajo `/materials/:id/book`: `GET`, `POST` y `GET …/pdf`, `GET …/images/:imageId`, `POST …/toc`, `…/confirm` (con `replace` para rehacer la estructura), `…/reextract`, `…/rebuild`, `…/study-guide`, `…/guiding-questions`, `…/outline-request` | 4 | `BookService` |
@@ -88,10 +88,10 @@ Las reglas puras de cada módulo están en archivos `*-rules.ts`, con sus prueba
 | `/cursos/:plantilla/:código/editar` | Editar, mover de cuaderno o borrar el material | 2 y 2.5 |
 | `/cursos/:plantilla/:código/estructura` | Estructura genérica con las etiquetas de la plantilla, temario pegado y carga de textos | 2 y 2.5 |
 | `/cursos/:plantilla/:código/libro` | PDF del libro, índice, capítulos y estudio | 4 |
-| `/cursos/:plantilla/:código/pruebas` (`?vista=nueva\|recetas\|historial\|dominio\|calidad`) | Armar pruebas, recetas, historial, qué reforzar y calidad del banco | 6 |
+| `/cursos/:plantilla/:código/pruebas` (`?vista=nueva\|recetas\|historial\|dominio\|calidad`) | Armar pruebas y pedir preguntas, recetas, historial, qué reforzar y calidad del banco | 6 y D14 |
 | `/cursos/:plantilla/:código/pruebas/:prueba` | Prueba en curso o su resultado | 6 |
 | `/cursos/:plantilla/:código/secciones/:sec` | Lectura de una sección | 1 |
-| `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, preguntas guía, PDF, transcripción, laboratorios, notas y archivos. Un capítulo sin texto se escribe aquí | 1, D10, D11, D14 y 4 |
+| `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, preguntas guía, PDF, transcripción, laboratorios, notas y archivos. Un capítulo sin texto se escribe aquí, en blanco o desde su texto original | 1, D10, D11, D14 y 4 |
 | `/cursos/:plantilla/:código/notas/nueva`, `/notas/:nota`, `/notas/:nota/editar` | Notas del material | 1 y 2.6 |
 | `/cursos/:plantilla/:código/laboratorios/nuevo`, `/laboratorios/:lab`, `/laboratorios/:lab/editar` | Laboratorios del material | D14 |
 | `/cola` (`?estado=`, `?material=`), `/revision`, `/cuenta` | Cola de trabajos (por defecto, solo los pendientes; `?estado=todos` o un estado para el resto), revisión de borradores (artefactos y preguntas), contraseña y tokens de API | 2, 3 y 6 |

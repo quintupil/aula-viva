@@ -7,6 +7,7 @@ import type {
   ChapterDetail,
   ChapterEditableKind,
   ChapterNoteView,
+  ChapterOriginalView,
 } from '../../contracts/studio.contracts.js';
 import { PERSONAL_KINDS, type PersonalKind } from '../../contracts/content.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
@@ -14,6 +15,7 @@ import { Artifact, Source } from '../entities.js';
 import { artifactTitle, cleanArtifactMarkdown } from '../processing/processing-rules.js';
 import { AttachmentService } from './attachment.service.js';
 import { chapterSaveAction, noteCreationDates } from './chapter-rules.js';
+import { hasPageMarks, originalToMarkdown } from './original-rules.js';
 import { ownedNode, templateOf } from './ownership.js';
 import { chapterReading } from './reading.service.js';
 import { ReviewService } from './review.service.js';
@@ -84,6 +86,22 @@ export class ChapterService {
           ? { page: node.pageStart, pageEnd: node.pageEnd }
           : null,
     };
+  }
+
+  /**
+   * «Usar el texto original» (D14): el texto cargado o extraído del PDF, en Markdown y sin
+   * pasar por el modelo. No guarda nada: la persona lo revisa en el editor. Sirve aunque el
+   * recurso se haya descartado, que es como se saca un capítulo de la cola.
+   */
+  async original(ownerId: string, nodeId: string): Promise<ChapterOriginalView> {
+    const m = this.dataSource.manager;
+    const { node } = await ownedNode(m, ownerId, nodeId);
+    const source = await m.findOne(Source, {
+      where: { nodeId: node.id, kind: In(['transcript', 'markdown', 'text']) },
+      order: { createdAt: 'ASC' },
+    });
+    if (!source?.rawText?.trim()) throw rpcError(404, 'Este capítulo no tiene un texto original cargado.');
+    return { contentMd: originalToMarkdown(source.rawText, node.title), fromPdf: hasPageMarks(source.rawText) };
   }
 
   /** Guarda la síntesis o la transcripción formateada editadas a mano (reglas en `chapterSaveAction`). */

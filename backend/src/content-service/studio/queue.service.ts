@@ -207,6 +207,10 @@ export class QueueService {
           source.statusReason = null;
           await m.save(source);
         }
+      } else if (job.nodeId) {
+        // Sin recurso (preguntas desde el texto escrito, D14): uno por capítulo.
+        const active = await m.findOne(ProcessingJob, { where: { nodeId: job.nodeId, task: job.task, status: ACTIVE_JOB } });
+        if (active) throw rpcError(409, 'Ese capítulo ya tiene este trabajo en cola.');
       }
       Object.assign(job, { status: 'queued', attempts: 0, error: null, lockedBy: null, leaseUntil: null, startedAt: null, finishedAt: null });
       await m.save(job);

@@ -494,6 +494,7 @@ Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` 
 
 - Solo las preguntas `approved` entran en las pruebas. Las genera `generate_quiz` en `draft`, con `job_id` para borrar los borradores si el trabajo se libera sin terminar.
 - `generate_quiz` y `generate_guiding_questions` **no cambian `sources.status`**, porque ese estado es el avance del capítulo.
+- Un `generate_quiz` de un capítulo sin recurso procesado no tiene `source_id`: `payload.artifactId` apunta a la versión del texto escrito (D14).
 - Descartar un borrador lo **borra**, junto con los conceptos en borrador que quedan sin preguntas. Una aprobada no se borra: se **retira** (`retired`) y sus respuestas siguen en la estadística.
 - Editar una pregunta sube `version` y recalcula `checksum`. No se agregan ni se quitan alternativas, porque las pruebas guardan sus ids. No queda historial de versiones: una prueba antigua muestra el texto nuevo.
 

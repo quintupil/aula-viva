@@ -285,6 +285,13 @@ export interface ChapterDetail {
   pdf: { page: number; pageEnd: number | null } | null;
 }
 
+/** Texto original del capítulo en Markdown, para empezar a escribir desde él (D14). */
+export interface ChapterOriginalView {
+  contentMd: string;
+  /** Viene de un PDF: se reordenó por la forma de las líneas y conviene revisarlo. */
+  fromPdf: boolean;
+}
+
 /** Lectura de un capítulo (D11-a). */
 export interface ChapterReadingView {
   /** Cuándo lo marcaste como leído; null si no. */

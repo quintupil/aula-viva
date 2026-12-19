@@ -96,7 +96,7 @@ Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **material
 8. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
 9. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña y crear o revocar **tokens de API**.
 10. **Notas** (ficha del material): **+ Nueva nota** abre un editor Markdown con vista previa; el primer `# ` es el título y la nota aparece en el submenú «Notas» del material. Se pueden editar (versión nueva) y borrar. Las notas de `notas/*.md` que trae la migración se muestran y editan igual.
-11. **Página de un capítulo**: arriba, el tiempo de lectura; abajo, pestañas con el texto, las preguntas guía, el PDF, la transcripción, los laboratorios, las notas y los archivos. Si el capítulo no tiene texto, lo escribes ahí mismo, con imágenes entre párrafos (Ctrl+V) y sin gastar tokens; los laboratorios también pueden ir sueltos en el curso (`doc/as-to-be/15-escribir-sin-el-modelo.md`). Edita la síntesis y la transcripción (con historial de versiones), escribe notas del capítulo, adjunta archivos y enlaces, y márcalo como leído; la app mide el tiempo de lectura. Diseño en `doc/as-to-be/11-capitulo-recursos-notas-y-edicion.md` y `doc/as-to-be/12-visor-de-avance.md`.
+11. **Página de un capítulo**: arriba, el tiempo de lectura; abajo, pestañas con el texto, las preguntas guía, el PDF, la transcripción, los laboratorios, las notas y los archivos. Si el capítulo no tiene texto, lo escribes ahí mismo, con imágenes entre párrafos (Ctrl+V) y sin gastar tokens, en blanco o con **📄 Usar el texto original** (el que ya se extrajo del PDF, con sus figuras); los laboratorios también pueden ir sueltos en el curso (`doc/as-to-be/15-escribir-sin-el-modelo.md`). Edita la síntesis y la transcripción (con historial de versiones), escribe notas del capítulo, adjunta archivos y enlaces, y márcalo como leído; la app mide el tiempo de lectura. Diseño en `doc/as-to-be/11-capitulo-recursos-notas-y-edicion.md` y `doc/as-to-be/12-visor-de-avance.md`.
 
 ## Libros en PDF (fase 4)
 
@@ -104,7 +104,7 @@ En un material de la plantilla «Libro», la página del libro (`/cursos/book/<c
 
 ## Preguntas y pruebas (fase 6)
 
-1. En la página del libro, **🎯 Preguntas de prueba** deja en cola la generación de preguntas con alternativas de los capítulos que elijas; las escribe Claude Code.
+1. En **Pruebas › Nueva prueba** (y en la página del libro), **🎯 Preguntas de prueba** deja en cola la generación de preguntas con alternativas de los capítulos que elijas; las escribe Claude Code. Sirven los capítulos procesados y los que escribiste tú.
 2. Las apruebas, editas o descartas en **Revisión**. Solo las aprobadas salen en las pruebas.
 3. En **Pruebas** (`/cursos/<plantilla>/<código>/pruebas`) armas una prueba rápida o una receta: cantidad, tiempo, capítulos, sorteo y cuándo ver el feedback.
 4. **Qué reforzar** muestra tu dominio por capítulo y concepto, y **Calidad del banco**, las preguntas que conviene corregir o retirar.

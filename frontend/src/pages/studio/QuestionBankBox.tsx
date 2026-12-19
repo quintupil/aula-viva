@@ -32,8 +32,8 @@ export function QuestionBankBox({
   onError,
 }: {
   materialId: string
-  /** La página de pruebas del material. */
-  quizzesLink: string
+  /** La página de pruebas del material; sin ella (en esa misma página), no se enlaza. */
+  quizzesLink?: string
   onQueued: (message: string) => void
   onError: (message: string) => void
 }) {
@@ -93,11 +93,11 @@ export function QuestionBankBox({
   return (
     <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h3 className="font-medium">🎯 Preguntas de prueba</h3>
           <p className="text-sm text-slate-500">
             {totals.approved} aprobada(s) · {totals.draft} por revisar · {totals.concepts} concepto(s)
-            {totals.queued ? ` · ${totals.queued} ${label}(s) en la cola` : ''}. Preguntas con alternativas y feedback, para las pruebas.
+            {totals.queued ? ` · ${totals.queued} ${label}(s) en la cola` : ''}. Preguntas con alternativas y feedback, para las pruebas. Las genera Claude Code (gasta tokens) desde el texto del {label}, también si lo escribiste tú.
           </p>
         </div>
         <span className="flex gap-2">
@@ -106,7 +106,7 @@ export function QuestionBankBox({
               Revisar
             </Link>
           )}
-          {totals.approved > 0 && (
+          {quizzesLink && totals.approved > 0 && (
             <Link to={quizzesLink} className={secondaryButton}>
               Hacer una prueba
             </Link>

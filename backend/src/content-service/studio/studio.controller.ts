@@ -144,6 +144,11 @@ export class StudioController {
     return this.reading.materialReading(ownerId, id);
   }
 
+  @MessagePattern(ContentPatterns.chapterOriginal)
+  chapterOriginal(@Payload() { ownerId, id }: WithId) {
+    return this.chapters.original(ownerId, id);
+  }
+
   @MessagePattern(ContentPatterns.chapterNoteCreate)
   createChapterNote(@Payload() { ownerId, id, dto, kind }: WithKind & { dto: NoteDto }) {
     return this.notes.create(ownerId, { node: id }, dto, kind);

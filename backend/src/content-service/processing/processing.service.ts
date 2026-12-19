@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, In, IsNull, LessThan } from 'typeorm';
-import type { ArtifactKind } from '../../contracts/content.contracts.js';
+import type { ArtifactKind, SourceKind, SourceStatus } from '../../contracts/content.contracts.js';
 import type {
   ClaimedJobView,
   ClaimJobDto,
@@ -147,7 +147,7 @@ export class ProcessingService {
       }
       const template = taskTemplate(job.task)!;
 
-      const source = job.sourceId ? await m.findOne(Source, { where: { id: job.sourceId } }) : null;
+      const source = await jobText(m, job);
       if (!source?.rawText?.trim()) {
         // Sin texto no hay nada que procesar: el trabajo falla en vez de quedar dando vueltas.
         Object.assign(job, { status: 'failed', error: 'El recurso no tiene texto.', finishedAt: new Date() });
@@ -167,7 +167,7 @@ export class ProcessingService {
         error: null,
       });
       await m.save(job);
-      if (!keepsSourceStatus(job.task)) {
+      if (source.status !== null && !keepsSourceStatus(job.task)) {
         assertSourceMove(source.status, 'processing');
         await m.update(Source, { id: source.id }, { status: 'processing', statusReason: null });
       }
@@ -387,7 +387,7 @@ export class ProcessingService {
   readPart(ownerId: string, dto: ReadPartDto): Promise<TextPartView> {
     return this.dataSource.transaction(async (m) => {
       const job = await this.activeJob(m, ownerId, dto.jobId);
-      const source = job.sourceId ? await m.findOne(Source, { where: { id: job.sourceId } }) : null;
+      const source = await jobText(m, job);
       const parts = splitText(source?.rawText ?? '');
       if (!Number.isInteger(dto.part) || dto.part < 1 || dto.part > parts.length) {
         throw rpcError(400, `El texto tiene ${parts.length} parte(s); pide un número del 1 al ${parts.length}.`);
@@ -505,6 +505,28 @@ export async function releaseJob(m: EntityManager, job: ProcessingJob, message: 
     }
   }
   return status;
+}
+
+/** El texto que procesa un trabajo. */
+interface JobText {
+  id: string;
+  kind: SourceKind;
+  title: string;
+  rawText: string | null;
+  /** null si no es un recurso: es el texto que escribió la persona. */
+  status: SourceStatus | null;
+}
+
+/**
+ * El recurso del trabajo o, si no tiene, la versión del capítulo con que se encoló
+ * (`payload.artifactId`, D14). Es esa versión aunque después se edite: las partes de un texto
+ * largo no cambian a mitad del trabajo.
+ */
+async function jobText(m: EntityManager, job: ProcessingJob): Promise<JobText | null> {
+  if (job.sourceId) return m.findOne(Source, { where: { id: job.sourceId } });
+  const id = job.payload.artifactId;
+  const own = typeof id === 'string' ? await m.findOne(Artifact, { where: { id, materialId: job.materialId } }) : null;
+  return own && { id: own.id, kind: 'markdown', title: own.title, rawText: own.contentMd, status: null };
 }
 
 async function discardJobDrafts(m: EntityManager, jobId: string): Promise<void> {

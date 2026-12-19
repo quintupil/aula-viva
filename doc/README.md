@@ -57,7 +57,7 @@ doc/
 | 4 | Libros en PDF: worker, estructura, traducción, imágenes, guía de estudio y preguntas guía | 2026-12-10 a 2026-12-18 | `ec5136f`, `b76696a`, `b39154b`, `12de549`, `8500d6c` | [diseño y resultado](as-to-be/13-libros-pdf.md) |
 | 5 | Documentación oficial por URL | — | — | pendiente |
 | 6 | Banco de preguntas, pruebas y dominio. Faltan flashcards, búsqueda semántica y chat | 2026-12-11 a 2026-12-12 | `2bf9c56`, `b3bb991`, `58d05b0`, `9a71006`, `0ac588b`, `4fee075` | [diseño y resultado](as-to-be/14-pruebas-y-dominio.md) |
-| D14 | Escribir capítulos y laboratorios en la web, con imágenes (iteración 1) | 2026-12-19 | — | [diseño y estado](as-to-be/15-escribir-sin-el-modelo.md) |
+| D14 | Escribir capítulos y laboratorios en la web, con imágenes o desde el texto original (iteraciones 1 y 2) | 2026-12-19 | — | [diseño y estado](as-to-be/15-escribir-sin-el-modelo.md) |
 
 Lo construido (API y pantallas) está resumido al inicio de [as-to-be/04-componentes.md](as-to-be/04-componentes.md#lo-implementado).
 

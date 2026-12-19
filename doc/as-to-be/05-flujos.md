@@ -199,7 +199,7 @@ sequenceDiagram
 
     U->>SPA: Pide preguntas de unos capítulos
     SPA->>CS: POST /api/materials/:id/questions/generate
-    CS->>CS: encola generate_quiz (el recurso no cambia de estado)
+    CS->>CS: encola generate_quiz desde el recurso o el texto escrito (el recurso no cambia de estado)
     CC->>CS: aula_tomar_trabajo → texto + conceptos y enunciados que ya existen
     CC->>CS: aula_guardar_preguntas → valida y guarda en draft
     CC->>CS: aula_completar_trabajo

@@ -38,6 +38,7 @@ export const ContentPatterns = {
   // D10: el capítulo (un nodo) como espacio de trabajo: detalle, edición y notas propias.
   chapterGet: 'content.chapter.get',
   chapterArtifactSave: 'content.chapter.artifactSave',
+  chapterOriginal: 'content.chapter.original',
   chapterNoteCreate: 'content.chapter.noteCreate',
   chapterNoteUpdate: 'content.chapter.noteUpdate',
   chapterNoteDelete: 'content.chapter.noteDelete',

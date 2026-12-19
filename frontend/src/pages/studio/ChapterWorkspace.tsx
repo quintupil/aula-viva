@@ -129,6 +129,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
               courseId={courseId}
               heading={`${detail.node.label}${detail.node.number === null ? '' : ` ${detail.node.number}`}: ${detail.node.title}`}
               queued={detail.source?.status === 'pending'}
+              hasOriginal={detail.source !== null}
               onSaved={async () => {
                 reload()
                 await reloadCatalog()
@@ -186,6 +187,7 @@ function WriteChapter({
   courseId,
   heading,
   queued,
+  hasOriginal,
   onSaved,
 }: {
   nodeId: string
@@ -193,11 +195,30 @@ function WriteChapter({
   /** Título con que empieza el texto, igual que en los capítulos procesados. */
   heading: string
   queued: boolean
+  /** Hay un texto cargado o extraído del PDF para partir desde él. */
+  hasOriginal: boolean
   onSaved: () => Promise<void>
 }) {
   const { state } = useLocation() as { state: { write?: boolean } | null }
   const draftKey = `capitulo:${nodeId}:summary`
   const [writing, setWriting] = useState(() => state?.write === true || readDraft(draftKey) !== null)
+  const initial = `# ${heading}\n\n`
+  const [original, setOriginal] = useState<{ contentMd: string; fromPdf: boolean } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const startFromOriginal = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setOriginal(await studioApi.chapterOriginal(nodeId))
+      setWriting(true)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setLoading(false)
+    }
+  }
 
   if (!writing) {
     return (
@@ -209,13 +230,33 @@ function WriteChapter({
         <button type="button" className={primaryButton} onClick={() => setWriting(true)}>
           ✍️ Escribir capítulo
         </button>
+        {hasOriginal && (
+          <>
+            <button type="button" disabled={loading} className={`${secondaryButton} ml-2`} onClick={() => void startFromOriginal()}>
+              {loading ? 'Preparando el texto…' : '📄 Usar el texto original'}
+            </button>
+            <span className="mt-3 block text-xs">
+              Parte del texto ya cargado (o extraído del PDF, con sus imágenes), en su idioma y sin gastar tokens. Lo revisas antes de guardar.
+            </span>
+          </>
+        )}
+        {error && <span className="mt-2 block text-rose-600">{error}</span>}
       </EmptyState>
     )
   }
   return (
     <Card className="p-4 sm:p-6">
+      {original?.fromPdf && (
+        <div className="mb-4">
+          <Notice kind="info">
+            Es el texto del PDF, ordenado automáticamente: revisa los títulos, las tablas y el código, que son lo que más se desarma. Las
+            marcas «[p. 47]» son las páginas del libro. Todavía no está guardado.
+          </Notice>
+        </div>
+      )}
       <MarkdownEditor
-        initial={`# ${heading}\n\n`}
+        initial={initial}
+        start={original ? (/^# /.test(original.contentMd) ? original.contentMd : initial + original.contentMd) : undefined}
         courseId={courseId}
         scope={{ node: nodeId }}
         draftKey={draftKey}
@@ -223,7 +264,10 @@ function WriteChapter({
         hint="Al guardar queda aprobado, sin pasar por la cola ni por Revisión."
         onSave={(contentMd) => studioApi.saveChapterArtifact(nodeId, 'summary', contentMd)}
         onSaved={onSaved}
-        onCancel={() => setWriting(false)}
+        onCancel={() => {
+          setOriginal(null)
+          setWriting(false)
+        }}
       />
     </Card>
   )

@@ -21,6 +21,7 @@ import {
   ApproveArtifactDto,
   CHAPTER_EDITABLE_KINDS,
   type ChapterDetail,
+  type ChapterOriginalView,
   type ChapterArtifactVersionView,
   type ChapterReadingView,
   type ChapterEditableKind,
@@ -220,6 +221,12 @@ export class StudioController {
   @Get('nodes/:id')
   chapter(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.content.call<ChapterDetail>(P.chapterGet, user.id, { id });
+  }
+
+  /** Texto original del capítulo en Markdown, sin guardarlo: para escribir desde él (D14). */
+  @Get('nodes/:id/original')
+  chapterOriginal(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.content.call<ChapterOriginalView>(P.chapterOriginal, user.id, { id });
   }
 
   /** Síntesis o transcripción formateada editadas a mano: versión nueva, aprobada. */

@@ -17,7 +17,7 @@ import type {
   SaveQuestionsDto,
 } from '../../contracts/study.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
-import { Concept, Material, OutlineNode, ProcessingJob, Question, QuestionConcept, QuestionOption, Source } from '../entities.js';
+import { Artifact, Concept, Material, OutlineNode, ProcessingJob, Question, QuestionConcept, QuestionOption, Source } from '../entities.js';
 import { ownedMaterial, templateOf } from '../studio/ownership.js';
 import { materialRefs } from '../studio/queue.service.js';
 import { cleanConcept, cleanQuestion, cleanRefs, conceptKey, questionCount, questionEditErrors, stemChecksum, validateQuestionBatch } from './question-rules.js';
@@ -33,6 +33,9 @@ const READY = ['processed', 'approved'] as const;
  *
  * `generate_quiz` usa el texto del capítulo, pero **no cambia el estado de su recurso**: el
  * recurso ya se procesó y su estado es el que muestra el avance del capítulo.
+ *
+ * Un capítulo sin recurso procesado, pero con su texto escrito y aprobado (D14), también sirve:
+ * el trabajo no lleva recurso, sino la versión del texto (`payload.artifactId`).
  */
 @Injectable()
 export class QuestionBankService {
@@ -65,16 +68,18 @@ export class QuestionBankService {
       for (const node of nodes) {
         if (wanted.size === 0 && withQuestions.has(node.id)) continue;
         const source = await chapterText(m, node.id);
-        if (!source) {
-          result.skipped.push(`${name(node)}: no tiene texto.`);
+        const ready = source !== null && (READY as readonly string[]).includes(source.status);
+        const own = ready ? null : await ownText(m, node.id);
+        if (!ready && !own) {
+          result.skipped.push(source ? `${name(node)}: su texto todavía no se procesa (${source.status}).` : `${name(node)}: no tiene texto.`);
           continue;
         }
-        if (!(READY as readonly string[]).includes(source.status)) {
-          result.skipped.push(`${name(node)}: su texto todavía no se procesa (${source.status}).`);
-          continue;
-        }
-        // Un solo trabajo activo por recurso (índice único): también lo bloquea una traducción en curso.
-        const active = await m.findOne(ProcessingJob, { where: { sourceId: source.id, status: ACTIVE } });
+        // Un solo trabajo activo por recurso (índice único): también lo bloquea una traducción en
+        // curso. Sin recurso, uno por capítulo: se bloquea el nodo para que dos pedidos a la vez no encolen dos.
+        if (own) await m.findOne(OutlineNode, { where: { id: node.id }, lock: { mode: 'pessimistic_write' } });
+        const active = await m.findOne(ProcessingJob, {
+          where: own ? { nodeId: node.id, task: 'generate_quiz', status: ACTIVE } : { sourceId: source!.id, status: ACTIVE },
+        });
         if (active) {
           result.skipped.push(`${name(node)}: ${active.task === 'generate_quiz' ? 'sus preguntas ya están en la cola' : 'su texto tiene otro trabajo en la cola'}.`);
           continue;
@@ -82,12 +87,12 @@ export class QuestionBankService {
         await m.save(
           m.create(ProcessingJob, {
             materialId: material.id,
-            sourceId: source.id,
+            sourceId: own ? null : source!.id,
             nodeId: node.id,
             task: 'generate_quiz',
             processor: 'claude_code',
             status: 'queued',
-            payload: { count },
+            payload: { count, ...(own ? { artifactId: own.id } : {}) },
           }),
         );
         result.queued++;
@@ -312,7 +317,11 @@ export async function bankSummary(m: EntityManager, material: Material): Promise
   // Otro trabajo activo en el texto del capítulo (traducción, preguntas guía) bloquea `generate_quiz`.
   const busy = await m.find(ProcessingJob, { where: { materialId: material.id, task: Not('generate_quiz'), status: ACTIVE }, select: { nodeId: true, task: true } });
   const busyWith = new Map(busy.filter((j) => j.nodeId).map((j) => [j.nodeId!, j.task]));
-  const readyIds = new Set(ready.map((r) => r.nodeId));
+  const written = await m.find(Artifact, {
+    where: { materialId: material.id, kind: 'summary', isCurrent: true, reviewStatus: 'approved', nodeId: Not(IsNull()) },
+    select: { nodeId: true },
+  });
+  const readyIds = new Set([...ready, ...written].map((r) => r.nodeId));
   const queuedIds = new Set(queued.map((j) => j.nodeId));
   const tally = (nodeId: string, status: string) => questions.filter((q) => q.nodeId === nodeId && q.reviewStatus === status).length;
   const chapters = nodes.map((n) => ({
@@ -480,6 +489,10 @@ export async function textLevels(m: EntityManager, material: Material): Promise<
 }
 
 /** El primer recurso con texto del capítulo (en un libro, el texto extraído del PDF). */
+/** El texto vigente y aprobado del capítulo (lo escribió la persona o se importó): sirve cuando no hay recurso procesado. */
+const ownText = (m: EntityManager, nodeId: string): Promise<Artifact | null> =>
+  m.findOne(Artifact, { where: { nodeId, kind: 'summary', isCurrent: true, reviewStatus: 'approved' } });
+
 async function chapterText(m: EntityManager, nodeId: string): Promise<Source | null> {
   return m
     .createQueryBuilder(Source, 's')

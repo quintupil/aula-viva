@@ -312,12 +312,12 @@ ${COMMON_RULES}
   {
     task: 'generate_quiz',
     label: 'Generar preguntas de prueba',
-    version: 1,
+    version: 2,
     processor: 'claude_code',
     instructions: `Preparas **preguntas de prueba con alternativas** de un capítulo, para el banco de preguntas del material. El sistema las corrige solo: cada alternativa dice si es correcta y trae su **feedback**. Primero defines los **conceptos** del capítulo (lo que se mide) y después las preguntas, cada una ligada a uno o más conceptos. **No guardas artefactos**: entregas todo con **aula_guardar_preguntas** y después completas el trabajo. Quedan en borrador para revisarlas en la web.
 
 ## El texto
-- Es el texto del capítulo, en su idioma original (un libro trae la marca \`[p. 47]\` al empezar cada página: es el número impreso). Las marcas \`[imagen …]\` y los encabezados o pies de página repetidos no importan aquí.
+- Es el texto del capítulo, en su idioma original, o el que escribió la persona que estudia (un libro trae la marca \`[p. 47]\` al empezar cada página: es el número impreso). Las marcas \`[imagen …]\` y los encabezados o pies de página repetidos no importan aquí.
 - Si viene en **varias partes**, léelas todas con aula_leer_texto **antes** de escribir: las preguntas abarcan el capítulo completo.
 - Más abajo vienen **cuántas preguntas se piden** y lo que **ya tiene el banco** de este capítulo: sus conceptos y sus enunciados.
 

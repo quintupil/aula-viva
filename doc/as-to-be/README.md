@@ -26,7 +26,7 @@ Pasar de un **visor de notas de cursos de Udemy** a un **espacio de cuadernos de
 | [12-visor-de-avance.md](12-visor-de-avance.md) | D11 (implementado): capítulo leído, tiempo de lectura y el roadmap como visor de avance de los cursos. |
 | [13-libros-pdf.md](13-libros-pdf.md) | Fase 4, D12 (iteraciones 1 y 2 implementadas): libros en PDF, con worker, estructura desde el índice, traducción de capítulos, guía de estudio y preguntas guía. |
 | [14-pruebas-y-dominio.md](14-pruebas-y-dominio.md) | Fase 6, D13 (iteraciones 1 a 3 implementadas): banco de preguntas con alternativas y feedback, pruebas configurables con tiempo y medición del dominio por concepto. |
-| [15-escribir-sin-el-modelo.md](15-escribir-sin-el-modelo.md) | D14 (iteración 1 implementada): escribir capítulos y laboratorios en la web, con imágenes entre párrafos y sin gastar tokens. |
+| [15-escribir-sin-el-modelo.md](15-escribir-sin-el-modelo.md) | D14 (iteraciones 1 y 2 implementadas): escribir capítulos y laboratorios en la web, con imágenes entre párrafos, o partir del texto original del PDF, sin gastar tokens. |
 
 ## Resumen de la propuesta
 
