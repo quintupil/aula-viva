@@ -33,6 +33,7 @@ El modelo queda como opción, capítulo por capítulo: la cola y Revisión sigue
 Lo usan los capítulos, las notas y los laboratorios.
 
 - **Imágenes:** se pegan con Ctrl+V, se arrastran o se eligen. Se suben con `POST …/attachments` y quedan donde estaba el cursor como `![…](/api/attachments/<id>/download?inline=1)`. Acepta PNG, JPG, GIF, WebP y AVIF. Si lo pegado trae también texto (Word, Excel), gana el texto.
+- **Quitar una imagen:** debajo del texto hay una miniatura de cada una, con «✕ Quitar» (Ctrl+Z la devuelve). Al guardar o cancelar se borran del servidor las que se subieron en esa edición y ningún texto guardado usa. Una imagen que ya estaba guardada sigue en el historial del texto, así que su archivo no se borra solo.
 - **Borrador:** se guarda en `localStorage` (`aula:borrador:<clave>`, `studio/drafts.ts`) mientras se escribe, y solo se borra al guardar o al descartar. Al volver a la página, el editor se abre con él. Si el texto guardado cambió después, lo avisa. Es de ese navegador: no se ve desde otro equipo.
 - **Vistas:** Escribir, Dividido (por omisión desde 1280 px de ancho) y Vista previa, más pantalla completa.
 
@@ -47,7 +48,7 @@ Lo usan los capítulos, las notas y los laboratorios.
 
 `AttachmentView.embedded` indica si algún texto del material muestra el archivo, en su versión vigente o en el historial. En **Archivos y enlaces**, esas imágenes van en un desplegable aparte, y quitarlas pide confirmar con un aviso.
 
-Una imagen subida en una edición que se cancela no se borra: queda en la lista normal de archivos del capítulo o del material.
+Si la limpieza al guardar o cancelar falla, o se cierra la página sin hacer ninguna de las dos, la imagen queda en la lista normal de archivos del capítulo o del material.
 
 ## Pendiente 🔜
 

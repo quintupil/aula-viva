@@ -7,6 +7,8 @@ export interface Draft {
   /** Huella del texto guardado sobre el que se empezó a escribir. */
   base: string
   savedAt: string
+  /** Adjuntos subidos desde el editor y aún sin guardar en un texto: si sobran, se borran. */
+  uploads: string[]
 }
 
 const storageKey = (key: string) => `aula:borrador:${key}`
@@ -22,16 +24,18 @@ export function readDraft(key: string): Draft | null {
   try {
     const raw = localStorage.getItem(storageKey(key))
     const draft = raw ? (JSON.parse(raw) as Partial<Draft>) : null
-    return typeof draft?.markdown === 'string' ? { markdown: draft.markdown, base: draft.base ?? '', savedAt: draft.savedAt ?? '' } : null
+    if (typeof draft?.markdown !== 'string') return null
+    return { markdown: draft.markdown, base: draft.base ?? '', savedAt: draft.savedAt ?? '', uploads: draft.uploads ?? [] }
   } catch {
     return null
   }
 }
 
 /** False si el navegador no lo pudo guardar (sin espacio o almacenamiento bloqueado). */
-export function writeDraft(key: string, markdown: string, base: string): boolean {
+export function writeDraft(key: string, markdown: string, base: string, uploads: string[]): boolean {
   try {
-    localStorage.setItem(storageKey(key), JSON.stringify({ markdown, base, savedAt: new Date().toISOString() } satisfies Draft))
+    const draft: Draft = { markdown, base, savedAt: new Date().toISOString(), uploads }
+    localStorage.setItem(storageKey(key), JSON.stringify(draft))
     return true
   } catch {
     return false

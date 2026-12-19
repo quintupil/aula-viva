@@ -6,6 +6,7 @@ import {
   attachmentLimits,
   errorMessage,
   formatBytes,
+  studioApi,
   uploadAttachment,
 } from '../../studio/api'
 import { clearDraft, fingerprint, readDraft, writeDraft } from '../../studio/drafts'
@@ -47,6 +48,24 @@ const pastedName = (file: File) => {
 
 /** Texto alternativo a partir del nombre del archivo, sin lo que rompería `![...]`. */
 const altOf = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '')
+
+/** Imágenes del texto, en orden y con su lugar: `![alt](dirección)`. */
+const imagesIn = (markdown: string) =>
+  Array.from(markdown.matchAll(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g), (m) => ({ start: m.index, end: m.index + m[0].length, alt: m[1], src: m[2] }))
+
+/**
+ * Borra del servidor lo que se subió en esta edición y ningún texto guardado usa (una imagen
+ * pegada por error). Si falla, el archivo solo queda en «Archivos y enlaces».
+ */
+async function deleteUnused(scope: AttachmentScope, uploads: string[]) {
+  if (uploads.length === 0) return
+  try {
+    const unused = (await studioApi.attachments(scope)).filter((a) => uploads.includes(a.id) && !a.embedded)
+    await Promise.all(unused.map((a) => studioApi.deleteAttachment(a.id)))
+  } catch {
+    // Se puede quitar a mano.
+  }
+}
 
 /**
  * Editor de Markdown de los capítulos, las notas y los laboratorios (D14). Botones de formato,
@@ -102,6 +121,8 @@ export function MarkdownEditor<T>({
   const fileInput = useRef<HTMLInputElement>(null)
   const uploadCount = useRef(0)
   const aborts = useRef(new Set<() => void>())
+  // Adjuntos subidos en esta edición (también antes de recargar, si venían en el borrador).
+  const uploads = useRef<string[]>(recovered?.uploads ?? [])
   // Lo último escrito, para guardar el borrador al salir; null cuando ya se guardó o descartó.
   const latest = useRef<string | null>(markdown)
 
@@ -125,7 +146,7 @@ export function MarkdownEditor<T>({
         clearDraft(draftKey)
         setDraftState('none')
       } else {
-        setDraftState(writeDraft(draftKey, markdown, fingerprint(base)) ? 'saved' : 'failed')
+        setDraftState(writeDraft(draftKey, markdown, fingerprint(base), uploads.current) ? 'saved' : 'failed')
       }
     }, DRAFT_DELAY_MS)
     return () => clearTimeout(timer)
@@ -134,7 +155,7 @@ export function MarkdownEditor<T>({
   // Al recargar, cerrar o cambiar de página antes de que venza el temporizador.
   useEffect(() => {
     const flush = () => {
-      if (latest.current !== null && latest.current !== base) writeDraft(draftKey, latest.current, fingerprint(base))
+      if (latest.current !== null && latest.current !== base) writeDraft(draftKey, latest.current, fingerprint(base), uploads.current)
     }
     const pending = aborts.current
     window.addEventListener('pagehide', flush)
@@ -155,6 +176,7 @@ export function MarkdownEditor<T>({
 
   // La vista previa va un paso atrás del teclado: en un capítulo largo no frena la escritura.
   const deferred = useDeferredValue(markdown)
+  const images = useMemo(() => imagesIn(markdown), [markdown])
   const showPreview = view !== 'write'
   const rendered = useMemo(() => (showPreview ? <Markdown markdown={deferred} courseId={courseId} /> : null), [showPreview, deferred, courseId])
 
@@ -166,6 +188,7 @@ export function MarkdownEditor<T>({
       // Antes de refrescar: la página vuelve a abrir el editor si encuentra un borrador.
       latest.current = null
       clearDraft(draftKey)
+      await deleteUnused(scope, uploads.current)
       await onSaved(result)
     } catch (e) {
       setError(errorMessage(e))
@@ -176,6 +199,7 @@ export function MarkdownEditor<T>({
   const cancel = () => {
     latest.current = null
     clearDraft(draftKey)
+    void deleteUnused(scope, uploads.current)
     onCancel()
   }
 
@@ -276,6 +300,7 @@ export function MarkdownEditor<T>({
         setUploading((n) => n + 1)
         try {
           const saved = await promise
+          uploads.current.push(saved.id)
           settle(mark, `![${altOf(file.name)}](${attachmentDownloadUrl(saved.id, true)})`)
         } catch (e) {
           settle(mark, '')
@@ -286,6 +311,12 @@ export function MarkdownEditor<T>({
         }
       }),
     )
+  }
+
+  /** Quita una imagen del texto, con la línea vacía que la separaba. Ctrl+Z la devuelve. */
+  const removeImage = ({ start, end }: { start: number; end: number }) => {
+    const alone = markdown.slice(0, start).endsWith('\n\n') && markdown.startsWith('\n\n', end)
+    replaceRange(start, alone ? end + 2 : end, '', [start, start])
   }
 
   const onPaste = (e: ClipboardEvent) => {
@@ -457,7 +488,26 @@ export function MarkdownEditor<T>({
         )}
       </div>
 
-      <p className="text-xs text-slate-500">{hint} Pega una captura con Ctrl+V o arrastra una imagen: queda donde está el cursor.</p>
+      {images.length > 0 && (
+        <ul aria-label="Imágenes del texto" className="flex shrink-0 gap-2 overflow-x-auto pb-1">
+          {images.map((image, i) => (
+            <li key={`${i}-${image.src}`} className="w-28 shrink-0 rounded-lg border border-slate-200 p-1 text-center dark:border-slate-700">
+              <img src={image.src} alt={image.alt} title={image.alt} loading="lazy" className="h-16 w-full rounded bg-white object-contain" />
+              <button
+                type="button"
+                title="Quitar esta imagen del texto"
+                aria-label={`Quitar la imagen ${i + 1}${image.alt ? `: ${image.alt}` : ''}`}
+                disabled={busy}
+                className={`${smallButton} text-rose-700 dark:text-rose-300`}
+                onClick={() => removeImage(image)}
+              >
+                ✕ Quitar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-slate-500">{hint} Pega una captura con Ctrl+V o arrastra una imagen: queda donde está el cursor. Si te equivocas, quítala con «✕ Quitar» o Ctrl+Z.</p>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy || uploading > 0} className={primaryButton} onClick={() => void submit()}>
