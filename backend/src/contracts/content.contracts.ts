@@ -30,7 +30,8 @@ export const ContentPatterns = {
   materialUpdate: 'content.material.update',
   materialDelete: 'content.material.delete',
   materialStart: 'content.material.start',
-  // Notas de un material escritas desde la web (artefactos `note`).
+  // Notas y laboratorios de un material escritos desde la web (artefactos `note` y `lab`; el
+  // mensaje lleva `kind`). Los de un capítulo usan los patrones `chapterNote*`.
   noteCreate: 'content.note.create',
   noteUpdate: 'content.note.update',
   noteDelete: 'content.note.delete',
@@ -235,6 +236,13 @@ export const ARTIFACT_KINDS = [
   'notebook_summary',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+/**
+ * Documentos que solo escribe la persona, varios por capítulo o por material, cada uno con su
+ * slug: notas y laboratorios (D14).
+ */
+export const PERSONAL_KINDS = ['note', 'lab'] as const satisfies readonly ArtifactKind[];
+export type PersonalKind = (typeof PERSONAL_KINDS)[number];
 
 /** D10, iteración 2: un adjunto es un archivo guardado o un enlace. */
 export const ATTACHMENT_KINDS = ['file', 'link'] as const;

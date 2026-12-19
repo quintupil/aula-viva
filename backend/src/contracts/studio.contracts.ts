@@ -251,7 +251,7 @@ export interface ChapterArtifactVersionView extends ChapterArtifactView {
   isCurrent: boolean;
 }
 
-/** Nota del capítulo escrita por la persona (artefacto `note` del nodo). */
+/** Nota o laboratorio del capítulo, escritos por la persona (artefactos `note` y `lab` del nodo). */
 export interface ChapterNoteView {
   slug: string;
   title: string;
@@ -273,6 +273,8 @@ export interface ChapterDetail {
   guidingQuestions: ChapterArtifactView | null;
   /** Ordenadas por fecha de creación. */
   notes: ChapterNoteView[];
+  /** Laboratorios del capítulo (D14), ordenados por fecha de creación. */
+  labs: ChapterNoteView[];
   /** Transcripción cruda (solo su estado; el texto se pide aparte con `GET /api/sources/:id`). */
   source: { id: string; status: SourceStatus } | null;
   /** Archivos y enlaces del capítulo, en orden (D10, iteración 2). */
@@ -332,6 +334,8 @@ export interface AttachmentView {
   file: { filename: string; contentType: string; sizeBytes: number } | null;
   /** Un PDF o una imagen (no SVG) se puede abrir en el navegador; el resto solo se descarga. */
   inline: boolean;
+  /** Imagen que muestra algún texto del material, vigente o de su historial (D14): quitarla la rompe. */
+  embedded: boolean;
   position: number;
   createdAt: string;
 }
@@ -385,9 +389,9 @@ export class SaveChapterArtifactDto {
   @IsString() @MinLength(1, { message: 'El contenido está vacío' }) @MaxLength(2_000_000) contentMd: string;
 }
 
-/** Nota de un material en Markdown: el título es su primer `# `. */
+/** Nota o laboratorio en Markdown: el título es su primer `# `. */
 export class NoteDto {
-  @IsString() @MinLength(1, { message: 'El recurso está vacío' }) @MaxLength(200_000) contentMd: string;
+  @IsString() @MinLength(1, { message: 'El contenido está vacío' }) @MaxLength(200_000) contentMd: string;
 }
 
 /** Empezar un material planificado (sin código): recibe su código `<PREFIJO>-NNN-<nombre-corto>`. */

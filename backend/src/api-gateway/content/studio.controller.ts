@@ -142,6 +142,24 @@ export class StudioController {
     await this.content.call(P.noteDelete, user.id, { id, slug });
   }
 
+  // ── Laboratorios de un material (D14): como las notas, en su propia lista ──
+
+  @Post('materials/:id/labs')
+  createLab(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string }>(P.noteCreate, user.id, { id, dto, kind: 'lab' });
+  }
+
+  @Put('materials/:id/labs/:slug')
+  updateLab(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string; version: number }>(P.noteUpdate, user.id, { id, slug, dto, kind: 'lab' });
+  }
+
+  @Delete('materials/:id/labs/:slug')
+  @HttpCode(204)
+  async deleteLab(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string) {
+    await this.content.call(P.noteDelete, user.id, { id, slug, kind: 'lab' });
+  }
+
   // ── Plantillas de material ──
 
   @Get('material-templates')
@@ -291,6 +309,24 @@ export class StudioController {
   @HttpCode(204)
   async deleteChapterNote(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string) {
     await this.content.call(P.chapterNoteDelete, user.id, { id, slug });
+  }
+
+  // ── Laboratorios del capítulo (D14) ──
+
+  @Post('nodes/:id/labs')
+  createChapterLab(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string }>(P.chapterNoteCreate, user.id, { id, dto, kind: 'lab' });
+  }
+
+  @Put('nodes/:id/labs/:slug')
+  updateChapterLab(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string, @Body() dto: NoteDto) {
+    return this.content.call<{ slug: string; title: string; version: number }>(P.chapterNoteUpdate, user.id, { id, slug, dto, kind: 'lab' });
+  }
+
+  @Delete('nodes/:id/labs/:slug')
+  @HttpCode(204)
+  async deleteChapterLab(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string, @Param('slug') slug: string) {
+    await this.content.call(P.chapterNoteDelete, user.id, { id, slug, kind: 'lab' });
   }
 
   // ── Transcripciones (recursos) ──

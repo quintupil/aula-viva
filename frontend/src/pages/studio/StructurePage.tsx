@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Breadcrumbs, Card, EmptyState, NotFound } from '../../components/ui'
-import { coursePath, findCourseIn, notebookOf, notebookPath, reloadCatalog, useCatalogVersion } from '../../content'
+import { coursePath, findCourseIn, notebookOf, notebookPath, notebooks, reloadCatalog, useCatalogVersion } from '../../content'
 import {
   errorMessage,
   formatDuration,
@@ -151,7 +151,7 @@ export function StructurePage() {
             <TemarioImport materialId={materialId} template={template} onDone={run} empty={all.length === 0} />
           )}
           <BulkUpload nodes={textNodes} template={template} onDone={run} />
-          <AddNode outline={outline} all={all} onDone={run} />
+          <AddNode outline={outline} all={all} onDone={run} chaptersPath={`${coursePath(course)}/modulos`} />
           {outline.nodes.length === 0 ? (
             <EmptyState>
               La estructura está vacía. {template.outlineImport ? 'Pega el temario o agrega' : 'Agrega'}{' '}
@@ -171,7 +171,7 @@ export function StructurePage() {
               )}
               {outline.nodes.map((node) => (
                 <Card key={node.id} className="overflow-hidden">
-                  <NodeItem node={node} template={template} all={all} onDone={run} depth={0} openIds={openIds} onToggle={toggle} />
+                  <NodeItem chaptersPath={`${coursePath(course)}/modulos`} node={node} template={template} all={all} onDone={run} depth={0} openIds={openIds} onToggle={toggle} />
                 </Card>
               ))}
             </>
@@ -322,8 +322,9 @@ function BulkUpload({ nodes, template, onDone }: { nodes: NodeRow[]; template: T
 }
 
 /** Agrega un nodo de cualquier nivel, colgando de un nodo de un nivel anterior o de la raíz. */
-function AddNode({ outline, all, onDone }: { outline: OutlineView; all: NodeRow[]; onDone: Run }) {
+function AddNode({ outline, all, onDone, chaptersPath }: { outline: OutlineView; all: NodeRow[]; onDone: Run; chaptersPath: string }) {
   const { template } = outline
+  const navigate = useNavigate()
   const [kind, setKind] = useState(template.levels[0].kind)
   const [values, setValues] = useState({ number: '', title: '', parentId: '' })
   const levelIdx = Math.max(0, template.levels.findIndex((l) => l.kind === kind))
@@ -338,18 +339,28 @@ function AddNode({ outline, all, onDone }: { outline: OutlineView; all: NodeRow[
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    // «Agregar y escribir» es el segundo botón del formulario.
+    const write = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'write'
+    let nodeId: string | undefined
     const ok = await onDone(
-      () =>
-        studioApi.createNode(outline.material.id, {
+      async () => {
+        const created = await studioApi.createNode(outline.material.id, {
           kind: level.kind,
           title: values.title,
           number: values.number.trim() ? Number(values.number) : undefined,
           parentId: parentId || undefined,
-        }),
+        })
+        nodeId = created.id
+      },
       `${level.label} «${values.title}» agregado(a).`,
       true,
     )
-    if (ok) setValues((v) => ({ ...v, number: '', title: '' }))
+    if (!ok) return
+    setValues((v) => ({ ...v, number: '', title: '' }))
+    if (!write) return
+    // El catálogo ya se recargó: el capítulo nuevo está entre los que no tienen texto.
+    const chapter = notebooks.flatMap((n) => n.materials.flatMap((c) => c.blanks)).find((b) => b.nodeId === nodeId)
+    if (chapter) navigate(`${chaptersPath}/${chapter.slug}`, { state: { write: true } })
   }
 
   return (
@@ -395,10 +406,15 @@ function AddNode({ outline, all, onDone }: { outline: OutlineView; all: NodeRow[
           <Field label="Título">
             <input required value={values.title} onChange={(e) => setValues({ ...values, title: e.target.value })} className={inputClass} />
           </Field>
-          <span className="sm:col-span-2">
+          <span className="flex gap-2 sm:col-span-2">
             <button type="submit" className={primaryButton}>
               Agregar {level.label.toLowerCase()}
             </button>
+            {acceptsText(level) && (
+              <button type="submit" value="write" className={secondaryButton}>
+                ✍️ Agregar y escribir
+              </button>
+            )}
           </span>
         </form>
       </Card>
@@ -436,6 +452,8 @@ function InlineTitle({ value, onSave }: { value: string; onSave: (title: string)
 }
 
 type NodeItemProps = {
+  /** Ruta de las páginas de los capítulos del material. */
+  chaptersPath: string
   node: NodeRow
   template: TemplateView
   all: NodeRow[]
@@ -445,7 +463,7 @@ type NodeItemProps = {
   onToggle: (id: string) => void
 }
 
-function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: NodeItemProps) {
+function NodeItem({ chaptersPath, node, template, all, onDone, depth, openIds, onToggle }: NodeItemProps) {
   const [panel, setPanel] = useState<'upload' | 'view' | null>(null)
   const open = openIds.has(node.id)
   const toggleOpen = () => onToggle(node.id)
@@ -525,6 +543,16 @@ function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: Nod
           </span>
         )}
         <span className="flex items-center gap-0.5">
+          {text && node.slug && (
+            <Link
+              to={`${chaptersPath}/${node.slug}`}
+              state={node.hasSummary ? undefined : { write: true }}
+              className={`${smallButton} font-medium text-indigo-700 dark:text-indigo-300`}
+              title={node.hasSummary ? 'Abrir la página del capítulo' : 'Escribir el texto tú, sin pasar por la cola'}
+            >
+              {node.hasSummary ? '📖 Abrir' : '✍️ Escribir'}
+            </Link>
+          )}
           {text && (
             <button type="button" className={smallButton} onClick={() => setPanel(panel === 'upload' ? null : 'upload')}>
               {source ? '⟳ Reemplazar' : '⬆ Cargar'}
@@ -603,7 +631,7 @@ function NodeItem({ node, template, all, onDone, depth, openIds, onToggle }: Nod
       {panel === 'view' && source && <SourceViewer sourceId={source.id} />}
       {open &&
         node.children.map((child) => (
-          <NodeItem key={child.id} node={child} template={template} all={all} onDone={onDone} depth={depth + 1} openIds={openIds} onToggle={onToggle} />
+          <NodeItem key={child.id} chaptersPath={chaptersPath} node={child} template={template} all={all} onDone={onDone} depth={depth + 1} openIds={openIds} onToggle={onToggle} />
         ))}
     </div>
   )

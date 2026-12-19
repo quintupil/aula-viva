@@ -24,7 +24,8 @@ import {
   reloadCatalog,
   useCatalogVersion,
 } from '../content'
-import { errorMessage, studioApi } from '../studio/api'
+import { errorMessage } from '../studio/api'
+import { materialDocs, PERSONAL, type PersonalKind } from '../studio/personal'
 import { dangerButton, Notice } from '../studio/ui'
 
 const templateNameOf = (course: Course) => findTemplate(course.platformSlug)?.name ?? course.platformSlug
@@ -269,6 +270,38 @@ function CourseSections({ course }: { course: Course }) {
   )
 }
 
+/** Notas o laboratorios del material: la lista y el botón para escribir otro. */
+function CourseDocs({ course, kind }: { course: Course; kind: PersonalKind }) {
+  const text = PERSONAL[kind]
+  const docs = text.of(course)
+  const base = `${coursePath(course)}/${text.segment}`
+  return (
+    <section className="mb-10">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{text.title}</h2>
+        <Link to={`${base}/${text.newSegment}`} className={secondaryLink}>
+          {text.create}
+        </Link>
+      </div>
+      {docs.length === 0 ? (
+        <p className="text-sm text-slate-500">{text.empty}</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {docs.map((doc) => (
+            <Link key={doc.slug} to={`${base}/${doc.slug}`} className="group block">
+              <Card className="p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
+                <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                  {text.icon} {doc.title}
+                </span>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function CoursePage() {
   useCatalogVersion()
   const { plataformaId, cursoId } = useParams()
@@ -333,6 +366,7 @@ export function CoursePage() {
               ['Secciones', String(course.sections.length)],
               ['Capítulos', String(course.modules.length)],
               ['Notas', String(course.notes.length)],
+              ['Laboratorios', String(course.labs.length)],
             ].map(([label, value]) => (
               <tr key={label}>
                 <th className="w-40 bg-slate-50 px-4 py-2.5 text-left font-medium text-slate-500 dark:bg-slate-800/50">
@@ -373,29 +407,8 @@ export function CoursePage() {
         </table>
       </Card>
 
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Notas</h2>
-        <Link to={`${coursePath(course)}/notas/nueva`} className={secondaryLink}>
-          + Nueva nota
-        </Link>
-      </div>
-      {course.notes.length === 0 ? (
-        <p className="mb-10 text-sm text-slate-500">Este material todavía no tiene notas. Agrega una con «+ Nueva nota».</p>
-      ) : (
-        <>
-          <div className="mb-10 grid gap-3 sm:grid-cols-2">
-            {course.notes.map((note) => (
-              <Link key={note.slug} to={`${coursePath(course)}/notas/${note.slug}`} className="group block">
-                <Card className="p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
-                  <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                    📝 {note.title}
-                  </span>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
+      <CourseDocs course={course} kind="note" />
+      <CourseDocs course={course} kind="lab" />
 
       {course.sections.length === 0 ? (
         <>
@@ -421,6 +434,7 @@ export function SectionPage() {
   if (!course || !section) return <NotFound what="Sección" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const available = new Set(course.modules.map((m) => m.slug))
+  const blanks = new Set(course.blanks.map((b) => b.slug))
 
   return (
     <div>
@@ -437,7 +451,7 @@ export function SectionPage() {
         <ol className="space-y-2">
           {section.chapters.map((chapter) => (
             <li key={chapter.moduleSlug}>
-              {available.has(chapter.moduleSlug) ? (
+              {available.has(chapter.moduleSlug) || blanks.has(chapter.moduleSlug) ? (
                 <Link to={`${coursePath(course)}/modulos/${chapter.moduleSlug}`} className="group block">
                   <Card className="flex items-center gap-4 p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
@@ -446,6 +460,9 @@ export function SectionPage() {
                     <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
                       {chapter.title}
                     </span>
+                    {!available.has(chapter.moduleSlug) && (
+                      <span className="ml-auto shrink-0 text-xs text-slate-500">Sin texto · ✍️ Escribir</span>
+                    )}
                   </Card>
                 </Link>
               ) : (
@@ -469,12 +486,13 @@ export function ModulePage() {
   useCatalogVersion()
   const { plataformaId, cursoId, modId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
-  const module = course?.modules.find((m) => m.slug === modId)
+  // Orden de lectura: número de capítulo (el de Udemy es correlativo en todo el curso). Los que
+  // todavía no tienen texto también tienen página, para escribirlos (D14).
+  const order = [...(course?.modules ?? []), ...(course?.blanks ?? [])].sort((a, b) => a.number - b.number || a.slug.localeCompare(b.slug))
+  const module = order.find((m) => m.slug === modId)
   if (!course || !module) return <NotFound what="Capítulo" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const section = sectionOfModule(course, module.slug)
-  // Orden de lectura: número de capítulo (el de Udemy es correlativo en todo el curso).
-  const order = course.modules
   const index = order.findIndex((m) => m.slug === module.slug)
   const prev = order[index - 1]
   const next = order[index + 1]
@@ -492,7 +510,7 @@ export function ModulePage() {
         <ChapterWorkspace key={module.nodeId} nodeId={module.nodeId} courseId={course.id} />
       ) : (
         <Card className="p-6 sm:p-10">
-          <Markdown markdown={module.markdown} courseId={course.id} />
+          <Markdown markdown={'markdown' in module ? module.markdown : ''} courseId={course.id} />
         </Card>
       )}
       <nav aria-label="Capítulos" className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -523,22 +541,23 @@ export function ModulePage() {
   )
 }
 
-export function NotePage() {
+export function NotePage({ kind }: { kind: PersonalKind }) {
   useCatalogVersion()
-  const { plataformaId, cursoId, notaId } = useParams()
+  const { plataformaId, cursoId, notaId, labId } = useParams()
+  const text = PERSONAL[kind]
   const course = findCourseIn(plataformaId, cursoId)
-  const note = course?.notes.find((n) => n.slug === notaId)
+  const note = course && text.of(course).find((n) => n.slug === (notaId ?? labId))
   const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!course || !note) return <NotFound what="Nota" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
+  if (!course || !note) return <NotFound what={text.name} up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const remove = async () => {
     setBusy(true)
     setError(null)
     try {
-      await studioApi.deleteNote(course.materialId, note.slug)
+      await materialDocs(kind).remove(course.materialId, note.slug)
       await reloadCatalog()
       navigate(coursePath(course))
     } catch (err) {
@@ -549,7 +568,7 @@ export function NotePage() {
 
   return (
     <div>
-      <Breadcrumbs items={[...courseCrumbs(course), { label: 'Notas' }, { label: note.title }]} />
+      <Breadcrumbs items={[...courseCrumbs(course), { label: text.title }, { label: note.title }]} />
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         {confirmDelete ? (
           <>
@@ -563,11 +582,11 @@ export function NotePage() {
           </>
         ) : (
           <>
-            <Link to={`${coursePath(course)}/notas/${note.slug}/editar`} className={secondaryLink}>
-              Editar nota
+            <Link to={`${coursePath(course)}/${text.segment}/${note.slug}/editar`} className={secondaryLink}>
+              Editar {text.one}
             </Link>
             <button type="button" className={dangerButton} onClick={() => setConfirmDelete(true)}>
-              Borrar nota
+              Borrar {text.one}
             </button>
           </>
         )}

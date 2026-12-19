@@ -1,6 +1,6 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { ContentPatterns, type OwnedPayload } from '../../contracts/content.contracts.js';
+import { ContentPatterns, type OwnedPayload, type PersonalKind } from '../../contracts/content.contracts.js';
 import type {
   ApproveArtifactDto,
   ChapterEditableKind,
@@ -38,6 +38,8 @@ import { QueueService } from './queue.service.js';
 import { ReviewService } from './review.service.js';
 
 type WithId = OwnedPayload & { id: string };
+/** Nota (por omisión) o laboratorio (D14). */
+type WithKind = WithId & { kind?: PersonalKind };
 
 /** Mensajes de la edición desde la web. El gateway valida los DTOs y pone `ownerId` desde la sesión. */
 @Controller()
@@ -143,18 +145,18 @@ export class StudioController {
   }
 
   @MessagePattern(ContentPatterns.chapterNoteCreate)
-  createChapterNote(@Payload() { ownerId, id, dto }: WithId & { dto: NoteDto }) {
-    return this.notes.create(ownerId, { node: id }, dto);
+  createChapterNote(@Payload() { ownerId, id, dto, kind }: WithKind & { dto: NoteDto }) {
+    return this.notes.create(ownerId, { node: id }, dto, kind);
   }
 
   @MessagePattern(ContentPatterns.chapterNoteUpdate)
-  updateChapterNote(@Payload() { ownerId, id, slug, dto }: WithId & { slug: string; dto: NoteDto }) {
-    return this.notes.update(ownerId, { node: id }, slug, dto);
+  updateChapterNote(@Payload() { ownerId, id, slug, dto, kind }: WithKind & { slug: string; dto: NoteDto }) {
+    return this.notes.update(ownerId, { node: id }, slug, dto, kind);
   }
 
   @MessagePattern(ContentPatterns.chapterNoteDelete)
-  deleteChapterNote(@Payload() { ownerId, id, slug }: WithId & { slug: string }) {
-    return this.notes.remove(ownerId, { node: id }, slug);
+  deleteChapterNote(@Payload() { ownerId, id, slug, kind }: WithKind & { slug: string }) {
+    return this.notes.remove(ownerId, { node: id }, slug, kind);
   }
 
   // D10, iteración 2: archivos y enlaces del capítulo.
@@ -199,18 +201,18 @@ export class StudioController {
   }
 
   @MessagePattern(ContentPatterns.noteCreate)
-  createNote(@Payload() { ownerId, id, dto }: WithId & { dto: NoteDto }) {
-    return this.notes.create(ownerId, { material: id }, dto);
+  createNote(@Payload() { ownerId, id, dto, kind }: WithKind & { dto: NoteDto }) {
+    return this.notes.create(ownerId, { material: id }, dto, kind);
   }
 
   @MessagePattern(ContentPatterns.noteUpdate)
-  updateNote(@Payload() { ownerId, id, slug, dto }: WithId & { slug: string; dto: NoteDto }) {
-    return this.notes.update(ownerId, { material: id }, slug, dto);
+  updateNote(@Payload() { ownerId, id, slug, dto, kind }: WithKind & { slug: string; dto: NoteDto }) {
+    return this.notes.update(ownerId, { material: id }, slug, dto, kind);
   }
 
   @MessagePattern(ContentPatterns.noteDelete)
-  deleteNote(@Payload() { ownerId, id, slug }: WithId & { slug: string }) {
-    return this.notes.remove(ownerId, { material: id }, slug);
+  deleteNote(@Payload() { ownerId, id, slug, kind }: WithKind & { slug: string }) {
+    return this.notes.remove(ownerId, { material: id }, slug, kind);
   }
 
   @MessagePattern(ContentPatterns.materialDelete)

@@ -53,7 +53,15 @@ export interface Module {
   nodeId: string | null
 }
 
-/** Archivo libre de `notas/` (apuntes personales del curso). */
+/** Capítulo que todavía no tiene texto: su página permite escribirlo (D14). */
+export interface BlankChapter {
+  slug: string
+  number: number
+  title: string
+  nodeId: string
+}
+
+/** Archivo libre de `notas/` (apuntes personales del curso) o laboratorio. */
 export interface Note {
   slug: string
   number: number
@@ -81,7 +89,10 @@ export interface Course {
   fields: { label: string; type: string; value: string }[]
   sections: Section[]
   modules: Module[]
+  blanks: BlankChapter[]
   notes: Note[]
+  /** Laboratorios del material (D14); los de cada capítulo vienen en su detalle. */
+  labs: Note[]
 }
 
 export interface Category {
@@ -113,10 +124,12 @@ export interface Platform {
 // ─── Respuesta de GET /api/catalog (números null = slug sin número) ───────────
 
 type WithNullNumber<T extends { number: number }> = Omit<T, 'number'> & { number: number | null }
-interface CourseResponse extends Omit<Course, 'sections' | 'modules' | 'notes'> {
+interface CourseResponse extends Omit<Course, 'sections' | 'modules' | 'blanks' | 'notes' | 'labs'> {
   sections: WithNullNumber<Section>[]
   modules: WithNullNumber<Module>[]
+  blanks: WithNullNumber<BlankChapter>[]
   notes: WithNullNumber<Note>[]
+  labs: WithNullNumber<Note>[]
 }
 interface CatalogResponse {
   categories: { slug: string; name: string }[]
@@ -137,12 +150,17 @@ const withNumber = <T extends { number: number | null }>(item: T) => ({
 const byNumber = <T extends { number: number; slug: string }>(a: T, b: T) =>
   a.number - b.number || a.slug.localeCompare(b.slug)
 
+const toNotes = (docs: WithNullNumber<Note>[]): Note[] =>
+  docs.map(withNumber).sort((a, b) => a.number - b.number || a.title.localeCompare(b.title, 'es'))
+
 /** Mismo orden que cuando el catálogo se armaba con los .md. */
 const toCourse = (c: CourseResponse): Course => ({
   ...c,
   sections: c.sections.map(withNumber).sort(byNumber),
   modules: c.modules.map(withNumber).sort(byNumber),
-  notes: c.notes.map(withNumber).sort((a, b) => a.number - b.number || a.title.localeCompare(b.title, 'es')),
+  blanks: c.blanks.map(withNumber).sort(byNumber),
+  notes: toNotes(c.notes),
+  labs: toNotes(c.labs),
 })
 
 // ─── Estado del catálogo ──────────────────────────────────────────────────────

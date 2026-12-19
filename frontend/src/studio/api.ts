@@ -237,6 +237,8 @@ export interface ChapterDetail {
   /** Preguntas para leer antes del capítulo (libros, fase 4, iteración 2). */
   guidingQuestions: ChapterArtifact | null
   notes: ChapterNote[]
+  /** Laboratorios del capítulo (D14). */
+  labs: ChapterNote[]
   source: { id: string; status: SourceStatus } | null
   attachments: Attachment[]
   /** Leído y tiempo de lectura (D11-a). */
@@ -619,6 +621,8 @@ export interface Attachment {
   file: { filename: string; contentType: string; sizeBytes: number } | null
   /** PDF o imagen: se puede abrir en el navegador. */
   inline: boolean
+  /** Imagen que muestra algún texto del material, vigente o de su historial (D14). */
+  embedded: boolean
   position: number
   createdAt: string
 }
@@ -733,6 +737,12 @@ export const studioApi = {
     request<{ slug: string; title: string }>(`/materials/${materialId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
   deleteNote: (materialId: string, slug: string) =>
     request<void>(`/materials/${materialId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
+  /** Laboratorios (D14): como las notas, en su propia lista. */
+  createLab: (id: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/materials/${id}/labs`, json('POST', { contentMd })),
+  updateLab: (id: string, slug: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/materials/${id}/labs/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
+  deleteLab: (id: string, slug: string) => request<void>(`/materials/${id}/labs/${encodeURIComponent(slug)}`, json('DELETE')),
 
   /** El capítulo como espacio de trabajo (D10): síntesis, transcripción formateada y notas. */
   chapter: (nodeId: string) => request<ChapterDetail>(`/nodes/${nodeId}`),
@@ -745,6 +755,11 @@ export const studioApi = {
     request<{ slug: string; title: string }>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
   deleteChapterNote: (nodeId: string, slug: string) =>
     request<void>(`/nodes/${nodeId}/notes/${encodeURIComponent(slug)}`, json('DELETE')),
+  createChapterLab: (id: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/nodes/${id}/labs`, json('POST', { contentMd })),
+  updateChapterLab: (id: string, slug: string, contentMd: string) =>
+    request<{ slug: string; title: string }>(`/nodes/${id}/labs/${encodeURIComponent(slug)}`, json('PUT', { contentMd })),
+  deleteChapterLab: (id: string, slug: string) => request<void>(`/nodes/${id}/labs/${encodeURIComponent(slug)}`, json('DELETE')),
   /** Historial de la síntesis o de la transcripción formateada, de la más nueva a la más antigua. */
   chapterVersions: (nodeId: string, kind: ChapterEditableKind) =>
     request<ChapterArtifactVersion[]>(`/nodes/${nodeId}/artifacts/${kind}/versions`),

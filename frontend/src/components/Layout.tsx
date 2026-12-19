@@ -14,6 +14,7 @@ import {
   ROADMAP_PATH,
   useCatalogVersion,
 } from '../content'
+import { PERSONAL, type PersonalKind } from '../studio/personal'
 import { SidebarToggle } from './SidebarToggle'
 
 const linkClass = (active: boolean, size = 'text-sm') =>
@@ -29,39 +30,50 @@ const Count = ({ n }: { n: number }) => (
   </span>
 )
 
-/** Curso del menú: enlace a su ficha y, si tiene archivos en notas/, un submenú «Notas». */
+/** Submenú «Notas» o «Laboratorios» de un curso, si tiene. */
+function CourseDocs({ course, kind, active }: { course: Course; kind: PersonalKind; active: boolean }) {
+  const { icon, title, segment, of } = PERSONAL[kind]
+  const docs = of(course)
+  if (docs.length === 0) return null
+  return (
+    <details open={active || undefined} className="group/notas ml-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+        <span>
+          {icon} {title}
+        </span>
+        <span aria-hidden className="text-slate-400 transition-transform group-open/notas:rotate-90">
+          ›
+        </span>
+      </summary>
+      <ul className="mt-0.5 ml-2 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700">
+        {docs.map((doc) => (
+          <li key={doc.slug}>
+            <NavLink
+              to={`${coursePath(course)}/${segment}/${doc.slug}`}
+              className={({ isActive }) => linkClass(isActive, 'text-xs')}
+              title={doc.title}
+            >
+              {doc.title}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/** Curso del menú: enlace a su ficha y los submenús de sus notas y laboratorios. */
 function CourseItem({ course }: { course: Course }) {
-  const { cursoId, notaId } = useParams()
+  const { cursoId, notaId, labId } = useParams()
   const isActive = course.id === cursoId
 
   return (
     <li>
-      <NavLink to={`${coursePath(course)}`} end className={() => linkClass(isActive && !notaId)} title={course.title}>
+      <NavLink to={`${coursePath(course)}`} end className={() => linkClass(isActive && !notaId && !labId)} title={course.title}>
         {findTemplate(course.platformSlug)?.icon ?? '•'} {course.title}
       </NavLink>
-      {course.notes.length > 0 && (
-        <details open={(isActive && !!notaId) || undefined} className="group/notas ml-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
-            <span>📝 Notas</span>
-            <span aria-hidden className="text-slate-400 transition-transform group-open/notas:rotate-90">
-              ›
-            </span>
-          </summary>
-          <ul className="mt-0.5 ml-2 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700">
-            {course.notes.map((note) => (
-              <li key={note.slug}>
-                <NavLink
-                  to={`${coursePath(course)}/notas/${note.slug}`}
-                  className={({ isActive: active }) => linkClass(active, 'text-xs')}
-                  title={note.title}
-                >
-                  {note.title}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <CourseDocs course={course} kind="note" active={isActive && !!notaId} />
+      <CourseDocs course={course} kind="lab" active={isActive && !!labId} />
     </li>
   )
 }

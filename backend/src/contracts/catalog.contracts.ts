@@ -43,6 +43,14 @@ export interface MarkdownDocView {
   nodeId: string | null;
 }
 
+/** Capítulo que todavía no tiene texto: su página existe para poder escribirlo (D14). */
+export interface BlankChapterView {
+  slug: string;
+  number: number | null;
+  title: string;
+  nodeId: string;
+}
+
 /** Un material, con la forma del «curso» de la fase 1. */
 export interface CourseView {
   /** Código del material (`UD-002-x`): es el identificador de las rutas del frontend. */
@@ -64,7 +72,11 @@ export interface CourseView {
   fields: MaterialFieldView[];
   sections: SectionView[];
   modules: MarkdownDocView[];
+  /** Nodos que aceptan texto y aún no tienen síntesis. */
+  blanks: BlankChapterView[];
   notes: MarkdownDocView[];
+  /** Laboratorios del material (sin nodo); los de cada capítulo vienen en su detalle. */
+  labs: MarkdownDocView[];
 }
 
 export interface MaterialFieldView {

@@ -27,6 +27,8 @@ const resolveNoteLink = (href: string, courseId: string): string | null => {
 /** Imágenes (p. ej. las figuras de un libro): ancho de la columna, fondo blanco para el modo oscuro. */
 function MarkdownImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   if (typeof src !== 'string') return null
+  // Sin dirección: la marca «Subiendo imagen…» del editor.
+  if (!src) return <em>{alt}</em>
   return (
     <a href={src} target="_blank" rel="noreferrer" className="my-4 block">
       <img src={src} alt={alt ?? ''} loading="lazy" className="mx-auto max-h-[80vh] max-w-full rounded border border-slate-200 bg-white p-2 dark:border-slate-700" />

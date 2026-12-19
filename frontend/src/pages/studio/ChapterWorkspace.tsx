@@ -1,5 +1,5 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
 import { Markdown } from '../../components/Markdown'
 import { Card, EmptyState } from '../../components/ui'
 import { findCourse, findTemplate, reloadCatalog } from '../../content'
@@ -13,12 +13,15 @@ import {
   errorMessage,
   studioApi,
 } from '../../studio/api'
-import { dangerButton, inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
+import { clearDraft, readDraft } from '../../studio/drafts'
+import { chapterDocs, PERSONAL, type PersonalKind } from '../../studio/personal'
+import { dangerButton, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
 import { ChapterAttachments } from './ChapterAttachments'
 import { ChapterReadingBar } from './ChapterReading'
+import { MarkdownEditor } from './MarkdownEditor'
 
 const AUTHOR: Record<string, string> = {
-  user: 'editada por ti',
+  user: 'escrita por ti',
   claude_code: 'generada por Claude Code',
   migration: 'importada de las notas',
 }
@@ -31,7 +34,7 @@ const REVIEW: Record<ChapterArtifact['reviewStatus'], string> = {
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString('es', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-type ChapterTab = 'texto' | 'preguntas' | 'pdf' | 'transcripcion' | 'notas' | 'archivos'
+type ChapterTab = 'texto' | 'preguntas' | 'pdf' | 'transcripcion' | 'laboratorios' | 'notas' | 'archivos'
 
 /**
  * La página de un capítulo como espacio de trabajo (D10, iteración 1): la síntesis y la
@@ -39,7 +42,8 @@ type ChapterTab = 'texto' | 'preguntas' | 'pdf' | 'transcripcion' | 'notas' | 'a
  * capítulo tiene sus propias notas, varias y con título, y sus archivos y enlaces (iteración 2).
  *
  * La barra de lectura queda siempre a la vista y el resto va en pestañas (`?vista=`). Solo
- * aparecen las que tienen contenido, más Notas y Archivos, donde se puede agregar. Los paneles
+ * aparecen las que tienen contenido, más el texto, Laboratorios, Notas y Archivos, donde se puede
+ * agregar. Un capítulo sin texto ofrece escribirlo (D14). Los paneles
  * ocultos siguen montados: no se pierde una edición a medias al cambiar de pestaña.
  */
 export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseId: string }) {
@@ -78,8 +82,9 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
     ...(detail.guidingQuestions ? [{ key: 'preguntas' as const, label: '🧭 Preguntas guía' }] : []),
     ...(detail.pdf ? [{ key: 'pdf' as const, label: '📕 PDF' }] : []),
     ...(detail.formattedTranscript ? [{ key: 'transcripcion' as const, label: '📜 Transcripción' }] : []),
+    { key: 'laboratorios', label: '🧪 Laboratorios', count: detail.labs.length },
     { key: 'notas', label: '📝 Notas', count: detail.notes.length },
-    { key: 'archivos', label: '📎 Archivos y enlaces', count: detail.attachments.length },
+    { key: 'archivos', label: '📎 Archivos y enlaces', count: detail.attachments.filter((a) => !a.embedded).length },
   ]
   const tab = tabs.find((t) => t.key === params.get('vista'))?.key ?? 'texto'
   const setTab = (next: ChapterTab) =>
@@ -100,21 +105,35 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
         <ChapterTabs tabs={tabs} current={tab} onSelect={setTab} />
         <TabPanel tab="texto" current={tab}>
           {detail.summary ? (
-            <ArtifactCard
-              key={`summary-${detail.summary.id}`}
+            <>
+              {detail.summary.generatedBy === 'user' && detail.source?.status === 'pending' && (
+                <QueuedNotice sourceId={detail.source.id} onChanged={reload} />
+              )}
+              <ArtifactCard
+                key={`summary-${detail.summary.id}`}
+                nodeId={nodeId}
+                courseId={courseId}
+                kind="summary"
+                label={textLabel}
+                artifact={detail.summary}
+                onSaved={async () => {
+                  reload()
+                  // El catálogo guarda la síntesis de cada capítulo: se vuelve a pedir.
+                  await reloadCatalog()
+                }}
+              />
+            </>
+          ) : (
+            <WriteChapter
               nodeId={nodeId}
               courseId={courseId}
-              kind="summary"
-              label={textLabel}
-              artifact={detail.summary}
+              heading={`${detail.node.label}${detail.node.number === null ? '' : ` ${detail.node.number}`}: ${detail.node.title}`}
+              queued={detail.source?.status === 'pending'}
               onSaved={async () => {
                 reload()
-                // El catálogo guarda la síntesis de cada capítulo: se vuelve a pedir.
                 await reloadCatalog()
               }}
             />
-          ) : (
-            <EmptyState>Este capítulo todavía no tiene texto procesado.</EmptyState>
           )}
         </TabPanel>
         {detail.guidingQuestions && (
@@ -147,13 +166,93 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
             />
           </TabPanel>
         )}
+        <TabPanel tab="laboratorios" current={tab}>
+          <ChapterDocs kind="lab" nodeId={nodeId} courseId={courseId} notes={detail.labs} onChanged={reload} />
+        </TabPanel>
         <TabPanel tab="notas" current={tab}>
-          <ChapterNotes key={nodeId} nodeId={nodeId} courseId={courseId} notes={detail.notes} onChanged={reload} />
+          <ChapterDocs kind="note" nodeId={nodeId} courseId={courseId} notes={detail.notes} onChanged={reload} />
         </TabPanel>
         <TabPanel tab="archivos" current={tab}>
           <ChapterAttachments scope={{ node: nodeId }} attachments={detail.attachments} onChanged={reload} />
         </TabPanel>
       </div>
+    </div>
+  )
+}
+
+/** Un capítulo sin texto: escribirlo aquí, sin cola ni revisión (D14). */
+function WriteChapter({
+  nodeId,
+  courseId,
+  heading,
+  queued,
+  onSaved,
+}: {
+  nodeId: string
+  courseId: string
+  /** Título con que empieza el texto, igual que en los capítulos procesados. */
+  heading: string
+  queued: boolean
+  onSaved: () => Promise<void>
+}) {
+  const { state } = useLocation() as { state: { write?: boolean } | null }
+  const draftKey = `capitulo:${nodeId}:summary`
+  const [writing, setWriting] = useState(() => state?.write === true || readDraft(draftKey) !== null)
+
+  if (!writing) {
+    return (
+      <EmptyState>
+        <span className="mb-4 block">
+          Este capítulo todavía no tiene texto.
+          {queued && ' Está en la cola para que lo procese Claude Code; si lo escribes tú, después puedes sacarlo de ahí.'}
+        </span>
+        <button type="button" className={primaryButton} onClick={() => setWriting(true)}>
+          ✍️ Escribir capítulo
+        </button>
+      </EmptyState>
+    )
+  }
+  return (
+    <Card className="p-4 sm:p-6">
+      <MarkdownEditor
+        initial={`# ${heading}\n\n`}
+        courseId={courseId}
+        scope={{ node: nodeId }}
+        draftKey={draftKey}
+        ariaLabel="Texto del capítulo en Markdown"
+        hint="Al guardar queda aprobado, sin pasar por la cola ni por Revisión."
+        onSave={(contentMd) => studioApi.saveChapterArtifact(nodeId, 'summary', contentMd)}
+        onSaved={onSaved}
+        onCancel={() => setWriting(false)}
+      />
+    </Card>
+  )
+}
+
+/** Lo escribió la persona y su recurso sigue en la cola: ofrece sacarlo para no gastar tokens. */
+function QueuedNotice({ sourceId, onChanged }: { sourceId: string; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const discard = async () => {
+    setBusy(true)
+    try {
+      await studioApi.discardSource(sourceId)
+      onChanged()
+    } catch (e) {
+      setError(errorMessage(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mb-4">
+      <Notice kind="info">
+        Este capítulo ya tiene tu texto, pero sigue en la cola de trabajos. Si no necesitas que lo procese Claude Code, sácalo para no
+        gastar tokens (puedes volver a ponerlo desde Estructura, con «Reprocesar»).{' '}
+        <button type="button" disabled={busy} className="font-medium underline disabled:opacity-60" onClick={() => void discard()}>
+          Sacar de la cola
+        </button>
+        {error && <span className="mt-1 block text-rose-600">{error}</span>}
+      </Notice>
     </div>
   )
 }
@@ -296,14 +395,10 @@ function ArtifactCard({
   artifact: ChapterArtifact
   onSaved: () => void | Promise<void>
 }) {
-  const [editing, setEditing] = useState(false)
+  const draftKey = `capitulo:${nodeId}:${kind}`
+  // Si quedó un borrador sin guardar, el editor se vuelve a abrir con él.
+  const [editing, setEditing] = useState(() => readDraft(draftKey) !== null)
   const [history, setHistory] = useState(false)
-
-  const save = async (contentMd: string) => {
-    await studioApi.saveChapterArtifact(nodeId, kind, contentMd)
-    setEditing(false)
-    await onSaved()
-  }
 
   return (
     <Card className="p-6 sm:p-10">
@@ -344,6 +439,8 @@ function ArtifactCard({
       {editing ? (
         <MarkdownEditor
           initial={artifact.contentMd}
+          scope={{ node: nodeId }}
+          draftKey={draftKey}
           courseId={courseId}
           ariaLabel={`${label} en Markdown`}
           hint={
@@ -351,7 +448,11 @@ function ArtifactCard({
               ? 'Es un borrador generado: al guardar queda aprobado con tu edición (igual que en Revisión).'
               : 'Al guardar se crea una versión nueva; la anterior queda en el historial.'
           }
-          onSave={save}
+          onSave={(contentMd) => studioApi.saveChapterArtifact(nodeId, kind, contentMd)}
+          onSaved={async () => {
+            setEditing(false)
+            await onSaved()
+          }}
           onCancel={() => setEditing(false)}
         />
       ) : (
@@ -467,21 +568,30 @@ function VersionHistory({
   )
 }
 
-function ChapterNotes({
+/** Notas o laboratorios del capítulo (D10-a, D14): varios, como acordeón. */
+function ChapterDocs({
+  kind,
   nodeId,
   courseId,
   notes,
   onChanged,
 }: {
+  kind: PersonalKind
   nodeId: string
   courseId: string
   notes: ChapterNote[]
   onChanged: () => void
 }) {
+  const text = PERSONAL[kind]
+  const api = chapterDocs(kind)
+  const draftKey = (slug: string) => `capitulo:${nodeId}:${kind}:${slug}`
   // La más reciente empieza abierta.
   const [openSlugs, setOpenSlugs] = useState<Set<string>>(() => new Set(notes.length ? [notes[notes.length - 1].slug] : []))
   // Slug de la nota que se edita, o 'new' para una nota nueva.
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(
+    // Si quedó un borrador sin guardar, el editor se vuelve a abrir con él.
+    () => (readDraft(draftKey('')) ? 'new' : (notes.find((n) => readDraft(draftKey(n.slug)))?.slug ?? null)),
+  )
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -492,22 +602,16 @@ function ChapterNotes({
       return next
     })
 
-  const create = async (contentMd: string) => {
-    const { slug } = await studioApi.createChapterNote(nodeId, contentMd)
+  const saved = ({ slug }: { slug: string }) => {
     setEditing(null)
     setOpenSlugs((prev) => new Set(prev).add(slug))
     onChanged()
   }
 
-  const update = async (slug: string, contentMd: string) => {
-    await studioApi.updateChapterNote(nodeId, slug, contentMd)
-    setEditing(null)
-    onChanged()
-  }
-
   const remove = async (slug: string) => {
     try {
-      await studioApi.deleteChapterNote(nodeId, slug)
+      await api.remove(nodeId, slug)
+      clearDraft(draftKey(slug))
       setConfirmDelete(null)
       setError(null)
       onChanged()
@@ -520,11 +624,12 @@ function ChapterNotes({
     <Card className="p-6 sm:p-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          Notas{notes.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({notes.length})</span>}
+          {text.title}
+          {notes.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({notes.length})</span>}
         </h2>
         {editing !== 'new' && (
           <button type="button" className={secondaryButton} onClick={() => setEditing('new')}>
-            + Nueva nota
+            {text.create}
           </button>
         )}
       </div>
@@ -536,17 +641,21 @@ function ChapterNotes({
       {editing === 'new' && (
         <div className="mb-6">
           <MarkdownEditor
-            initial={'# '}
+            initial={text.template}
+            scope={{ node: nodeId }}
+            draftKey={draftKey('')}
+            maxLength={200_000}
             courseId={courseId}
-            ariaLabel="Nota nueva en Markdown"
-            hint="La primera línea que empieza con «# » es el título de la nota."
-            onSave={create}
+            ariaLabel={`${text.createTitle} en Markdown`}
+            hint="La primera línea que empieza con «# » es el título."
+            onSave={(md) => api.create(nodeId, md)}
+            onSaved={saved}
             onCancel={() => setEditing(null)}
           />
         </div>
       )}
       {notes.length === 0 && editing !== 'new' ? (
-        <p className="text-sm text-slate-500">Todavía no hay notas de este capítulo. Agrega una con «+ Nueva nota».</p>
+        <p className="text-sm text-slate-500">{text.empty}</p>
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {notes.map((note) => {
@@ -592,7 +701,7 @@ function ChapterNotes({
                           </button>
                         </span>
                       ) : (
-                        <button type="button" className={smallButton} title="Borrar la nota" onClick={() => setConfirmDelete(note.slug)}>
+                        <button type="button" className={smallButton} title={`Borrar ${text.one}`} onClick={() => setConfirmDelete(note.slug)}>
                           🗑️
                         </button>
                       )}
@@ -604,10 +713,14 @@ function ChapterNotes({
                     {editing === note.slug ? (
                       <MarkdownEditor
                         initial={note.contentMd}
+                        scope={{ node: nodeId }}
+                        draftKey={draftKey(note.slug)}
+                        maxLength={200_000}
                         courseId={courseId}
-                        ariaLabel={`Nota «${note.title}» en Markdown`}
-                        hint="La primera línea «# » es el título; la dirección de la nota no cambia."
-                        onSave={(md) => update(note.slug, md)}
+                        ariaLabel={`«${note.title}» en Markdown`}
+                        hint="La primera línea «# » es el título; la dirección no cambia."
+                        onSave={(md) => api.update(nodeId, note.slug, md)}
+                        onSaved={saved}
                         onCancel={() => setEditing(null)}
                       />
                     ) : (
@@ -621,89 +734,5 @@ function ChapterNotes({
         </ul>
       )}
     </Card>
-  )
-}
-
-/** Editor de Markdown con vista previa; muestra el error de guardar sin perder lo escrito. */
-function MarkdownEditor({
-  initial,
-  courseId,
-  ariaLabel,
-  hint,
-  onSave,
-  onCancel,
-}: {
-  initial: string
-  courseId: string
-  ariaLabel: string
-  hint: string
-  onSave: (contentMd: string) => Promise<void>
-  onCancel: () => void
-}) {
-  const [markdown, setMarkdown] = useState(initial)
-  const [preview, setPreview] = useState(false)
-  const textarea = useRef<HTMLTextAreaElement>(null)
-
-  // Al abrir (o al volver de la vista previa), el cursor queda al final: en una nota nueva,
-  // justo después de «# », donde va el título.
-  useEffect(() => {
-    if (preview) return
-    const el = textarea.current
-    if (!el) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
-  }, [preview])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const submit = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await onSave(markdown)
-    } catch (e) {
-      setError(errorMessage(e))
-      setBusy(false)
-    }
-  }
-
-  const tab = (active: boolean) => (active ? `${secondaryButton} bg-slate-100 dark:bg-slate-800` : secondaryButton)
-
-  return (
-    <div className="space-y-3">
-      <div className="flex gap-2 text-sm">
-        <button type="button" className={tab(!preview)} onClick={() => setPreview(false)}>
-          Escribir
-        </button>
-        <button type="button" className={tab(preview)} onClick={() => setPreview(true)}>
-          Vista previa
-        </button>
-      </div>
-      {preview ? (
-        <div className="min-h-[16rem] rounded-lg border border-slate-200 p-4 dark:border-slate-800">
-          <Markdown markdown={markdown} courseId={courseId} />
-        </div>
-      ) : (
-        <textarea
-          ref={textarea}
-          value={markdown}
-          onChange={(e) => setMarkdown(e.target.value)}
-          rows={Math.min(30, Math.max(10, markdown.split('\n').length + 2))}
-          spellCheck
-          aria-label={ariaLabel}
-          className={`${inputClass} font-mono`}
-        />
-      )}
-      <p className="text-xs text-slate-500">Markdown. {hint}</p>
-      {error && <Notice kind="error">{error}</Notice>}
-      <div className="flex gap-2">
-        <button type="button" disabled={busy} className={primaryButton} onClick={() => void submit()}>
-          {busy ? 'Guardando…' : 'Guardar'}
-        </button>
-        <button type="button" disabled={busy} className={secondaryButton} onClick={onCancel}>
-          Cancelar
-        </button>
-      </div>
-    </div>
   )
 }

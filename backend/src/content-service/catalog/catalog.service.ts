@@ -40,7 +40,7 @@ export class CatalogService {
     const ids = materials.map((x) => x.id);
     const nodes = ids.length ? await m.find(OutlineNode, { where: { materialId: In(ids) } }) : [];
     const artifacts = ids.length
-      ? await m.find(Artifact, { where: { materialId: In(ids), isCurrent: true, kind: In(['summary', 'note']) } })
+      ? await m.find(Artifact, { where: { materialId: In(ids), isCurrent: true, kind: In(['summary', 'note', 'lab']) } })
       : [];
 
     const categorySlug = new Map(categories.map((c) => [c.id, c.slug]));
@@ -131,15 +131,21 @@ function courseView(
         .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
         .map((ch) => ({ number: ch.number ?? 0, title: ch.title, moduleSlug: ch.slug ?? '' })),
     }));
-  // Síntesis: una por capítulo. Notas: solo las del material (sin nodo); las de cada capítulo
+  // Síntesis: una por capítulo. Notas y laboratorios: solo los del material (sin nodo); las de cada capítulo
   // (D10-a) se piden con el detalle del capítulo y no son «Recursos» del curso.
-  const docs = (kind: 'summary' | 'note') =>
+  const docs = (kind: 'summary' | 'note' | 'lab') =>
     artifacts
       .filter((a) => a.materialId === material.id && a.kind === kind && (kind === 'summary' || a.nodeId === null))
       .map((a) => {
         const slug = a.slug ?? '';
         return { slug, number: leadingNumber(slug), title: a.title, markdown: a.contentMd ?? '', nodeId: a.nodeId };
       });
+
+  const withText = new Set(artifacts.filter((a) => a.kind === 'summary').map((a) => a.nodeId));
+  const textKinds = new Set(template.levels.filter((l) => l.sources?.length).map((l) => l.kind));
+  const blanks = own.flatMap((n) =>
+    textKinds.has(n.kind) && n.slug && !withText.has(n.id) ? [{ slug: n.slug, number: n.number, title: n.title, nodeId: n.id }] : [],
+  );
 
   return {
     id: material.code ?? '',
@@ -155,7 +161,9 @@ function courseView(
     fields: fieldViews(material, template),
     sections,
     modules: docs('summary'),
+    blanks,
     notes: docs('note'),
+    labs: docs('lab'),
   };
 }
 

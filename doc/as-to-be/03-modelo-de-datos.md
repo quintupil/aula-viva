@@ -1,6 +1,6 @@
 # Modelo de datos (to-be)
 
-> Al día con las migraciones hasta `1798100000000-relink-book-images` (revisado el 2026-12-19).
+> Al día con las migraciones hasta `1798200000000-labs` (revisado el 2026-12-19).
 
 Dos esquemas en la misma base:
 
@@ -432,6 +432,7 @@ erDiagram
 | `quiz_blueprints`, `quiz_sessions`, `quiz_session_items` | `content` | ✅ fase 6, iteración 2 ([14](14-pruebas-y-dominio.md)) | `1797900000000-quiz-sessions` |
 | (reparación de datos: recursos que las preguntas guía devolvieron a `pending`) | `content` | ✅ | `1798000000000-guiding-questions-keep-source` |
 | (reparación de datos: URL de imágenes rotas al volver a leer un PDF) | `content` | ✅ | `1798100000000-relink-book-images` |
+| (índices de `artifacts` para varios laboratorios por capítulo, D14) | `content` | ✅ D14, iteración 1 | `1798200000000-labs` |
 | `flashcards`, `review_logs`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.

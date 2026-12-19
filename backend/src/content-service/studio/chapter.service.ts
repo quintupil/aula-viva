@@ -8,6 +8,7 @@ import type {
   ChapterEditableKind,
   ChapterNoteView,
 } from '../../contracts/studio.contracts.js';
+import { PERSONAL_KINDS, type PersonalKind } from '../../contracts/content.contracts.js';
 import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Source } from '../entities.js';
 import { artifactTitle, cleanArtifactMarkdown } from '../processing/processing-rules.js';
@@ -37,26 +38,28 @@ export class ChapterService {
     const { node, material } = await ownedNode(m, ownerId, nodeId);
     const template = await templateOf(m, material);
     const current = await m.find(Artifact, {
-      where: { nodeId: node.id, isCurrent: true, kind: In(['summary', 'formatted_transcript', 'guiding_questions', 'note']) },
+      where: { nodeId: node.id, isCurrent: true, kind: In(['summary', 'formatted_transcript', 'guiding_questions', ...PERSONAL_KINDS]) },
     });
-    const noteVersions = await m.find(Artifact, { where: { nodeId: node.id, kind: 'note' }, select: { slug: true, createdAt: true } });
-    const createdAt = noteCreationDates(noteVersions);
+    const noteVersions = await m.find(Artifact, { where: { nodeId: node.id, kind: In([...PERSONAL_KINDS]) }, select: { kind: true, slug: true, createdAt: true } });
     const source = await m.findOne(Source, {
       where: { nodeId: node.id, kind: In(['transcript', 'markdown', 'text']) },
       order: { createdAt: 'ASC' },
     });
 
-    const notes: ChapterNoteView[] = current
-      .filter((a) => a.kind === 'note')
-      .map((a) => ({
-        slug: a.slug ?? '',
-        title: a.title,
-        contentMd: a.contentMd ?? '',
-        version: a.version,
-        createdAt: (createdAt.get(a.slug ?? '') ?? a.createdAt).toISOString(),
-        updatedAt: a.createdAt.toISOString(),
-      }))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const personal = (kind: PersonalKind): ChapterNoteView[] => {
+      const createdAt = noteCreationDates(noteVersions.filter((v) => v.kind === kind));
+      return current
+        .filter((a) => a.kind === kind)
+        .map((a) => ({
+          slug: a.slug ?? '',
+          title: a.title,
+          contentMd: a.contentMd ?? '',
+          version: a.version,
+          createdAt: (createdAt.get(a.slug ?? '') ?? a.createdAt).toISOString(),
+          updatedAt: a.createdAt.toISOString(),
+        }))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    };
 
     return {
       node: {
@@ -70,7 +73,8 @@ export class ChapterService {
       summary: artifactView(current.find((a) => a.kind === 'summary')),
       formattedTranscript: artifactView(current.find((a) => a.kind === 'formatted_transcript')),
       guidingQuestions: artifactView(current.find((a) => a.kind === 'guiding_questions')),
-      notes,
+      notes: personal('note'),
+      labs: personal('lab'),
       source: source ? { id: source.id, status: source.status } : null,
       attachments: await this.attachments.listForNode(m, node),
       reading: await chapterReading(m, node.id),

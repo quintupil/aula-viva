@@ -85,6 +85,11 @@
       "type": "string"
     },
     {
+      "key": "labSlug",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "readingSessionId",
       "value": "",
       "type": "string"
@@ -807,6 +812,80 @@
               ]
             }
           }
+        },
+        {
+          "name": "Crear laboratorio del material",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/materials/{{materialId}}/labs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "materials",
+                "{{materialId}}",
+                "labs"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentMd\": \"# Mi laboratorio\\n\\nTexto…\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Editar laboratorio del material",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/materials/{{materialId}}/labs/{{labSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "materials",
+                "{{materialId}}",
+                "labs",
+                "{{labSlug}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentMd\": \"# Mi laboratorio\\n\\nTexto editado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Borrar laboratorio del material",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/materials/{{materialId}}/labs/{{labSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "materials",
+                "{{materialId}}",
+                "labs",
+                "{{labSlug}}"
+              ]
+            }
+          }
         }
       ]
     },
@@ -1201,6 +1280,80 @@
                 "{{nodeId}}",
                 "notes",
                 "{{noteSlug}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear laboratorio del capítulo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/labs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "labs"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentMd\": \"# Mi laboratorio\\n\\nTexto…\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Editar laboratorio del capítulo",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/labs/{{labSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "labs",
+                "{{labSlug}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentMd\": \"# Mi laboratorio\\n\\nTexto editado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Borrar laboratorio del capítulo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeId}}/labs/{{labSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeId}}",
+                "labs",
+                "{{labSlug}}"
               ]
             }
           }

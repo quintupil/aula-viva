@@ -2,7 +2,7 @@
  * Reglas puras del procesamiento de la cola (fase 3): ruta legible de un nodo, qué pasa
  * cuando un trabajo falla o vence su lease y qué artefactos le faltan a un trabajo.
  */
-import type { ArtifactKind, JobTask } from '../../contracts/content.contracts.js';
+import { type ArtifactKind, type JobTask, PERSONAL_KINDS } from '../../contracts/content.contracts.js';
 import type { TaskTemplate } from '../../contracts/processing.contracts.js';
 import type { TemplateLevel } from '../../contracts/template.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
@@ -44,9 +44,11 @@ export const leaseUntil = (now: Date, seconds: number) => new Date(now.getTime()
 
 /** Lanza 400 si la tarea no produce ese tipo de artefacto. */
 export function assertOutputKind(template: TaskTemplate, kind: ArtifactKind): void {
-  // Las notas solo las escribe una persona. Guardar un artefacto del trabajo deja como no
-  // vigentes todos los del nodo con ese tipo: con `note`, ocultaría todas las notas del capítulo (D10-a).
-  if (kind === 'note') throw rpcError(400, 'Las notas las escribe una persona: ninguna tarea puede generar una nota.');
+  // Las notas y los laboratorios solo los escribe una persona. Guardar un artefacto del trabajo
+  // deja como no vigentes todos los del nodo con ese tipo: ocultaría todos los del capítulo (D10-a).
+  if ((PERSONAL_KINDS as readonly string[]).includes(kind)) {
+    throw rpcError(400, 'Las notas y los laboratorios los escribe una persona: ninguna tarea puede generarlos.');
+  }
   if (!template.outputs.some((o) => o.kind === kind)) {
     if (template.outputs.length === 0) {
       throw rpcError(400, `La tarea «${template.label}» no guarda artefactos: sigue sus instrucciones para entregar el resultado.`);

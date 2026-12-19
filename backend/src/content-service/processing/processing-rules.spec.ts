@@ -47,12 +47,14 @@ describe('processing-rules', () => {
     expect(missingOutputs(template, ['summary', 'formatted_transcript'])).toEqual([]);
     expect(() => assertOutputKind(template, 'summary')).not.toThrow();
     expect(() => assertOutputKind(template, 'note')).toThrow(RpcException);
+    expect(() => assertOutputKind(template, 'lab')).toThrow(/los escribe una persona/);
   });
 
   it('ninguna tarea puede generar una nota, aunque su plantilla la declare', () => {
     const base = taskTemplate('format_and_summarize')!;
     const template = { ...base, outputs: [...base.outputs, { ...base.outputs[0], kind: 'note' as const }] };
     expect(() => assertOutputKind(template, 'note')).toThrow(RpcException);
+    expect(() => assertOutputKind(template, 'lab')).toThrow(/los escribe una persona/);
   });
 
   it('el catálogo no declara notas como salida de ninguna tarea', () => {

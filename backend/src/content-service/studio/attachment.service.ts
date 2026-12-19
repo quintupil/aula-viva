@@ -71,7 +71,7 @@ export class AttachmentService {
           position: await nextPosition(m, place),
         }),
       );
-      return attachmentView(attachment, file);
+      return attachmentView(attachment, file, false);
     });
   }
 
@@ -90,7 +90,7 @@ export class AttachmentService {
           position: await nextPosition(m, place),
         }),
       );
-      return attachmentView(attachment, undefined);
+      return attachmentView(attachment, undefined, false);
     });
   }
 
@@ -102,7 +102,7 @@ export class AttachmentService {
       if (dto.position !== undefined) attachment.position = dto.position;
       const saved = await m.save(attachment);
       const file = saved.fileId ? await m.findOne(StoredFile, { where: { id: saved.fileId } }) : null;
-      return attachmentView(saved, file ?? undefined);
+      return attachmentView(saved, file ?? undefined, (await embeddedIds(m, saved.materialId, [saved])).has(saved.id));
     });
   }
 
@@ -188,7 +188,24 @@ async function listAt(m: EntityManager, place: Place): Promise<AttachmentView[]>
   const fileIds = rows.map((a) => a.fileId).filter((id): id is string => id !== null);
   const files = fileIds.length ? await m.find(StoredFile, { where: { id: In(fileIds) } }) : [];
   const fileById = new Map(files.map((f) => [f.id, f]));
-  return rows.map((a) => attachmentView(a, a.fileId ? fileById.get(a.fileId) : undefined));
+  const embedded = await embeddedIds(m, place.materialId, rows);
+  return rows.map((a) => attachmentView(a, a.fileId ? fileById.get(a.fileId) : undefined, embedded.has(a.id)));
+}
+
+/**
+ * Adjuntos que algún texto del material muestra (`/api/attachments/<id>/download`, D14). Cuentan
+ * todas las versiones: restaurar una anterior también necesita su imagen.
+ */
+async function embeddedIds(m: EntityManager, materialId: string, rows: Attachment[]): Promise<Set<string>> {
+  const ids = rows.filter((a) => a.kind === 'file').map((a) => a.id);
+  if (ids.length === 0) return new Set();
+  const used: { id: string }[] = await m.query(
+    `SELECT DISTINCT x[1] AS id
+     FROM "content"."artifacts" a, regexp_matches(a."content_md", '/api/attachments/([0-9a-f-]{36})/', 'g') AS x
+     WHERE a."material_id" = $1 AND x[1] = ANY($2)`,
+    [materialId, ids],
+  );
+  return new Set(used.map((r) => r.id));
 }
 
 async function ownedAttachment(m: EntityManager, ownerId: string, id: string): Promise<Attachment> {
@@ -206,7 +223,7 @@ async function nextPosition(m: EntityManager, place: Place): Promise<number> {
   return max === null ? 0 : Number(max) + 1;
 }
 
-function attachmentView(a: Attachment, file: StoredFile | undefined): AttachmentView {
+function attachmentView(a: Attachment, file: StoredFile | undefined, embedded: boolean): AttachmentView {
   return {
     id: a.id,
     kind: a.kind,
@@ -215,6 +232,7 @@ function attachmentView(a: Attachment, file: StoredFile | undefined): Attachment
     url: a.url,
     file: file ? { filename: file.filename, contentType: file.contentType, sizeBytes: Number(file.sizeBytes) } : null,
     inline: file ? isInlineType(file.contentType) : false,
+    embedded,
     position: a.position,
     createdAt: a.createdAt.toISOString(),
   };

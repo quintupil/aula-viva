@@ -44,6 +44,9 @@ export function ChapterAttachments({
   onChanged: () => void
   heading?: string
 }) {
+  // Las imágenes que muestran los textos van aparte: no son material que se busque en la lista.
+  const listed = attachments.filter((a) => !a.embedded)
+  const embedded = attachments.filter((a) => a.embedded)
   const [uploads, setUploads] = useState<Upload[]>([])
   const [error, setError] = useState<string | null>(null)
   const [addingLink, setAddingLink] = useState(false)
@@ -99,12 +102,12 @@ export function ChapterAttachments({
 
   /** Mueve un adjunto un lugar hacia arriba (-1) o hacia abajo (+1). */
   const move = async (index: number, delta: -1 | 1) => {
-    const ids = attachments.map((a) => a.id)
+    const ids = listed.map((a) => a.id)
     const target = index + delta
     if (target < 0 || target >= ids.length) return
     ;[ids[index], ids[target]] = [ids[target], ids[index]]
     try {
-      await studioApi.reorderAttachments(scope, ids)
+      await studioApi.reorderAttachments(scope, [...ids, ...embedded.map((a) => a.id)])
       setError(null)
       onChanged()
     } catch (e) {
@@ -112,12 +115,99 @@ export function ChapterAttachments({
     }
   }
 
+  /** Una fila; `index` es su lugar en la lista, o null si no se ordena. */
+  const row = (a: Attachment, index: number | null) => (
+    <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+      {index !== null && listed.length > 1 && (
+        <span className="flex flex-col leading-none">
+          <button
+            type="button"
+            className="text-xs text-slate-400 hover:text-slate-700 disabled:opacity-30 dark:hover:text-slate-200"
+            title="Subir"
+            aria-label={`Subir «${a.title}»`}
+            disabled={index === 0}
+            onClick={() => void move(index, -1)}
+          >
+            {'\u25B2\uFE0E'}
+          </button>
+          <button
+            type="button"
+            className="text-xs text-slate-400 hover:text-slate-700 disabled:opacity-30 dark:hover:text-slate-200"
+            title="Bajar"
+            aria-label={`Bajar «${a.title}»`}
+            disabled={index === listed.length - 1}
+            onClick={() => void move(index, 1)}
+          >
+            {'\u25BC\uFE0E'}
+          </button>
+        </span>
+      )}
+      <span aria-hidden>{iconFor(a)}</span>
+      {renaming === a.id ? (
+        <RenameForm
+          initial={a.title}
+          onSave={async (title) => {
+            await studioApi.updateAttachment(a.id, { title })
+            setRenaming(null)
+            onChanged()
+          }}
+          onCancel={() => setRenaming(null)}
+        />
+      ) : (
+        <>
+          <span className="min-w-0 flex-1">
+            {a.kind === 'link' ? (
+              <a href={a.url ?? '#'} target="_blank" rel="noopener noreferrer" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                {a.title}
+              </a>
+            ) : (
+              <span className="font-medium">{a.title}</span>
+            )}
+            <span className="ml-2 text-xs text-slate-400">
+              {a.kind === 'link' ? a.url : `${a.file?.filename} · ${formatBytes(a.file?.sizeBytes ?? 0)}`}
+            </span>
+          </span>
+          <span className="flex items-center gap-1">
+            {a.kind === 'file' && a.inline && (
+              <a className={smallButton} href={attachmentDownloadUrl(a.id, true)} target="_blank" rel="noopener noreferrer">
+                Abrir
+              </a>
+            )}
+            {a.kind === 'file' && (
+              <a className={smallButton} href={attachmentDownloadUrl(a.id)} download>
+                ⬇ Descargar
+              </a>
+            )}
+            <button type="button" className={smallButton} title="Cambiar el título" onClick={() => setRenaming(a.id)}>
+              ✎
+            </button>
+            {confirmDelete === a.id ? (
+              <span className="flex items-center gap-1 text-xs">
+                {a.embedded ? 'Un texto (o una versión anterior) la muestra y dejará de verse. ¿Quitar igual?' : '¿Quitar?'}
+                <button type="button" className={dangerButton} onClick={() => void remove(a.id)}>
+                  Sí
+                </button>
+                <button type="button" className={smallButton} onClick={() => setConfirmDelete(null)}>
+                  No
+                </button>
+              </span>
+            ) : (
+              <button type="button" className={smallButton} title="Quitar" onClick={() => setConfirmDelete(a.id)}>
+                🗑️
+              </button>
+            )}
+          </span>
+        </>
+      )}
+    </li>
+  )
+
   return (
     <Card className="p-6 sm:p-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
           {heading}
-          {attachments.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({attachments.length})</span>}
+          {listed.length > 0 && <span className="ml-1 text-sm font-normal text-slate-400">({listed.length})</span>}
         </h2>
         <span className="flex gap-2">
           <button type="button" className={secondaryButton} onClick={() => fileInput.current?.click()}>
@@ -182,100 +272,23 @@ export function ChapterAttachments({
         }}
         className={`rounded-lg ${dragging ? 'outline-2 outline-dashed outline-indigo-400' : ''}`}
       >
-        {attachments.length === 0 ? (
+        {listed.length === 0 ? (
           <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700">
             Arrastra aquí un PDF, un ZIP o cualquier archivo{maxBytes !== null && ` (hasta ${formatBytes(maxBytes)})`}, o agrega un enlace.
           </p>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {attachments.map((a, index) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
-                {attachments.length > 1 && (
-                  <span className="flex flex-col leading-none">
-                    <button
-                      type="button"
-                      className="text-xs text-slate-400 hover:text-slate-700 disabled:opacity-30 dark:hover:text-slate-200"
-                      title="Subir"
-                      aria-label={`Subir «${a.title}»`}
-                      disabled={index === 0}
-                      onClick={() => void move(index, -1)}
-                    >
-                      {'\u25B2\uFE0E'}
-                    </button>
-                    <button
-                      type="button"
-                      className="text-xs text-slate-400 hover:text-slate-700 disabled:opacity-30 dark:hover:text-slate-200"
-                      title="Bajar"
-                      aria-label={`Bajar «${a.title}»`}
-                      disabled={index === attachments.length - 1}
-                      onClick={() => void move(index, 1)}
-                    >
-                      {'\u25BC\uFE0E'}
-                    </button>
-                  </span>
-                )}
-                <span aria-hidden>{iconFor(a)}</span>
-                {renaming === a.id ? (
-                  <RenameForm
-                    initial={a.title}
-                    onSave={async (title) => {
-                      await studioApi.updateAttachment(a.id, { title })
-                      setRenaming(null)
-                      onChanged()
-                    }}
-                    onCancel={() => setRenaming(null)}
-                  />
-                ) : (
-                  <>
-                    <span className="min-w-0 flex-1">
-                      {a.kind === 'link' ? (
-                        <a href={a.url ?? '#'} target="_blank" rel="noopener noreferrer" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-                          {a.title}
-                        </a>
-                      ) : (
-                        <span className="font-medium">{a.title}</span>
-                      )}
-                      <span className="ml-2 text-xs text-slate-400">
-                        {a.kind === 'link' ? a.url : `${a.file?.filename} · ${formatBytes(a.file?.sizeBytes ?? 0)}`}
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-1">
-                      {a.kind === 'file' && a.inline && (
-                        <a className={smallButton} href={attachmentDownloadUrl(a.id, true)} target="_blank" rel="noopener noreferrer">
-                          Abrir
-                        </a>
-                      )}
-                      {a.kind === 'file' && (
-                        <a className={smallButton} href={attachmentDownloadUrl(a.id)} download>
-                          ⬇ Descargar
-                        </a>
-                      )}
-                      <button type="button" className={smallButton} title="Cambiar el título" onClick={() => setRenaming(a.id)}>
-                        ✎
-                      </button>
-                      {confirmDelete === a.id ? (
-                        <span className="flex items-center gap-1 text-xs">
-                          ¿Quitar?
-                          <button type="button" className={dangerButton} onClick={() => void remove(a.id)}>
-                            Sí
-                          </button>
-                          <button type="button" className={smallButton} onClick={() => setConfirmDelete(null)}>
-                            No
-                          </button>
-                        </span>
-                      ) : (
-                        <button type="button" className={smallButton} title="Quitar" onClick={() => setConfirmDelete(a.id)}>
-                          🗑️
-                        </button>
-                      )}
-                    </span>
-                  </>
-                )}
-              </li>
-            ))}
+            {listed.map((a, index) => row(a, index))}
           </ul>
         )}
       </div>
+
+      {embedded.length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm text-slate-500">🖼️ Imágenes de los textos ({embedded.length})</summary>
+          <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">{embedded.map((a) => row(a, null))}</ul>
+        </details>
+      )}
     </Card>
   )
 }

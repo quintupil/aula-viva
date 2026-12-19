@@ -150,5 +150,5 @@ export const noteTitle = (markdown: string): string | null => {
   return match ? match[1].trim().slice(0, 300) || null : null;
 };
 
-/** Segmentos de ruta que una nota no puede usar como slug (`/notas/nueva`). */
-export const RESERVED_NOTE_SLUGS = ['nueva'];
+/** Segmentos de ruta que no se pueden usar como slug (`/notas/nueva`, `/laboratorios/nuevo`). */
+export const RESERVED_NOTE_SLUGS = ['nueva', 'nuevo'];
