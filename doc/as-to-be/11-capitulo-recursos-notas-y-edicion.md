@@ -206,7 +206,8 @@ Inicio / Claude Code / Curso … / Sección 2 / Capítulo 2
 ```
 
 - `Module` del catálogo gana `nodeId`. El resto (notas, adjuntos, versiones) llega con `GET /api/nodes/:id` al abrir la página.
-- Las notas se ven en la misma página como acordeón (como las secciones): la más reciente abierta. «+ Nueva nota» y «✎ Editar» abren el editor en el lugar, sin cambiar de página. El editor parte con `# ` para que el título sea lo primero que escribes.
+- **Pestañas (2026-12-19).** La página apilaba todos los bloques y obligaba a bajar mucho. Ahora la barra de lectura queda siempre arriba y el resto va en pestañas: Texto (en un curso, «Síntesis»), Preguntas guía, PDF, Transcripción, Notas, y Archivos y enlaces. Solo aparecen las que tienen contenido, más Notas y Archivos. La elegida va en la URL (`?vista=preguntas|pdf|transcripcion|notas|archivos`; sin `vista`, el texto). Los paneles ocultos siguen montados, así una edición a medias o la página del PDF no se pierden al cambiar de pestaña. Se prefirieron a un acordeón porque los bloques son largos y se usan de a uno.
+- Las notas se ven en su pestaña como acordeón (como las secciones): la más reciente abierta. «+ Nueva nota» y «✎ Editar» abren el editor en el lugar, sin cambiar de página. El editor parte con `# ` para que el título sea lo primero que escribes.
 - El editor es un `textarea` con vista previa usando el mismo componente `Markdown`, igual que `NoteFormPage`, para no sumar dependencias.
 - En **Estructura y transcripciones**, cada capítulo muestra un contador (📎 2) cuando tiene adjuntos.
 - ✅ **D10-e (decidida el 2026-12-10): un mismo vocabulario en el material y en el capítulo.** «Recursos» tenía dos significados (el texto que se procesa, en la cola y en las plantillas, y las notas del material en la ficha del curso) y compartía el ícono 📎 con los adjuntos. Ahora:

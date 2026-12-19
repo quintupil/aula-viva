@@ -90,7 +90,7 @@ Las reglas puras de cada módulo están en archivos `*-rules.ts`, con sus prueba
 | `/cursos/:plantilla/:código/pruebas` (`?vista=nueva\|recetas\|historial\|dominio\|calidad`) | Armar pruebas, recetas, historial, qué reforzar y calidad del banco | 6 |
 | `/cursos/:plantilla/:código/pruebas/:prueba` | Prueba en curso o su resultado | 6 |
 | `/cursos/:plantilla/:código/secciones/:sec` | Lectura de una sección | 1 |
-| `/cursos/:plantilla/:código/modulos/:mod` | Capítulo: lectura, edición con historial, preguntas guía, notas, adjuntos y PDF | 1, D10, D11 y 4 |
+| `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, preguntas guía, PDF, transcripción, notas y archivos | 1, D10, D11 y 4 |
 | `/cursos/:plantilla/:código/notas/nueva`, `/notas/:nota`, `/notas/:nota/editar` | Notas del material | 1 y 2.6 |
 | `/cola` (`?estado=`, `?material=`), `/revision`, `/cuenta` | Cola de trabajos (por defecto, solo los pendientes; `?estado=todos` o un estado para el resto), revisión de borradores (artefactos y preguntas), contraseña y tokens de API | 2, 3 y 6 |
 

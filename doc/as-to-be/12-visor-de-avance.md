@@ -92,7 +92,7 @@ Lo calcula un `ProgressService` en content-service (mensaje `content.progress.ge
 Lo que se implementó:
 
 - En la página de cada capítulo, una barra con un **cronómetro** de la visita, el **tiempo dedicado** al capítulo (todas las visitas) y el botón **«✓ Marcar como leído»**, que guarda la hora en que terminaste (`outline_nodes.read_at`) y cierra la visita. «Desmarcar» quita la marca; el tiempo se conserva.
-- La visita empieza **al cargar la página** (`reading_sessions.started_at`). El cronómetro cuenta solo con la pestaña visible y se pausa tras 10 minutos sin mover el mouse, teclear ni desplazarte, para no sumar una pestaña olvidada. Guarda el tiempo cada minuto, al ocultar la pestaña y al salir; el servidor no acepta más segundos que el tiempo real desde que se abrió la página, ni que el total baje.
+- La visita empieza **al cargar la página** (`reading_sessions.started_at`). El cronómetro cuenta solo con la pestaña visible y se pausa tras 10 minutos sin mover el mouse, teclear ni desplazarte, para no sumar una pestaña olvidada. Mientras usas el visor del PDF espera 30 minutos, porque lo que haces dentro de él no llega a la página. Guarda el tiempo cada minuto, al ocultar la pestaña y al salir; el servidor no acepta más segundos que el tiempo real desde que se abrió la página, ni que el total baje.
 - Releer un capítulo ya leído también suma tiempo: el dato es cuánto empeño le pusiste.
 - La ficha del curso muestra «N de M capítulos leídos» con un medidor y las horas de lectura; Estructura marca «Leído ✓» y el tiempo de cada capítulo.
 - A diferencia de la recomendación de abajo, **aprobar una síntesis no marca el capítulo como leído**: la marca es siempre tuya.

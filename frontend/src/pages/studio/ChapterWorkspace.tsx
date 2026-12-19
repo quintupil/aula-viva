@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { Markdown } from '../../components/Markdown'
-import { Card } from '../../components/ui'
-import { reloadCatalog } from '../../content'
+import { Card, EmptyState } from '../../components/ui'
+import { findCourse, findTemplate, reloadCatalog } from '../../content'
 import {
   type ChapterArtifact,
   type ChapterArtifactVersion,
@@ -30,15 +31,22 @@ const REVIEW: Record<ChapterArtifact['reviewStatus'], string> = {
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString('es', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
+type ChapterTab = 'texto' | 'preguntas' | 'pdf' | 'transcripcion' | 'notas' | 'archivos'
+
 /**
  * La página de un capítulo como espacio de trabajo (D10, iteración 1): la síntesis y la
  * transcripción formateada se editan en el lugar (cada guardado es una versión nueva) y el
  * capítulo tiene sus propias notas, varias y con título, y sus archivos y enlaces (iteración 2).
+ *
+ * La barra de lectura queda siempre a la vista y el resto va en pestañas (`?vista=`). Solo
+ * aparecen las que tienen contenido, más Notas y Archivos, donde se puede agregar. Los paneles
+ * ocultos siguen montados: no se pierde una edición a medias al cambiar de pestaña.
  */
 export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseId: string }) {
   const [detail, setDetail] = useState<ChapterDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
+  const [params, setParams] = useSearchParams()
 
   useEffect(() => {
     let active = true
@@ -60,73 +68,205 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
   if (error && !detail) return <Notice kind="error">{error}</Notice>
   if (!detail) return <p className="text-sm text-slate-500">Cargando el capítulo…</p>
 
+  // En un libro el capítulo se traduce completo; en otros materiales es una síntesis.
+  const course = findCourse(courseId)
+  const isBook = findTemplate(course?.platformSlug)?.levels.some((l) => l.sources?.includes('pdf')) ?? false
+  const textLabel = isBook ? 'Texto' : 'Síntesis'
+
+  const tabs: { key: ChapterTab; label: string; count?: number }[] = [
+    { key: 'texto', label: `📖 ${textLabel}` },
+    ...(detail.guidingQuestions ? [{ key: 'preguntas' as const, label: '🧭 Preguntas guía' }] : []),
+    ...(detail.pdf ? [{ key: 'pdf' as const, label: '📕 PDF' }] : []),
+    ...(detail.formattedTranscript ? [{ key: 'transcripcion' as const, label: '📜 Transcripción' }] : []),
+    { key: 'notas', label: '📝 Notas', count: detail.notes.length },
+    { key: 'archivos', label: '📎 Archivos y enlaces', count: detail.attachments.length },
+  ]
+  const tab = tabs.find((t) => t.key === params.get('vista'))?.key ?? 'texto'
+  const setTab = (next: ChapterTab) =>
+    setParams(
+      (prev) => {
+        const query = new URLSearchParams(prev)
+        if (next === 'texto') query.delete('vista')
+        else query.set('vista', next)
+        return query
+      },
+      { replace: true },
+    )
+
   return (
     <div className="space-y-6">
       <ChapterReadingBar nodeId={nodeId} reading={detail.reading} onChanged={reload} />
-      {/* Fase 4, iteración 2: las preguntas guía van antes de leer (SQ3R: preguntar, después leer). */}
-      <ArtifactCard
-        key={`questions-${detail.guidingQuestions?.id ?? 'none'}`}
-        nodeId={nodeId}
-        courseId={courseId}
-        kind="guiding_questions"
-        label="🧭 Preguntas guía (léelas antes de empezar)"
-        artifact={detail.guidingQuestions}
-        onSaved={reload}
-      />
-      {detail.pdf &&<ChapterPdf materialId={detail.material.id} page={detail.pdf.page} pageEnd={detail.pdf.pageEnd} />}
-      <ArtifactCard
-        key={`summary-${detail.summary?.id ?? 'none'}`}
-        nodeId={nodeId}
-        courseId={courseId}
-        kind="summary"
-        label="Síntesis"
-        artifact={detail.summary}
-        onSaved={async () => {
-          reload()
-          // El catálogo guarda la síntesis de cada capítulo: se vuelve a pedir.
-          await reloadCatalog()
-        }}
-      />
-      {detail.formattedTranscript && (
-        <ArtifactCard
-          key={`transcript-${detail.formattedTranscript.id}`}
-          nodeId={nodeId}
-          courseId={courseId}
-          kind="formatted_transcript"
-          label="Transcripción formateada"
-          artifact={detail.formattedTranscript}
-          collapsible
-          onSaved={reload}
-        />
-      )}
-      <ChapterNotes key={nodeId} nodeId={nodeId} courseId={courseId} notes={detail.notes} onChanged={reload} />
-      <ChapterAttachments scope={{ node: nodeId }} attachments={detail.attachments} onChanged={reload} />
+      <div>
+        <ChapterTabs tabs={tabs} current={tab} onSelect={setTab} />
+        <TabPanel tab="texto" current={tab}>
+          {detail.summary ? (
+            <ArtifactCard
+              key={`summary-${detail.summary.id}`}
+              nodeId={nodeId}
+              courseId={courseId}
+              kind="summary"
+              label={textLabel}
+              artifact={detail.summary}
+              onSaved={async () => {
+                reload()
+                // El catálogo guarda la síntesis de cada capítulo: se vuelve a pedir.
+                await reloadCatalog()
+              }}
+            />
+          ) : (
+            <EmptyState>Este capítulo todavía no tiene texto procesado.</EmptyState>
+          )}
+        </TabPanel>
+        {detail.guidingQuestions && (
+          <TabPanel tab="preguntas" current={tab}>
+            <p className="mb-3 text-sm text-slate-500">Léelas antes de empezar el capítulo y trata de responderlas al terminar.</p>
+            <ArtifactCard
+              key={`questions-${detail.guidingQuestions.id}`}
+              nodeId={nodeId}
+              courseId={courseId}
+              kind="guiding_questions"
+              label="Preguntas guía"
+              artifact={detail.guidingQuestions}
+              onSaved={reload}
+            />
+          </TabPanel>
+        )}
+        {detail.pdf && (
+          <ChapterPdf materialId={detail.material.id} page={detail.pdf.page} pageEnd={detail.pdf.pageEnd} current={tab} />
+        )}
+        {detail.formattedTranscript && (
+          <TabPanel tab="transcripcion" current={tab}>
+            <ArtifactCard
+              key={`transcript-${detail.formattedTranscript.id}`}
+              nodeId={nodeId}
+              courseId={courseId}
+              kind="formatted_transcript"
+              label="Transcripción formateada"
+              artifact={detail.formattedTranscript}
+              onSaved={reload}
+            />
+          </TabPanel>
+        )}
+        <TabPanel tab="notas" current={tab}>
+          <ChapterNotes key={nodeId} nodeId={nodeId} courseId={courseId} notes={detail.notes} onChanged={reload} />
+        </TabPanel>
+        <TabPanel tab="archivos" current={tab}>
+          <ChapterAttachments scope={{ node: nodeId }} attachments={detail.attachments} onChanged={reload} />
+        </TabPanel>
+      </div>
+    </div>
+  )
+}
+
+const tabId = (tab: ChapterTab) => `capitulo-tab-${tab}`
+const panelId = (tab: ChapterTab) => `capitulo-panel-${tab}`
+
+/** Las pestañas, con las teclas habituales: flechas, Inicio y Fin. */
+function ChapterTabs({
+  tabs,
+  current,
+  onSelect,
+}: {
+  tabs: { key: ChapterTab; label: string; count?: number }[]
+  current: ChapterTab
+  onSelect: (tab: ChapterTab) => void
+}) {
+  const onKeyDown = (e: KeyboardEvent) => {
+    const index = tabs.findIndex((t) => t.key === current)
+    const target = {
+      ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[e.key]
+    if (target === undefined) return
+    e.preventDefault()
+    onSelect(tabs[target].key)
+    document.getElementById(tabId(tabs[target].key))?.focus()
+  }
+
+  return (
+    <div
+      role="tablist"
+      aria-label="Contenido del capítulo"
+      onKeyDown={onKeyDown}
+      className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800"
+    >
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          id={tabId(t.key)}
+          type="button"
+          role="tab"
+          aria-selected={t.key === current}
+          aria-controls={panelId(t.key)}
+          tabIndex={t.key === current ? 0 : -1}
+          onClick={() => onSelect(t.key)}
+          className={`-mb-px rounded-t-lg border-b-2 px-3 py-2 text-sm font-medium ${
+            t.key === current
+              ? 'border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+          }`}
+        >
+          {t.label}
+          {!!t.count && <span className="text-xs font-normal text-slate-500 dark:text-slate-400"> ({t.count})</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function TabPanel({ tab, current, children }: { tab: ChapterTab; current: ChapterTab; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} hidden={tab !== current}>
+      {children}
     </div>
   )
 }
 
 /**
  * Libro en PDF (fase 4, D12-e): el capítulo en el visor del navegador, abierto en su primera
- * página (`#page=N`). Se carga solo al desplegarlo, porque el PDF puede pesar mucho.
+ * página (`#page=N`). Se carga la primera vez que se abre la pestaña, porque puede pesar mucho.
+ * Al ocultarlo conserva su tamaño (no usa `hidden`), para que el visor no pierda la página.
  */
-function ChapterPdf({ materialId, page, pageEnd }: { materialId: string; page: number; pageEnd: number | null }) {
-  const [open, setOpen] = useState(false)
+function ChapterPdf({
+  materialId,
+  page,
+  pageEnd,
+  current,
+}: {
+  materialId: string
+  page: number
+  pageEnd: number | null
+  current: ChapterTab
+}) {
+  const visible = current === 'pdf'
+  const [loaded, setLoaded] = useState(visible)
+  if (visible && !loaded) setLoaded(true)
   const url = bookPdfUrl(materialId, page)
   return (
-    <Card className="p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" className="font-semibold hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? '▾' : '▸'} 📕 Leer en el PDF
-          <span className="ml-2 text-sm font-normal text-slate-500">
-            {pageEnd && pageEnd !== page ? `págs. ${page}–${pageEnd} del archivo` : `pág. ${page} del archivo`}
-          </span>
-        </button>
-        <a href={url} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 hover:underline dark:text-indigo-400">
-          Abrir en otra pestaña ↗
-        </a>
+    <div className={visible ? '' : 'relative'}>
+      <div
+        role="tabpanel"
+        id={panelId('pdf')}
+        aria-labelledby={tabId('pdf')}
+        className={visible ? '' : 'invisible absolute inset-x-0 top-0 h-0 overflow-hidden'}
+      >
+        <Card className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="text-slate-500">
+              {pageEnd && pageEnd !== page ? `Págs. ${page}–${pageEnd} del archivo` : `Pág. ${page} del archivo`}
+            </span>
+            <a href={url} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline dark:text-indigo-400">
+              Abrir en otra pestaña ↗
+            </a>
+          </div>
+          {loaded && (
+            <iframe title="PDF del capítulo" src={url} className="mt-3 h-[80vh] w-full rounded border border-slate-200 dark:border-slate-700" />
+          )}
+        </Card>
       </div>
-      {open && <iframe title="PDF del capítulo" src={url} className="mt-3 h-[80vh] w-full rounded border border-slate-200 dark:border-slate-700" />}
-    </Card>
+    </div>
   )
 }
 
@@ -147,22 +287,17 @@ function ArtifactCard({
   kind,
   label,
   artifact,
-  collapsible = false,
   onSaved,
 }: {
   nodeId: string
   courseId: string
   kind: ChapterEditableKind
   label: string
-  artifact: ChapterArtifact | null
-  collapsible?: boolean
+  artifact: ChapterArtifact
   onSaved: () => void | Promise<void>
 }) {
-  const [open, setOpen] = useState(!collapsible)
   const [editing, setEditing] = useState(false)
   const [history, setHistory] = useState(false)
-
-  if (!artifact) return null
 
   const save = async (contentMd: string) => {
     await studioApi.saveChapterArtifact(nodeId, kind, contentMd)
@@ -173,16 +308,7 @@ function ArtifactCard({
   return (
     <Card className="p-6 sm:p-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        {collapsible ? (
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-2 text-left">
-            <span className={`inline-block text-xs text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden>
-              {'\u25B6\uFE0E'}
-            </span>
-            <span className="font-semibold">{label}</span>
-          </button>
-        ) : (
-          <ArtifactMeta label={label} artifact={artifact} />
-        )}
+        <ArtifactMeta label={label} artifact={artifact} />
         {!editing && (
           <span className="flex gap-2">
             {artifact.version > 1 && (
@@ -194,7 +320,6 @@ function ArtifactCard({
               type="button"
               className={secondaryButton}
               onClick={() => {
-                setOpen(true)
                 setHistory(false)
                 setEditing(true)
               }}
@@ -204,11 +329,6 @@ function ArtifactCard({
           </span>
         )}
       </div>
-      {collapsible && open && (
-        <div className="mb-4">
-          <ArtifactMeta label={label} artifact={artifact} />
-        </div>
-      )}
       {history && !editing && (
         <VersionHistory
           nodeId={nodeId}
@@ -235,7 +355,7 @@ function ArtifactCard({
           onCancel={() => setEditing(false)}
         />
       ) : (
-        open && <Markdown markdown={artifact.contentMd} courseId={courseId} />
+        <Markdown markdown={artifact.contentMd} courseId={courseId} />
       )}
     </Card>
   )

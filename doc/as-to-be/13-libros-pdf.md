@@ -121,7 +121,7 @@ El criterio de la fase se cumple con las iteraciones 1 y 2.
 | Worker | `src/worker/` (contexto de aplicación Nest, sin puertos): pregunta a content-service cada `WORKER_POLL_MS` (5 s), lee el archivo con el mismo `StorageModule` que el gateway (en Docker, el volumen `files`; desde que extrae imágenes, con escritura) y extrae con `unpdf`: bookmarks con la página resuelta, `getPageLabels` y el texto de 50 en 50 páginas. Una página con menos de 20 caracteres cuenta como sin texto. |
 | Gateway | `BookController`: `GET /api/materials/:id/book`, `POST …/book/pdf` (solo PDF por sus primeros bytes; 415 si no), `GET …/book/pdf?inline=1` (con `Range`), `POST …/book/toc`, `POST …/book/confirm`. `GET /api/nodes/:id` trae `pdf: { page, pageEnd }`. |
 | Tarea | `summarize_book_chapter` v2: cita `(p. N)` en conceptos, pasos, ejemplos y citas, con la plantilla de síntesis de libro. |
-| Frontend | `BookPage` (`/cursos/:plataforma/:id/libro`, enlazada desde el material y desde «Estructura» si la plantilla acepta PDF): subida con avance, espera a la lectura (consulta cada 3 s), propuesta del índice o índice pegado (con desfase si el PDF no trae números), editor de títulos y páginas, confirmar. En el capítulo, `ChapterPdf` abre el PDF en un `iframe` en su primera página (`#page=N`, D12-e), solo al desplegarlo. |
+| Frontend | `BookPage` (`/cursos/:plataforma/:id/libro`, enlazada desde el material y desde «Estructura» si la plantilla acepta PDF): subida con avance, espera a la lectura (consulta cada 3 s), propuesta del índice o índice pegado (con desfase si el PDF no trae números), editor de títulos y páginas, confirmar. En el capítulo, `ChapterPdf` abre el PDF en un `iframe` en su primera página (`#page=N`, D12-e), solo al abrir su pestaña (al principio era una tarjeta que se desplegaba; ver [11](11-capitulo-recursos-notas-y-edicion.md)). |
 
 Probado de punta a punta con un usuario desechable y PDFs generados: con índice y etiquetas (propuesta de 2 partes, 4 capítulos y etiquetas `i, ii, 1…`), sin índice (aviso; índice pegado con desfase), escaneado («requiere OCR», sin reintentos), reemplazo (el anterior se borra del disco), confirmar dos veces (la segunda no cambia textos ni encola), rangos inválidos (400), sin sesión (401) y borrar el cuaderno (los PDF se borran del disco).
 
@@ -146,7 +146,7 @@ Pendiente o conocido:
 - La última página de un capítulo puede traer la imagen de apertura del siguiente (en LB-001, el mapa ilustrado de la p. 26 cae en el Capítulo 1).
 - Un capítulo sin síntesis no tiene página propia (como en un curso), así que el PDF del capítulo se ve recién cuando se procesa.
 - Un capítulo suelto (sin parte, como un prólogo) se guarda, pero el catálogo de la fase 1 solo muestra los capítulos dentro de una sección.
-- En la página del capítulo, la traducción aparece bajo el título «Síntesis».
+- ~~En la página del capítulo, la traducción aparece bajo el título «Síntesis».~~ Resuelto el 2026-12-19: en un libro la pestaña se llama «Texto».
 
 ### Reemplazar la estructura (2026-12-12)
 

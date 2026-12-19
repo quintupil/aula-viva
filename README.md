@@ -96,7 +96,7 @@ Un **cuaderno** es el tema que estudias (AWS, Claude Code...). Agrupa **material
 8. **Revisión** (`/revision`): lo generado queda en borrador hasta que lo apruebas (tal cual o editado) o lo descartas.
 9. **Mi cuenta** (`/cuenta`, clic en tu nombre) permite cambiar la contraseña y crear o revocar **tokens de API**.
 10. **Notas** (ficha del material): **+ Nueva nota** abre un editor Markdown con vista previa; el primer `# ` es el título y la nota aparece en el submenú «Notas» del material. Se pueden editar (versión nueva) y borrar. Las notas de `notas/*.md` que trae la migración se muestran y editan igual.
-11. **Página de un capítulo**: edita la síntesis y la transcripción (con historial de versiones), escribe notas del capítulo, adjunta archivos y enlaces, y márcalo como leído; la app mide el tiempo de lectura. Diseño en `doc/as-to-be/11-capitulo-recursos-notas-y-edicion.md` y `doc/as-to-be/12-visor-de-avance.md`.
+11. **Página de un capítulo**: arriba, el tiempo de lectura; abajo, pestañas con el texto, las preguntas guía, el PDF, la transcripción, las notas y los archivos. Edita la síntesis y la transcripción (con historial de versiones), escribe notas del capítulo, adjunta archivos y enlaces, y márcalo como leído; la app mide el tiempo de lectura. Diseño en `doc/as-to-be/11-capitulo-recursos-notas-y-edicion.md` y `doc/as-to-be/12-visor-de-avance.md`.
 
 ## Libros en PDF (fase 4)
 

@@ -7,6 +7,14 @@ import { Notice, primaryButton, smallButton } from '../../studio/ui'
 const BEAT_MS = 60_000
 /** Sin mover el mouse, teclear ni desplazarse durante este tiempo, el cronómetro se pausa. */
 const IDLE_MS = 10 * 60_000
+/**
+ * Lo que pasa dentro del visor del PDF (un iframe) no llega a esta página: mientras se usa, se
+ * espera más antes de pausar, sin contar para siempre si te vas con el PDF abierto.
+ */
+const PDF_IDLE_MS = 30 * 60_000
+/** El visor del PDF tiene el foco o el mouse encima. */
+const usingPdf = () =>
+  (document.hasFocus() && document.activeElement instanceof HTMLIFrameElement) || document.querySelector('iframe:hover') !== null
 const ACTIVITY_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'] as const
 
 const formatDateTime = (iso: string) =>
@@ -24,7 +32,7 @@ const clock = (seconds: number) => {
 /**
  * Cronómetro de lectura de una visita a la página del capítulo (D11-a). La visita empieza al
  * cargar la página. Cuenta solo con la pestaña visible y en uso (se pausa tras 10 minutos sin
- * actividad), guarda el tiempo cada minuto y al salir, y se detiene al marcar «Leído».
+ * actividad, o 30 leyendo el PDF), guarda el tiempo cada minuto y al salir, y se detiene al marcar «Leído».
  */
 function useReadingTimer(nodeId: string, running: boolean) {
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -69,7 +77,7 @@ function useReadingTimer(nodeId: string, running: boolean) {
     }
     for (const e of ACTIVITY_EVENTS) window.addEventListener(e, onActivity, { passive: true })
     const tick = setInterval(() => {
-      const idle = Date.now() - lastActivity.current > IDLE_MS
+      const idle = Date.now() - lastActivity.current > (usingPdf() ? PDF_IDLE_MS : IDLE_MS)
       const visible = document.visibilityState === 'visible'
       setPaused(idle || !visible)
       if (!idle && visible) {
@@ -143,7 +151,7 @@ export function ChapterReadingBar({ nodeId, reading, onChanged }: { nodeId: stri
   return (
     <Card className="px-6 py-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <span className="flex items-center gap-2" title="Tiempo de esta visita: cuenta con la pestaña visible y se pausa tras 10 minutos sin actividad.">
+        <span className="flex items-center gap-2" title="Tiempo de esta visita: cuenta con la pestaña visible y se pausa tras 10 minutos sin actividad (30 si estás leyendo el PDF).">
           <span aria-hidden>⏱</span>
           <span className="font-mono text-lg tabular-nums" aria-label={`Esta visita: ${formatDuration(seconds)}`}>
             {clock(seconds)}
