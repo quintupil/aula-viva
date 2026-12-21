@@ -238,7 +238,7 @@ export class ImportService {
       // D10-b: lo editado o procesado en la app manda sobre el .md.
       report.artifacts.unchanged++;
       report.warnings.push(
-        `${doc.originPath ?? doc.slug}: el .md cambió, pero en la app hay una versión ${current.generatedBy === 'user' ? 'editada a mano' : 'procesada'} (v${current.version}); se conservó la de la app.`,
+        `${doc.originPath ?? doc.slug}: el .md cambió, pero en la app hay una versión ${current.generatedBy === 'user' ? 'editada a mano' : current.generatedBy === 'original' ? 'con el texto original' : 'procesada'} (v${current.version}); se conservó la de la app.`,
       );
       return;
     }

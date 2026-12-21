@@ -216,7 +216,7 @@ export function MarkdownEditor<T>({
 
   const discardRecovered = () => {
     clearDraft(draftKey)
-    setMarkdown(base)
+    setMarkdown(start ?? base)
     setRecovered(null)
   }
 

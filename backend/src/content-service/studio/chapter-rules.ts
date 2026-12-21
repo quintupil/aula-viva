@@ -21,6 +21,21 @@ export function chapterSaveAction(
   return current.checksum === checksum ? 'unchanged' : 'newVersion';
 }
 
+/** Quién firma una versión guardada desde la página: la persona, a mano o partiendo del texto original. */
+export type ChapterAuthor = 'user' | 'original';
+
+/**
+ * Por qué no se puede guardar el texto original como texto del capítulo, o null si se puede. Con
+ * un borrador pendiente, guardar lo aprobaría sin querer: primero se revisa.
+ */
+export function originalSaveError(kind: string, action: ChapterSaveAction): { statusCode: 400 | 409; message: string } | null {
+  if (kind !== 'summary') return { statusCode: 400, message: 'El texto original solo puede reemplazar el texto del capítulo.' };
+  if (action === 'approveDraft') {
+    return { statusCode: 409, message: 'Hay un borrador pendiente de revisión: apruébalo o descártalo antes de reemplazar el texto por el original.' };
+  }
+  return null;
+}
+
 /** Momento en que se creó cada nota: la fecha de su primera versión. */
 export function noteCreationDates(versions: { slug: string | null; createdAt: Date }[]): Map<string, Date> {
   const first = new Map<string, Date>();

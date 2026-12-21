@@ -71,6 +71,15 @@ Límites: el texto queda en el idioma del libro. Las tablas salen como texto cor
 
 Desde 30 000 caracteres, la vista previa del editor espera una pausa al escribir: un capítulo de libro llega a 130 000.
 
+### Reemplazar por el original
+
+Un capítulo que ya tiene texto muestra **📄 Reemplazar por el original** junto a «Editar» (2026-12-20). Abre el mismo texto en el editor y nada cambia hasta guardar.
+
+- Guarda con `PUT /api/nodes/:id/artifacts/summary` y `fromOriginal: true`: crea una versión nueva con `generated_by = 'original'`, que el historial muestra como «texto original». La anterior queda en el historial y se puede restaurar.
+- Con un borrador pendiente el botón está bloqueado y la API responde 409 (`originalSaveError`): guardar lo aprobaría sin querer.
+- Su borrador del navegador es aparte del de «Editar».
+- El original en sí (`sources.raw_text`) no tiene historial: volver a cargarlo lo pisa.
+
 ### Preguntas desde el texto escrito
 
 - `POST /api/materials/:id/questions/generate` usa el recurso del capítulo si está procesado. Si no lo está o no existe, usa su texto aprobado (`summary`).

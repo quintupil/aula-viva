@@ -249,7 +249,7 @@ export interface ChapterArtifact {
   contentMd: string
   version: number
   reviewStatus: 'draft' | 'approved' | 'discarded'
-  /** `user`, `claude_code` o `migration`. */
+  /** `user`, `original` (partió del texto original), `claude_code` o `migration`. */
   generatedBy: string
   updatedAt: string
 }
@@ -790,8 +790,12 @@ export const studioApi = {
   chapterComparison: (nodeId: string) => request<ComparisonView>(`/nodes/${nodeId}/comparison`),
   saveChapterComparison: (nodeId: string, body: { baseId: string; translationId: string; rows: { base: string; translation: string }[] }) =>
     request<{ baseVersion: number | null; translationVersion: number }>(`/nodes/${nodeId}/comparison`, json('PUT', body)),
-  saveChapterArtifact: (nodeId: string, kind: ChapterEditableKind, contentMd: string) =>
-    request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}`, json('PUT', { contentMd })),
+  /** `fromOriginal`: el texto parte del original del capítulo; el historial lo dice. */
+  saveChapterArtifact: (nodeId: string, kind: ChapterEditableKind, contentMd: string, fromOriginal = false) =>
+    request<{ id: string; version: number; action: string }>(
+      `/nodes/${nodeId}/artifacts/${kind}`,
+      json('PUT', { contentMd, ...(fromOriginal && { fromOriginal }) }),
+    ),
   createChapterNote: (nodeId: string, contentMd: string) =>
     request<{ slug: string; title: string }>(`/nodes/${nodeId}/notes`, json('POST', { contentMd })),
   updateChapterNote: (nodeId: string, slug: string, contentMd: string) =>

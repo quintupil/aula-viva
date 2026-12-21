@@ -243,7 +243,7 @@ export interface ChapterArtifactView {
   contentMd: string;
   version: number;
   reviewStatus: ReviewStatus;
-  /** `user`, `claude_code` o `migration`. */
+  /** `user`, `original` (partió del texto original), `claude_code` o `migration`. */
   generatedBy: string;
   /** Cuándo se guardó esta versión. */
   updatedAt: string;
@@ -460,6 +460,8 @@ export class UpdateAttachmentDto {
 /** Contenido editado de la síntesis o la transcripción formateada de un capítulo. */
 export class SaveChapterArtifactDto {
   @IsString() @MinLength(1, { message: 'El contenido está vacío' }) @MaxLength(2_000_000) contentMd: string;
+  /** Solo en `summary`: el texto parte del original del capítulo, y así queda en el historial. */
+  @IsOptional() @IsBoolean() fromOriginal?: boolean;
 }
 
 /** Nota o laboratorio en Markdown: el título es su primer `# `. */

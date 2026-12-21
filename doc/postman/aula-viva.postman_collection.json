@@ -1268,7 +1268,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"contentMd\": \"# Síntesis\\n\\n…\"\n}",
+              "raw": "{\n  \"contentMd\": \"# Síntesis\\n\\n…\",\n  \"fromOriginal\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

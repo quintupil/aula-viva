@@ -14,7 +14,7 @@ import { rpcError, sha256 } from '../catalog/catalog-rules.js';
 import { Artifact, Source } from '../entities.js';
 import { artifactTitle, cleanArtifactMarkdown } from '../processing/processing-rules.js';
 import { AttachmentService } from './attachment.service.js';
-import { chapterSaveAction, noteCreationDates } from './chapter-rules.js';
+import { type ChapterAuthor, chapterSaveAction, noteCreationDates, originalSaveError } from './chapter-rules.js';
 import { hasPageMarks, originalToMarkdown } from './original-rules.js';
 import { carryTranslation, translationJson } from './translation-rules.js';
 import { ownedNode, templateOf } from './ownership.js';
@@ -106,12 +106,21 @@ export class ChapterService {
   }
 
   /** Guarda la síntesis o la transcripción formateada editadas a mano (reglas en `chapterSaveAction`). */
-  async saveArtifact(ownerId: string, nodeId: string, kind: ChapterEditableKind, contentMd: string, contentJson?: unknown) {
+  async saveArtifact(
+    ownerId: string,
+    nodeId: string,
+    kind: ChapterEditableKind,
+    contentMd: string,
+    contentJson?: unknown,
+    author: ChapterAuthor = 'user',
+  ) {
     const text = cleanArtifactMarkdown(contentMd);
     const checksum = sha256(text);
     const { node } = await ownedNode(this.dataSource.manager, ownerId, nodeId);
     const found = await this.dataSource.manager.findOne(Artifact, { where: { nodeId: node.id, kind, isCurrent: true } });
     const action = chapterSaveAction(found, checksum);
+    const rejected = author === 'original' ? originalSaveError(kind, action) : null;
+    if (rejected) throw rpcError(rejected.statusCode, rejected.message);
 
     if (found && action === 'approveDraft') {
       const approved = await this.review.approve(ownerId, found.id, text, contentJson);
@@ -143,7 +152,7 @@ export class ChapterService {
             version: (current?.version ?? 0) + 1,
             isCurrent: true,
             reviewStatus: 'approved',
-            generatedBy: 'user',
+            generatedBy: author,
             sourceRefs: current?.sourceRefs ?? null,
             originPath: current?.originPath ?? null,
             checksum,
@@ -183,7 +192,7 @@ export class ChapterService {
       throw rpcError(409, 'Hay un borrador pendiente de revisión: apruébalo o descártalo antes de restaurar otra versión.');
     }
     if (translationJson(target.contentJson)?.segments) throw rpcError(409, 'Esa traducción quedó a medias: no se puede restaurar.');
-    return this.saveArtifact(ownerId, nodeId, kind, target.contentMd ?? '', target.contentJson ?? undefined);
+    return this.saveArtifact(ownerId, nodeId, kind, target.contentMd ?? '', target.contentJson ?? undefined, target.generatedBy === 'original' ? 'original' : 'user');
   }
 }
 

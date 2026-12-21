@@ -3,11 +3,13 @@ import { Markdown } from '../../components/Markdown'
 import { Card } from '../../components/ui'
 import { type ChapterArtifact, type ChapterArtifactVersion, type ChapterEditableKind, errorMessage, studioApi } from '../../studio/api'
 import { readDraft } from '../../studio/drafts'
+import { withHeading } from '../../studio/original'
 import { Notice, primaryButton, secondaryButton } from '../../studio/ui'
 import { MarkdownEditor } from './MarkdownEditor'
 
 const AUTHOR: Record<string, string> = {
   user: 'escrita por ti',
+  original: 'texto original',
   claude_code: 'generada por Claude Code',
   migration: 'importada de las notas',
 }
@@ -40,6 +42,7 @@ export function ArtifactCard({
   artifact,
   onSaved,
   actions,
+  originalHeading,
 }: {
   nodeId: string
   courseId: string
@@ -49,11 +52,33 @@ export function ArtifactCard({
   onSaved: () => void | Promise<void>
   /** Botones propios de quien la usa, junto a «Editar». */
   actions?: ReactNode
+  /** Título del capítulo, si hay un texto original por el que se puede reemplazar este. */
+  originalHeading?: string
 }) {
   const draftKey = `capitulo:${nodeId}:${kind}`
   // Si quedó un borrador sin guardar, el editor se vuelve a abrir con él.
   const [editing, setEditing] = useState(() => readDraft(draftKey) !== null)
+  const originalKey = `${draftKey}:original`
+  const [replacing, setReplacing] = useState(() => originalHeading !== undefined && readDraft(originalKey) !== null)
   const [history, setHistory] = useState(false)
+  const isDraft = artifact.reviewStatus === 'draft'
+
+  if (replacing && !editing) {
+    return (
+      <ReplaceWithOriginal
+        nodeId={nodeId}
+        courseId={courseId}
+        heading={originalHeading ?? artifact.title}
+        current={artifact}
+        draftKey={originalKey}
+        onSaved={async () => {
+          setReplacing(false)
+          await onSaved()
+        }}
+        onCancel={() => setReplacing(false)}
+      />
+    )
+  }
 
   return (
     <Card className="p-6 sm:p-10">
@@ -65,6 +90,20 @@ export function ArtifactCard({
             {artifact.version > 1 && (
               <button type="button" className={secondaryButton} aria-expanded={history} onClick={() => setHistory(!history)}>
                 🕘 Historial
+              </button>
+            )}
+            {originalHeading !== undefined && (
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={isDraft}
+                title={isDraft ? 'Primero aprueba o descarta el borrador pendiente' : 'Lo revisas antes de guardar; el texto actual queda en el historial'}
+                onClick={() => {
+                  setHistory(false)
+                  setReplacing(true)
+                }}
+              >
+                📄 Reemplazar por el original
               </button>
             )}
             <button
@@ -85,7 +124,7 @@ export function ArtifactCard({
           nodeId={nodeId}
           courseId={courseId}
           kind={kind}
-          currentIsDraft={artifact.reviewStatus === 'draft'}
+          currentIsDraft={isDraft}
           onRestored={async () => {
             setHistory(false)
             await onSaved()
@@ -100,7 +139,7 @@ export function ArtifactCard({
           courseId={courseId}
           ariaLabel={`${label} en Markdown`}
           hint={
-            artifact.reviewStatus === 'draft'
+            isDraft
               ? 'Es un borrador generado: al guardar queda aprobado con tu edición (igual que en Revisión).'
               : 'Al guardar se crea una versión nueva; la anterior queda en el historial.'
           }
@@ -114,6 +153,85 @@ export function ArtifactCard({
       ) : (
         <Markdown markdown={artifact.contentMd} courseId={courseId} />
       )}
+    </Card>
+  )
+}
+
+/** Aviso sobre el texto que sale de un PDF, que se ordena sin el modelo. */
+export function PdfOriginalNotice() {
+  return (
+    <Notice kind="info">
+      Es el texto del PDF, ordenado automáticamente: revisa los títulos, las tablas y el código, que son lo que más se desarma. Las marcas
+      «[p. 47]» son las páginas del libro. Todavía no está guardado.
+    </Notice>
+  )
+}
+
+/**
+ * Reemplazar el texto del capítulo por el original (D14): se abre en el editor y nada cambia hasta
+ * guardar. Su borrador es aparte del de «Editar», para no mezclar los dos textos.
+ */
+function ReplaceWithOriginal({
+  nodeId,
+  courseId,
+  heading,
+  current,
+  draftKey,
+  onSaved,
+  onCancel,
+}: {
+  nodeId: string
+  courseId: string
+  heading: string
+  current: ChapterArtifact
+  draftKey: string
+  onSaved: () => Promise<void>
+  onCancel: () => void
+}) {
+  const [original, setOriginal] = useState<{ contentMd: string; fromPdf: boolean } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    studioApi
+      .chapterOriginal(nodeId)
+      .then((o) => active && setOriginal(o))
+      .catch((e: unknown) => active && setError(errorMessage(e)))
+    return () => {
+      active = false
+    }
+  }, [nodeId])
+
+  if (!original) {
+    return (
+      <Card className="p-6">
+        {error ? <Notice kind="error">{error}</Notice> : <p className="text-sm text-slate-500">Preparando el texto original…</p>}
+        <button type="button" className={`${secondaryButton} mt-4`} onClick={onCancel}>
+          Volver
+        </button>
+      </Card>
+    )
+  }
+  const start = withHeading(original.contentMd, heading)
+  return (
+    <Card className="p-4 sm:p-6">
+      <div className="mb-4 space-y-2">
+        <h2 className="font-semibold">Reemplazar por el texto original</h2>
+        {start.trim() === current.contentMd.trim() && <Notice kind="info">El capítulo ya tiene el texto original: no hay nada que reemplazar.</Notice>}
+        {original.fromPdf && <PdfOriginalNotice />}
+      </div>
+      <MarkdownEditor
+        initial={current.contentMd}
+        start={start}
+        scope={{ node: nodeId }}
+        draftKey={draftKey}
+        courseId={courseId}
+        ariaLabel="Texto original en Markdown"
+        hint={`Al guardar reemplaza el texto del capítulo; la v${current.version} queda en el historial y se puede restaurar.`}
+        onSave={(contentMd) => studioApi.saveChapterArtifact(nodeId, 'summary', contentMd, true)}
+        onSaved={onSaved}
+        onCancel={onCancel}
+      />
     </Card>
   )
 }

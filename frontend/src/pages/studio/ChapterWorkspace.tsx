@@ -11,9 +11,10 @@ import {
   studioApi,
 } from '../../studio/api'
 import { clearDraft, readDraft } from '../../studio/drafts'
+import { withHeading } from '../../studio/original'
 import { chapterDocs, PERSONAL, type PersonalKind } from '../../studio/personal'
 import { dangerButton, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
-import { ArtifactCard } from './ChapterArtifactCard'
+import { ArtifactCard, PdfOriginalNotice } from './ChapterArtifactCard'
 import { ChapterAttachments } from './ChapterAttachments'
 import { ChapterReadingBar } from './ChapterReading'
 import { ChapterTexts } from './ChapterTexts'
@@ -65,6 +66,9 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
   const isBook = findTemplate(course?.platformSlug)?.levels.some((l) => l.sources?.includes('pdf')) ?? false
   const textLabel = isBook ? 'Texto' : 'Síntesis'
 
+  // Título con que empieza el texto, igual que en los capítulos procesados.
+  const heading = `${detail.node.label}${detail.node.number === null ? '' : ` ${detail.node.number}`}: ${detail.node.title}`
+
   const tabs: { key: ChapterTab; label: string; count?: number }[] = [
     { key: 'texto', label: `📖 ${textLabel}` },
     ...(detail.guidingQuestions ? [{ key: 'preguntas' as const, label: '🧭 Preguntas guía' }] : []),
@@ -103,7 +107,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
           >
             {detail.summary ? (
               <>
-                {detail.summary.generatedBy === 'user' && detail.source?.status === 'pending' && (
+                {['user', 'original'].includes(detail.summary.generatedBy) && detail.source?.status === 'pending' && (
                   <QueuedNotice sourceId={detail.source.id} onChanged={reload} />
                 )}
                 <ArtifactCard
@@ -113,6 +117,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
                   kind="summary"
                   label={textLabel}
                   artifact={detail.summary}
+                  originalHeading={detail.source ? heading : undefined}
                   onSaved={async () => {
                     reload()
                     // El catálogo guarda la síntesis de cada capítulo: se vuelve a pedir.
@@ -124,7 +129,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
               <WriteChapter
                 nodeId={nodeId}
                 courseId={courseId}
-                heading={`${detail.node.label}${detail.node.number === null ? '' : ` ${detail.node.number}`}: ${detail.node.title}`}
+                heading={heading}
                 queued={detail.source?.status === 'pending'}
                 hasOriginal={detail.source !== null}
                 onSaved={async () => {
@@ -246,21 +251,18 @@ function WriteChapter({
     <Card className="p-4 sm:p-6">
       {original?.fromPdf && (
         <div className="mb-4">
-          <Notice kind="info">
-            Es el texto del PDF, ordenado automáticamente: revisa los títulos, las tablas y el código, que son lo que más se desarma. Las
-            marcas «[p. 47]» son las páginas del libro. Todavía no está guardado.
-          </Notice>
+          <PdfOriginalNotice />
         </div>
       )}
       <MarkdownEditor
         initial={initial}
-        start={original ? (/^# /.test(original.contentMd) ? original.contentMd : initial + original.contentMd) : undefined}
+        start={original ? withHeading(original.contentMd, heading) : undefined}
         courseId={courseId}
         scope={{ node: nodeId }}
         draftKey={draftKey}
         ariaLabel="Texto del capítulo en Markdown"
         hint="Al guardar queda aprobado, sin pasar por la cola ni por Revisión."
-        onSave={(contentMd) => studioApi.saveChapterArtifact(nodeId, 'summary', contentMd)}
+        onSave={(contentMd) => studioApi.saveChapterArtifact(nodeId, 'summary', contentMd, original !== null)}
         onSaved={onSaved}
         onCancel={() => {
           setOriginal(null)

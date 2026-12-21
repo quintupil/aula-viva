@@ -104,7 +104,7 @@ export class StudioController {
 
   @MessagePattern(ContentPatterns.chapterArtifactSave)
   saveChapterArtifact(@Payload() { ownerId, id, kind, dto }: WithId & { kind: ChapterEditableKind; dto: SaveChapterArtifactDto }) {
-    return this.chapters.saveArtifact(ownerId, id, kind, dto.contentMd);
+    return this.chapters.saveArtifact(ownerId, id, kind, dto.contentMd, undefined, dto.fromOriginal ? 'original' : 'user');
   }
 
   @MessagePattern(ContentPatterns.chapterArtifactVersions)

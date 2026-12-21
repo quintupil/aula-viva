@@ -199,7 +199,7 @@ erDiagram
         int version
         boolean is_current "una versión vigente"
         varchar review_status "draft, approved, discarded"
-        varchar generated_by "user, migration, claude_code"
+        varchar generated_by "user, original, migration, claude_code"
         jsonb source_refs "páginas, URLs, minutos citados"
         varchar origin_path "archivo .md de la migración"
         char checksum "detecta cambios al reimportar"
@@ -466,8 +466,9 @@ Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` 
 | `migration` | `aula migrar`, desde los `.md` | Se importa aprobada. |
 | `claude_code` | La cola (fase 3) | Queda en borrador hasta que se revisa. |
 | `user` | La persona, en la web | Al editar, al aprobar con edición o al **restaurar** una versión del historial (D10, iteración 3: el contenido de la versión elegida se copia a una versión nueva). |
+| `original` | La persona, en la web | Al guardar el texto del capítulo partiendo del **texto original** (D14), o al restaurar una versión que lo era. |
 
-- **Revisión (D10-b):** un borrador informa la versión que va a reemplazar; si es de `user`, la interfaz lo advierte. Descartar el borrador vuelve vigente la versión anterior no descartada.
+- **Revisión (D10-b):** un borrador informa la versión que va a reemplazar; si es de `user` u `original`, la interfaz lo advierte. Descartar el borrador vuelve vigente la versión anterior no descartada.
 - **Importación (D10-b):** si el `.md` cambió pero la versión vigente no es de `migration`, `aula migrar` la conserva y lo avisa, en vez de crear una versión nueva.
 - La cola nunca genera `note` (`assertOutputKind`): las notas solo las escribe la persona.
 
