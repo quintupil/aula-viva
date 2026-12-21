@@ -69,6 +69,9 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
   // Título con que empieza el texto, igual que en los capítulos procesados.
   const heading = `${detail.node.label}${detail.node.number === null ? '' : ` ${detail.node.number}`}: ${detail.node.title}`
 
+  // El tiempo de lectura se mide solo si hay algo que leer: texto escrito, cargado o el PDF.
+  const hasContent = [detail.summary, detail.formattedTranscript, detail.source, detail.pdf].some((x) => x !== null)
+
   const tabs: { key: ChapterTab; label: string; count?: number }[] = [
     { key: 'texto', label: `📖 ${textLabel}` },
     ...(detail.guidingQuestions ? [{ key: 'preguntas' as const, label: '🧭 Preguntas guía' }] : []),
@@ -92,7 +95,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
 
   return (
     <div className="space-y-6">
-      <ChapterReadingBar nodeId={nodeId} reading={detail.reading} onChanged={reload} />
+      <ChapterReadingBar nodeId={nodeId} reading={detail.reading} hasContent={hasContent} onChanged={reload} />
       <div>
         <ChapterTabs tabs={tabs} current={tab} onSelect={setTab} />
         <TabPanel tab="texto" current={tab}>

@@ -33,8 +33,10 @@ const clock = (seconds: number) => {
  * Cronómetro de lectura de una visita a la página del capítulo (D11-a). La visita empieza al
  * cargar la página. Cuenta solo con la pestaña visible y en uso (se pausa tras 10 minutos sin
  * actividad, o 30 leyendo el PDF), guarda el tiempo cada minuto y al salir, y se detiene al marcar «Leído».
+ * Sin nada que leer (`hasContent`) no se abre la visita ni se cuenta; empieza cuando el capítulo tiene texto.
  */
-function useReadingTimer(nodeId: string, running: boolean) {
+function useReadingTimer(nodeId: string, hasContent: boolean, stopped: boolean) {
+  const running = hasContent && !stopped
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [seconds, setSeconds] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -45,6 +47,7 @@ function useReadingTimer(nodeId: string, running: boolean) {
 
   // Abre la visita. El setTimeout evita una visita fantasma cuando React monta dos veces en desarrollo.
   useEffect(() => {
+    if (!hasContent) return
     let active = true
     const timer = setTimeout(() => {
       studioApi
@@ -60,7 +63,7 @@ function useReadingTimer(nodeId: string, running: boolean) {
       active = false
       clearTimeout(timer)
     }
-  }, [nodeId])
+  }, [nodeId, hasContent])
 
   const save = useCallback(() => {
     if (sessionRef.current && secondsRef.current > 0) {
@@ -107,12 +110,24 @@ function useReadingTimer(nodeId: string, running: boolean) {
 
 /**
  * Barra de lectura del capítulo (D11-a): cronómetro de esta visita, tiempo total dedicado y el
- * botón «Leído», que registra la hora en que terminaste.
+ * botón «Leído», que registra la hora en que terminaste. Un capítulo sin contenido no lleva
+ * cronómetro, pero se puede marcar como leído (p. ej. una clase que viste en video).
  */
-export function ChapterReadingBar({ nodeId, reading, onChanged }: { nodeId: string; reading: Reading; onChanged: () => void }) {
+export function ChapterReadingBar({
+  nodeId,
+  reading,
+  hasContent,
+  onChanged,
+}: {
+  nodeId: string
+  reading: Reading
+  /** Hay algo que leer: sin eso, no se mide el tiempo. */
+  hasContent: boolean
+  onChanged: () => void
+}) {
   // Con el capítulo leído en esta visita, el cronómetro se detiene; al desmarcarlo, sigue.
   const [stopped, setStopped] = useState(false)
-  const { sessionId, seconds, paused, secondsRef } = useReadingTimer(nodeId, !stopped)
+  const { sessionId, seconds, paused, secondsRef } = useReadingTimer(nodeId, hasContent, stopped)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -151,17 +166,22 @@ export function ChapterReadingBar({ nodeId, reading, onChanged }: { nodeId: stri
   return (
     <Card className="px-6 py-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <span className="flex items-center gap-2" title="Tiempo de esta visita: cuenta con la pestaña visible y se pausa tras 10 minutos sin actividad (30 si estás leyendo el PDF).">
-          <span aria-hidden>⏱</span>
-          <span className="font-mono text-lg tabular-nums" aria-label={`Esta visita: ${formatDuration(seconds)}`}>
-            {clock(seconds)}
+        {hasContent && (
+          <span className="flex items-center gap-2" title="Tiempo de esta visita: cuenta con la pestaña visible y se pausa tras 10 minutos sin actividad (30 si estás leyendo el PDF).">
+            <span aria-hidden>⏱</span>
+            <span className="font-mono text-lg tabular-nums" aria-label={`Esta visita: ${formatDuration(seconds)}`}>
+              {clock(seconds)}
+            </span>
+            <span className="text-xs text-slate-500">{stopped ? 'detenido' : paused ? 'en pausa' : 'esta visita'}</span>
           </span>
-          <span className="text-xs text-slate-500">{stopped ? 'detenido' : paused ? 'en pausa' : 'esta visita'}</span>
-        </span>
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          Dedicado a este capítulo: <strong>{formatDuration(total)}</strong>
-          {reading.sessions > 1 && <span className="text-xs text-slate-400"> · {reading.sessions} visitas</span>}
-        </span>
+        )}
+        {!hasContent && total === 0 && <span className="text-sm text-slate-500">El tiempo se mide cuando el capítulo tenga contenido.</span>}
+        {(hasContent || total > 0) && (
+          <span className="text-sm text-slate-600 dark:text-slate-300">
+            Dedicado a este capítulo: <strong>{formatDuration(total)}</strong>
+            {reading.sessions > 1 && <span className="text-xs text-slate-400"> · {reading.sessions} visitas</span>}
+          </span>
+        )}
         <span className="ml-auto flex items-center gap-2">
           {reading.readAt ? (
             <>
