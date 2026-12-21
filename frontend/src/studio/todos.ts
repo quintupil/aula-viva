@@ -20,6 +20,10 @@ export interface TodoTarget {
   context: string | null
   to: string
   notebookId: string
+  /** El material al que pertenece, para agrupar; null en la tarea de un cuaderno. */
+  material: { id: string; title: string; icon: string; to: string } | null
+  /** La sección de un capítulo, si su material tiene secciones. */
+  section: { key: string; title: string } | null
 }
 
 /**
@@ -37,19 +41,124 @@ export const chaptersOf = (course: Course) =>
 
 export const chapterLabel = (c: { number: number; title: string }) => (Number.isFinite(c.number) ? `${c.number}. ${c.title}` : c.title)
 
+/** Los capítulos de un material por sección; al final, los que no están en ninguna. */
+export function chapterGroups(course: Course) {
+  const rest = new Map(chaptersOf(course).map((c) => [c.slug, c]))
+  const groups = course.sections.map((s) => ({
+    key: s.slug,
+    title: Number.isFinite(s.number) ? `Sección ${s.number}: ${s.title}` : s.title,
+    chapters: s.chapters.flatMap((ch) => {
+      const chapter = rest.get(ch.moduleSlug)
+      rest.delete(ch.moduleSlug)
+      return chapter ? [chapter] : []
+    }),
+  }))
+  return [...groups, { key: '', title: 'Sin sección', chapters: [...rest.values()] }].filter((g) => g.chapters.length > 0)
+}
+
 /** Cuadernos, materiales y capítulos del catálogo, por `targetKey`. */
 export function indexTargets(notebooks: Notebook[]): Map<string, TodoTarget> {
   const index = new Map<string, TodoTarget>()
+  const none = { material: null, section: null }
   const add = (ids: Partial<TodoTargetIds>, target: TodoTarget) => index.set(targetKey({ ...NO_TARGET, ...ids }), target)
   for (const n of notebooks) {
-    add({ notebookId: n.id }, { icon: '📓', label: n.title, context: null, to: notebookPath(n), notebookId: n.id })
-    for (const p of n.planned) add({ materialId: p.id }, { icon: '🗺️', label: p.title, context: n.title, to: notebookPath(n), notebookId: n.id })
+    add({ notebookId: n.id }, { icon: '📓', label: n.title, context: null, to: notebookPath(n), notebookId: n.id, ...none })
+    for (const p of n.planned) {
+      const material = { id: p.id, title: p.title, icon: '🗺️', to: notebookPath(n) }
+      add({ materialId: p.id }, { icon: material.icon, label: p.title, context: n.title, to: material.to, notebookId: n.id, material, section: null })
+    }
     for (const m of n.materials) {
-      add({ materialId: m.materialId }, { icon: '📚', label: m.title, context: n.title, to: coursePath(m), notebookId: n.id })
-      for (const c of chaptersOf(m)) {
-        add({ nodeId: c.nodeId }, { icon: '📖', label: chapterLabel(c), context: m.title, to: `${coursePath(m)}/modulos/${c.slug}`, notebookId: n.id })
+      const material = { id: m.materialId, title: m.title, icon: '📚', to: coursePath(m) }
+      add({ materialId: m.materialId }, { icon: material.icon, label: m.title, context: n.title, to: material.to, notebookId: n.id, material, section: null })
+      const sections = chapterGroups(m)
+      for (const s of sections) {
+        const section = sections.length > 1 ? { key: s.key, title: s.title } : null
+        for (const c of s.chapters) {
+          add({ nodeId: c.nodeId }, { icon: '📖', label: chapterLabel(c), context: m.title, to: `${material.to}/modulos/${c.slug}`, notebookId: n.id, material, section })
+        }
       }
     }
   }
   return index
+}
+
+// ─── Agrupar una columna por material y sección ───────────────────────────────
+
+/** Tareas de una sección; sin `title`, las que son sobre todo el material o no tienen sección. */
+interface TodoSection {
+  key: string
+  title: string | null
+  todos: Todo[]
+}
+/** Un material con sus tareas o, sin `material`, una tarea suelta. */
+export interface TodoEntry {
+  key: string
+  material: TodoTarget['material']
+  sections: TodoSection[]
+}
+const entryTodos = (e: TodoEntry) => e.sections.flatMap((s) => s.todos)
+export const countTodos = (entries: TodoEntry[]) => entries.reduce((sum, e) => sum + entryTodos(e).length, 0)
+
+/**
+ * Junta las tareas de un mismo material (desde dos) y, dentro, las de una misma sección. Cada grupo
+ * va donde está su primera tarea, y adentro se conserva el orden de la columna.
+ */
+export function groupTodos(todos: Todo[], targetOf: (todo: Todo) => TodoTarget | undefined, grouped: boolean): TodoEntry[] {
+  const byMaterial = new Map<string, Todo[]>()
+  for (const todo of todos) {
+    const key = (grouped && targetOf(todo)?.material?.id) || `tarea:${todo.id}`
+    byMaterial.set(key, [...(byMaterial.get(key) ?? []), todo])
+  }
+  return [...byMaterial].map(([key, own]) => {
+    if (own.length === 1) return { key: `tarea:${own[0].id}`, material: null, sections: [{ key: '', title: null, todos: own }] }
+    const sections = new Map<string, TodoSection>()
+    for (const todo of own) {
+      const section = targetOf(todo)?.section
+      const sectionKey = section ? `seccion:${section.key}` : ''
+      const found = sections.get(sectionKey)
+      if (found) found.todos.push(todo)
+      else sections.set(sectionKey, { key: sectionKey, title: section?.title ?? null, todos: [todo] })
+    }
+    return { key, material: targetOf(own[0])?.material ?? null, sections: [...sections.values()] }
+  })
+}
+
+/**
+ * Una fila visible del tablero o de la tabla: la cabecera de un grupo o una tarea. `ids` es lo que
+ * se arrastra; `nextId`, la tarea que sigue a la fila entera (con lo que tenga plegado).
+ */
+export type TodoRow = { key: string; level: number; ids: string[]; nextId: string | null; first: boolean } & (
+  | { kind: 'todo'; todo: Todo }
+  | { kind: 'group'; title: string; open: boolean; material: TodoTarget['material'] }
+)
+
+/** Las filas que se ven, según qué grupos están abiertos. */
+export function todoRows(entries: TodoEntry[], isOpen: (key: string, byDefault: boolean) => boolean, openMaterials: boolean): TodoRow[] {
+  const rows: TodoRow[] = []
+  const order = entries.flatMap(entryTodos).map((t) => t.id)
+  const next = new Map(order.map((id, i) => [id, order[i + 1] ?? null]))
+  // `first`: abre su grupo, así que la marca de «soltar aquí» ya la muestra la cabecera.
+  const base = (key: string, level: number, todos: Todo[], first: boolean) => {
+    const ids = todos.map((t) => t.id)
+    return { key, level, ids, nextId: next.get(ids[ids.length - 1]) ?? null, first }
+  }
+  for (const e of entries) {
+    const group = e.material
+    if (group) {
+      const open = isOpen(e.key, openMaterials)
+      rows.push({ ...base(e.key, 0, entryTodos(e), false), kind: 'group', title: group.title, open, material: group })
+      if (!open) continue
+    }
+    e.sections.forEach((s, at) => {
+      if (s.title !== null) {
+        const key = `${e.key}/${s.key}`
+        const open = isOpen(key, e.sections.length === 1)
+        rows.push({ ...base(key, 1, s.todos, at === 0), kind: 'group', title: s.title, open, material: null })
+        if (!open) return
+      }
+      const level = !group ? 0 : s.title === null ? 1 : 2
+      s.todos.forEach((todo, i) => rows.push({ ...base(todo.id, level, [todo], !!group && i === 0 && (s.title !== null || at === 0)), kind: 'todo', todo }))
+    })
+  }
+  return rows
 }

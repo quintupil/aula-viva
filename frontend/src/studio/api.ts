@@ -838,10 +838,17 @@ export const studioApi = {
   // D16: tablero de tareas, cada columna en su orden.
   todos: () => request<Todo[]>('/todos'),
   createTodo: (body: TodoInput) => request<Todo>('/todos', json('POST', body)),
+  /** Una tarea por capítulo, con su nombre; omite los que ya tienen una sin terminar. */
+  createChapterTodos: (body: { nodeIds: string[]; status: TodoStatus; description: string }) =>
+    request<{ created: number; skipped: number }>('/todos/bulk', json('POST', body)),
   updateTodo: (id: string, body: TodoInput) => request<Todo>(`/todos/${id}`, json('PUT', body)),
   /** Deja la tarea en esa columna, delante de `beforeId` (null: al final). */
   moveTodo: (id: string, status: TodoStatus, beforeId: string | null) => request<Todo>(`/todos/${id}/move`, json('POST', { status, beforeId })),
   deleteTodo: (id: string) => request<void>(`/todos/${id}`, json('DELETE')),
+  /** Un grupo del tablero: quedan juntas y en ese orden. */
+  moveTodos: (ids: string[], status: TodoStatus, beforeId: string | null) =>
+    request<{ affected: number }>('/todos/bulk/move', json('POST', { ids, status, beforeId })),
+  deleteTodos: (ids: string[]) => request<{ affected: number }>('/todos/bulk/delete', json('POST', { ids })),
 
   // D11-a: leído y tiempo de lectura.
   startReading: (nodeId: string) => request<ReadingSession>(`/nodes/${nodeId}/reading-sessions`, json('POST')),

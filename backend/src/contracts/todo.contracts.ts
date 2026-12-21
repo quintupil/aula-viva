@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 /**
  * Tablero de tareas (D16, doc/as-to-be/17-tareas.md): lo que la persona quiere hacer. No tiene
@@ -40,9 +40,43 @@ export class SaveTodoDto {
   @ValidateIf(present) @IsUUID() nodeId?: string | null;
 }
 
+/** Una tarea por capítulo, con el nombre de cada uno. */
+export class BulkTodosDto {
+  @IsArray() @ArrayNotEmpty({ message: 'Elige al menos un capítulo' }) @ArrayMaxSize(500) @ArrayUnique() @IsUUID(undefined, { each: true })
+  nodeIds: string[];
+  /** Por omisión, `backlog`. */
+  @IsOptional() @IsIn(TODO_STATUSES) status?: TodoStatus;
+  /** El mismo detalle para todas. */
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(5000) description?: string;
+}
+
+export interface BulkTodosResult {
+  created: number;
+  /** Capítulos que ya tenían una tarea sin terminar. */
+  skipped: number;
+}
+
 /** Arrastrar: a qué columna y delante de qué tarea. */
 export class MoveTodoDto {
   @IsIn(TODO_STATUSES) status: TodoStatus;
   /** null o ausente: al final de la columna. */
   @ValidateIf(present) @IsUUID() beforeId?: string | null;
+}
+
+/** Varias a la vez: un material o una sección del tablero. */
+export class TodoIdsDto {
+  @IsArray() @ArrayNotEmpty({ message: 'Elige al menos una tarea' }) @ArrayMaxSize(1000) @ArrayUnique() @IsUUID(undefined, { each: true })
+  ids: string[];
+}
+
+/** Arrastrar un grupo: sus tareas quedan juntas, en el orden recibido. */
+export class MoveTodosDto extends TodoIdsDto {
+  @IsIn(TODO_STATUSES) status: TodoStatus;
+  /** null o ausente: al final de la columna. */
+  @ValidateIf(present) @IsUUID() beforeId?: string | null;
+}
+
+/** Cuántas se movieron o se borraron: las que ya no existen se omiten. */
+export interface TodosAffected {
+  affected: number;
 }

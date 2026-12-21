@@ -445,9 +445,16 @@ export function SectionPage() {
         items={[...courseCrumbs(course), { label: `Sección ${section.number}` }]}
       />
       <BackLink to={coursePath(course)} label="Volver al material" className="mb-4" />
-      <h1 className="mb-6 text-2xl font-bold tracking-tight">
-        Sección {section.number}: {section.title}
-      </h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Sección {section.number}: {section.title}
+        </h1>
+        {section.chapters.length > 0 && (
+          <Link to={`/tareas?material=${course.materialId}&seccion=${encodeURIComponent(section.slug)}`} className="text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+            📋 Agregar la sección a tareas
+          </Link>
+        )}
+      </div>
       {section.chapters.length === 0 ? (
         <EmptyState>Esta sección todavía no tiene capítulos.</EmptyState>
       ) : (

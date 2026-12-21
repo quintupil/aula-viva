@@ -137,9 +137,12 @@ export const ContentPatterns = {
   // D16: tablero de tareas de la persona (no son los trabajos de la cola).
   todosList: 'content.todos.list',
   todoCreate: 'content.todos.create',
+  todoBulkCreate: 'content.todos.bulkCreate',
   todoUpdate: 'content.todos.update',
   todoMove: 'content.todos.move',
   todoDelete: 'content.todos.delete',
+  todoBulkMove: 'content.todos.bulkMove',
+  todoBulkDelete: 'content.todos.bulkDelete',
 } as const;
 
 /** Todo mensaje a content-service lleva el dueño: el gateway lo toma de la sesión, nunca del cliente. */
