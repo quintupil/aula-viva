@@ -19,6 +19,7 @@ import { ContentClient } from './content/content-client.service.js';
 import { FileJanitor } from './content/file-janitor.service.js';
 import { StudioController } from './content/studio.controller.js';
 import { StudyController } from './content/study.controller.js';
+import { TodoController } from './content/todo.controller.js';
 import { HealthController } from './health/health.controller.js';
 import { AulaTools } from './mcp/aula-tools.js';
 import { MCP_INSTRUCTIONS } from './mcp/instructions.js';
@@ -64,7 +65,7 @@ const tcpClient = (name: string, hostVar: string, portVar: string, defaultPort: 
       instructions: MCP_INSTRUCTIONS,
     }),
   ],
-  controllers: [AuthController, TokensController, HealthController, CatalogController, StudioController, AttachmentsController, BookController, StudyController],
+  controllers: [AuthController, TokensController, HealthController, CatalogController, StudioController, AttachmentsController, BookController, StudyController, TodoController],
   providers: [AuthClient, CookieAuth, ApiKeyAuth, ContentClient, FileJanitor, AulaTools],
 })
 export class ApiGatewayModule {}

@@ -14,6 +14,7 @@ import {
   SectionPage,
 } from './pages/CoursePages'
 import { RoadmapPage } from './pages/RoadmapPage'
+import { TodoPage } from './pages/TodoPage'
 import { AccountPage } from './pages/studio/AccountPage'
 import { BookPage } from './pages/studio/BookPage'
 import { QuizSessionPage, QuizzesPage } from './pages/studio/QuizPages'
@@ -79,6 +80,7 @@ const router = createBrowserRouter([
       { path: 'cursos/:plataformaId/:cursoId/laboratorios/nuevo', element: <NoteFormPage kind="lab" /> },
       { path: 'cursos/:plataformaId/:cursoId/laboratorios/:labId', element: <NotePage kind="lab" /> },
       { path: 'cursos/:plataformaId/:cursoId/laboratorios/:labId/editar', element: <NoteFormPage kind="lab" /> },
+      { path: 'tareas', element: <TodoPage /> },
       { path: 'cola', element: <QueuePage /> },
       { path: 'revision', element: <ReviewPage /> },
       { path: 'cuenta', element: <AccountPage /> },

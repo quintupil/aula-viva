@@ -345,6 +345,9 @@ export function CoursePage() {
           <Link to={`${coursePath(course)}/editar`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
             Editar material
           </Link>
+          <Link to={`/tareas?material=${course.materialId}`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+            📋 Agregar a tareas
+          </Link>
         </div>
       </header>
 
@@ -506,6 +509,13 @@ export function ModulePage() {
           { label: `Capítulo ${module.number}` },
         ]}
       />
+      {module.nodeId && (
+        <p className="mb-3 text-right">
+          <Link to={`/tareas?capitulo=${module.nodeId}`} className="text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+            📋 Agregar a tareas
+          </Link>
+        </p>
+      )}
       {module.nodeId ? (
         <ChapterWorkspace key={module.nodeId} nodeId={module.nodeId} courseId={course.id} />
       ) : (

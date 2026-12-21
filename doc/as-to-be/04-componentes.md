@@ -15,6 +15,7 @@ Todas las rutas llevan el prefijo `/api` y piden sesión, salvo `health`, `ready
 | Tokens de API | `GET /tokens`, `POST /tokens` (el token se ve una sola vez), `DELETE /tokens/:id`; solo con la cookie | 3 | auth-service `tokens/` |
 | Catálogo | `GET /catalog` (categorías, cuadernos con materiales y planificados, plantillas, roadmap), `POST /import/catalog` (`aula migrar`) | 1, 2.5 y 2.6 | content-service `catalog/` |
 | Roadmap | `POST /roadmap`, `PUT /roadmap/:id`, `DELETE /roadmap/:id` (el id es el del material) | 1 y 2.6 | `RoadmapService` |
+| Tareas | `GET` y `POST /todos`, `PUT` y `DELETE /todos/:id`, `POST /todos/:id/move` (arrastrar) | D16 | `TodoService` |
 | Categorías | `POST /categories` | 2 | `NotebookService` |
 | Cuadernos | `POST /notebooks`, `PATCH /notebooks/:id`, `DELETE /notebooks/:id` | 2.5 | `NotebookService` |
 | Materiales | `POST /materials`, `PATCH /materials/:id` (también mueve de cuaderno), `POST /materials/:id/start` (empezar un planificado), `DELETE /materials/:id` | 2.5 y 2.6 | `NotebookService` |
@@ -95,6 +96,7 @@ Las reglas puras de cada módulo están en archivos `*-rules.ts`, con sus prueba
 | `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, preguntas guía, PDF, transcripción, laboratorios, notas y archivos. Un capítulo sin texto se escribe aquí, en blanco o desde su texto original. En la pestaña Texto, `?texto=` elige la traducción, la síntesis, el resumen o la comparación | 1, D10, D11, D14, D15 y 4 |
 | `/cursos/:plantilla/:código/notas/nueva`, `/notas/:nota`, `/notas/:nota/editar` | Notas del material | 1 y 2.6 |
 | `/cursos/:plantilla/:código/laboratorios/nuevo`, `/laboratorios/:lab`, `/laboratorios/:lab/editar` | Laboratorios del material | D14 |
+| `/tareas` (`?vista=tabla`, `?de=`, `?cuaderno=`, `?material=`, `?capitulo=`) | Tablero de tareas: se arrastran entre Backlog, Por hacer, Haciendo y Hecho | D16 |
 | `/cola` (`?estado=`, `?material=`), `/revision`, `/cuenta` | Cola de trabajos (por defecto, solo los pendientes; `?estado=todos` o un estado para el resto; «↻ Actualizar» vuelve a pedir la lista), revisión de borradores (artefactos y preguntas), contraseña y tokens de API | 2, 3 y 6 |
 
 Redirecciones: `/cursos/:id/*` (sin plantilla, fase 0) y `/cursos/:plantilla/roadmap` (antes de la fase 2.6).

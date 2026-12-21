@@ -1,6 +1,6 @@
 # Modelo de datos (to-be)
 
-> Al día con las migraciones hasta `1798300000000-chapter-texts` (revisado el 2026-12-19).
+> Al día con las migraciones hasta `1798400000000-todos` (revisado el 2026-12-21).
 
 Dos esquemas en la misma base:
 
@@ -363,6 +363,30 @@ erDiagram
     }
 ```
 
+### Tablero de tareas (D16)
+
+```mermaid
+erDiagram
+    notebooks |o--o{ todos : "se refiere a"
+    materials |o--o{ todos : "se refiere a"
+    outline_nodes |o--o{ todos : "se refiere a"
+
+    todos {
+        uuid id PK
+        uuid owner_id
+        varchar title
+        text description
+        varchar status "backlog, todo, doing, done"
+        int position "orden en su columna"
+        uuid notebook_id FK "como mucho uno de los tres"
+        uuid material_id FK
+        uuid node_id FK
+        timestamptz completed_at "solo en done"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+```
+
 ### Fases futuras 🔜
 
 Repaso espaciado (flashcards) y búsqueda semántica (RAG). Cuelgan del material, igual que los artefactos.
@@ -434,6 +458,7 @@ erDiagram
 | (reparación de datos: URL de imágenes rotas al volver a leer un PDF) | `content` | ✅ | `1798100000000-relink-book-images` |
 | (índices de `artifacts` para varios laboratorios por capítulo, D14) | `content` | ✅ D14, iteración 1 | `1798200000000-labs` |
 | (tipos `translation`, `synthesis` y `digest` de `artifacts`, y sus tareas en `processing_jobs`, D15) | `content` | ✅ D15 | `1798300000000-chapter-texts` |
+| `todos` | `content` | ✅ D16 ([17](17-tareas.md)) | `1798400000000-todos` |
 | `flashcards`, `review_logs`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
@@ -529,6 +554,7 @@ Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Post
 | `job_processor` | `processing_jobs.processor` | `claude_code` · `worker_local` · `worker_api` | `JOB_PROCESSORS` |
 | `job_task` | `processing_jobs.task` | `format_and_summarize`, `extract_pdf_outline` (worker), `extract_pdf_text`, `summarize_book_chapter`, `translate_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes`, `generate_guiding_questions`, `propose_book_outline`, `translate_text`, `synthesize_text`, `digest_text`. Las que procesa un agente están en el catálogo de `task-catalog.ts` | `JOB_TASKS` |
 | `review_status` | `artifacts.review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | `REVIEW_STATUSES` |
+| `todo_status` | `todos.status` | `backlog` Backlog · `todo` Por hacer · `doing` Haciendo · `done` Hecho | `TODO_STATUSES` (`todo.contracts.ts`) |
 | `attachment_kind` | `attachments.kind` | `file` Archivo · `link` Enlace | `ATTACHMENT_KINDS` |
 | `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha · `notebook_summary` Resumen del cuaderno · `translation` Traducción · `synthesis` Síntesis a pedido · `digest` Resumen | `ARTIFACT_KINDS` |
 
@@ -582,6 +608,7 @@ Consultas frecuentes:
 - `materials (notebook_id, position)` y `materials (owner_id, roadmap_position) WHERE roadmap_position IS NOT NULL`: los materiales de un cuaderno y el roadmap.
 - `sources (material_id, checksum)` y `sources (status)`: contenido repetido y recursos pendientes.
 - `api_tokens (user_id, created_at)`: la lista de tokens en **Mi cuenta**.
+- `todos (owner_id, status, position)`: el tablero de tareas.
 - 🔜 `chunks` con índice HNSW sobre `embedding` cuando llegue la fase RAG.
 
 Borrados: borrar un cuaderno borra sus materiales y, en cascada, su estructura, recursos, trabajos y artefactos. Una plantilla en uso no se puede borrar (`ON DELETE RESTRICT`).

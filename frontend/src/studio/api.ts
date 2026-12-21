@@ -206,6 +206,27 @@ const query = (params: Record<string, string | undefined>) => {
   return q ? `?${q}` : ''
 }
 
+// ─── Tablero de tareas (D16) ──────────────────────────────────────────────────
+
+export const TODO_STATUSES = ['backlog', 'todo', 'doing', 'done'] as const
+export type TodoStatus = (typeof TODO_STATUSES)[number]
+/** Se envía completa: el enlace que no viene se quita. */
+export interface TodoInput {
+  title: string
+  description: string
+  status: TodoStatus
+  /** A qué se refiere: como mucho uno de los tres. */
+  notebookId: string | null
+  materialId: string | null
+  nodeId: string | null
+}
+export interface Todo extends TodoInput {
+  id: string
+  position: number
+  completedAt: string | null
+  createdAt: string
+}
+
 type Created = { id: string; code: string; notebookId: string; notebookSlug: string }
 
 // ─── El capítulo (D10) ────────────────────────────────────────────────────────
@@ -813,6 +834,14 @@ export const studioApi = {
   /** Restaura una versión: su contenido pasa a ser una versión nueva, aprobada. */
   restoreChapterVersion: (nodeId: string, kind: ChapterEditableKind, version: number) =>
     request<{ id: string; version: number; action: string }>(`/nodes/${nodeId}/artifacts/${kind}/versions/${version}/restore`, json('POST')),
+
+  // D16: tablero de tareas, cada columna en su orden.
+  todos: () => request<Todo[]>('/todos'),
+  createTodo: (body: TodoInput) => request<Todo>('/todos', json('POST', body)),
+  updateTodo: (id: string, body: TodoInput) => request<Todo>(`/todos/${id}`, json('PUT', body)),
+  /** Deja la tarea en esa columna, delante de `beforeId` (null: al final). */
+  moveTodo: (id: string, status: TodoStatus, beforeId: string | null) => request<Todo>(`/todos/${id}/move`, json('POST', { status, beforeId })),
+  deleteTodo: (id: string) => request<void>(`/todos/${id}`, json('DELETE')),
 
   // D11-a: leído y tiempo de lectura.
   startReading: (nodeId: string) => request<ReadingSession>(`/nodes/${nodeId}/reading-sessions`, json('POST')),

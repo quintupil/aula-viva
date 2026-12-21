@@ -94,6 +94,7 @@ La fase 3 ya está cerrada: los capítulos se pueden procesar directo en la app 
 | D11 | ¿Cómo se ve el avance? | ✅ **Capítulo leído, tiempo de lectura y el roadmap como visor**. Ver [12](12-visor-de-avance.md). | 2026-12-10 |
 | D12 | ¿Cómo se trabajan los libros en PDF? | ✅ **Worker, estructura propuesta y confirmada, y capítulos traducidos**. Ver [13](13-libros-pdf.md). | 2026-12-10 y 2026-12-11 |
 | D13 | ¿Cómo se mide lo aprendido? | ✅ **Banco de preguntas, recetas, pruebas y dominio por concepto**. Ver [14](14-pruebas-y-dominio.md). | 2026-12-11 |
+| D16 | ¿Dónde se anota lo que hay por hacer? | ✅ **Tablero de tareas** con Backlog, Por hacer, Haciendo y Hecho, enlazadas a un cuaderno, material o capítulo. Ver [17](17-tareas.md). | 2026-12-21 |
 | D7 | ¿Idioma de los enums? | ✅ **Inglés en código y base de datos**, etiquetas en español en la interfaz (mapas `*_LABELS` de `content.contracts.ts`). | 2026-12-09 |
 
 ### Abiertas

@@ -169,6 +169,9 @@ export function NotebookPage() {
               </p>
             </div>
             <span className="flex gap-2">
+              <Link to={`/tareas?cuaderno=${notebook.id}`} className={secondaryButton}>
+                📋 Agregar a tareas
+              </Link>
               <button type="button" className={secondaryButton} onClick={() => setEditing(true)}>
                 Editar cuaderno
               </button>

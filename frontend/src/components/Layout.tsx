@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useParams } from 'react-router'
+import { Link, NavLink, Outlet, useMatch, useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import {
   type Course,
@@ -103,6 +103,9 @@ function Sidebar() {
       >
         Inicio
       </NavLink>
+      <NavLink to="/tareas" className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
+        📋 Tareas
+      </NavLink>
       <NavLink to="/cola" className={({ isActive }) => linkClass(isActive, 'text-sm font-medium')}>
         ⏳ Cola de trabajos
       </NavLink>
@@ -159,6 +162,8 @@ function Sidebar() {
 
 export function Layout() {
   const { user, logout } = useAuth()
+  // El tablero de tareas tiene cuatro columnas: usa todo el ancho.
+  const wide = useMatch('/tareas') !== null
   // menuOpen: menú deslizante en móvil. desktopOpen: menú fijo en pantallas grandes (se recuerda entre visitas).
   const [menuOpen, setMenuOpen] = useState(false)
   const [desktopOpen, setDesktopOpen] = useState(() => localStorage.getItem('sidebar-desktop-open') !== 'false')
@@ -219,7 +224,7 @@ export function Layout() {
         </aside>
         <SidebarToggle open={desktopOpen} onToggle={() => setDesktopOpen((open) => !open)} />
         <main className="min-w-0 flex-1 px-4 py-8 sm:px-8">
-          <div className={`mx-auto ${desktopOpen ? 'max-w-4xl' : 'max-w-6xl'}`}>
+          <div className={`mx-auto ${wide ? 'max-w-screen-2xl' : desktopOpen ? 'max-w-4xl' : 'max-w-6xl'}`}>
             <Outlet />
           </div>
         </main>

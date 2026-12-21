@@ -5,6 +5,7 @@
  */
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import type { SourceMetadata } from '../contracts/book.contracts.js';
+import type { TodoStatus } from '../contracts/todo.contracts.js';
 import type {
   ArtifactKind,
   AttachmentKind,
@@ -385,7 +386,25 @@ export class QuizSessionItem {
   @Column({ name: 'time_spent_ms', type: 'integer', nullable: true }) timeSpentMs: number | null;
 }
 
+/** Tarea del tablero (D16). Se refiere, como mucho, a un cuaderno, un material o un capítulo. */
+@Entity('todos')
+export class Todo {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ name: 'owner_id', type: 'uuid' }) ownerId: string;
+  @Column({ type: 'varchar', length: 200 }) title: string;
+  @Column({ type: 'text', default: '' }) description: string;
+  @Column({ type: 'varchar', length: 20, default: 'backlog' }) status: TodoStatus;
+  @Column({ type: 'integer', default: 0 }) position: number;
+  @Column({ name: 'notebook_id', type: 'uuid', nullable: true }) notebookId: string | null;
+  @Column({ name: 'material_id', type: 'uuid', nullable: true }) materialId: string | null;
+  @Column({ name: 'node_id', type: 'uuid', nullable: true }) nodeId: string | null;
+  @Column({ name: 'completed_at', type: 'timestamptz', nullable: true }) completedAt: Date | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
 export const CONTENT_ENTITIES = [
+  Todo,
   QuizBlueprint,
   QuizSession,
   QuizSessionItem,

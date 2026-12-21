@@ -134,6 +134,12 @@ export const ContentPatterns = {
   quizAnswer: 'content.quiz.answer',
   quizSubmit: 'content.quiz.submit',
   quizRepeat: 'content.quiz.repeat',
+  // D16: tablero de tareas de la persona (no son los trabajos de la cola).
+  todosList: 'content.todos.list',
+  todoCreate: 'content.todos.create',
+  todoUpdate: 'content.todos.update',
+  todoMove: 'content.todos.move',
+  todoDelete: 'content.todos.delete',
 } as const;
 
 /** Todo mensaje a content-service lleva el dueño: el gateway lo toma de la sesión, nunca del cliente. */

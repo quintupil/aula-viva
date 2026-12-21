@@ -42,6 +42,9 @@ import { GuidingQuestionsKeepSource1798000000000 } from './migrations/1798000000
 import { RelinkBookImages1798100000000 } from './migrations/1798100000000-relink-book-images.js';
 import { Labs1798200000000 } from './migrations/1798200000000-labs.js';
 import { ChapterTexts1798300000000 } from './migrations/1798300000000-chapter-texts.js';
+import { Todos1798400000000 } from './migrations/1798400000000-todos.js';
+import { TodoController } from './todo/todo.controller.js';
+import { TodoService } from './todo/todo.service.js';
 import { QuestionBankService, QuestionEditService } from './study/question-bank.service.js';
 import { QuizService } from './study/quiz.service.js';
 import { StudyController } from './study/study.controller.js';
@@ -83,6 +86,7 @@ import { StudyController } from './study/study.controller.js';
           RelinkBookImages1798100000000,
           Labs1798200000000,
           ChapterTexts1798300000000,
+          Todos1798400000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,
@@ -93,7 +97,7 @@ import { StudyController } from './study/study.controller.js';
       },
     }),
   ],
-  controllers: [HealthController, CatalogController, StudioController, ProcessingController, BookController, StudyController],
+  controllers: [HealthController, CatalogController, StudioController, ProcessingController, BookController, StudyController, TodoController],
   providers: [
     CatalogService,
     ImportService,
@@ -114,6 +118,7 @@ import { StudyController } from './study/study.controller.js';
     QuestionBankService,
     QuestionEditService,
     QuizService,
+    TodoService,
   ],
 })
 export class ContentServiceModule {}
