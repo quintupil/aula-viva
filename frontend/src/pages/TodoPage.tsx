@@ -1,14 +1,17 @@
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card } from '../components/ui'
-import { notebooks, useCatalogVersion } from '../content'
+import { notebooks, roadmap, useCatalogVersion } from '../content'
 import { errorMessage, studioApi, type Todo, TODO_STATUSES, type TodoStatus } from '../studio/api'
-import { countTodos, dropInGroups, groupTodos, indexTargets, NO_TARGET, targetKey, TODO_COLUMNS, type TodoRow, todoRows, type TodoTarget } from '../studio/todos'
+import { countTodos, dropInGroups, groupTodos, indexTargets, NO_TARGET, targetKey, TODO_COLUMNS, type TodoRow, todoRows, type TodoTarget, unstartedNotebooks, type UnstartedRow } from '../studio/todos'
 import { inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../studio/ui'
 import { TodoForm, type TodoFormState } from './TodoForm'
 
 /** En Hecho se muestran las últimas (un grupo cuenta como una); el resto, a pedido. */
 const DONE_VISIBLE = 10
+
+/** Si se muestran los cuadernos sin empezar; se recuerda en este navegador. */
+const UNSTARTED_KEY = 'todos-show-unstarted'
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -30,7 +33,8 @@ function moved(todos: Todo[], ids: string[], status: TodoStatus, beforeId: strin
  * columnas o como tabla (`?vista=tabla`). Se arrastra de un estado a otro o dentro del mismo; el
  * selector de cada tarea cambia el estado sin arrastrar (teclado y teléfono). Las tareas de un mismo
  * material se juntan en un grupo plegable, por sección, que se mueve y se borra entero
- * (`?agrupar=no` las muestra sueltas). `?de=` y `?curso=` filtran por cuaderno y material. `?cuaderno=`,
+ * (`?agrupar=no` las muestra sueltas). Al final del Backlog se sugieren los cuadernos con materiales
+ * sin empezar, que se pueden ocultar; al arrastrarlos se crea su tarea. `?de=` y `?curso=` filtran por cuaderno y material. `?cuaderno=`,
  * `?material=` (con `&seccion=`, sus capítulos marcados) y `?capitulo=` abren el formulario con ese enlace puesto.
  */
 export function TodoPage() {
@@ -49,6 +53,11 @@ export function TodoPage() {
     return targetKey(target) ? { id: null, title: '', description: '', status: 'backlog', target, section: params.get('seccion') } : null
   })
   const [dragIds, setDragIds] = useState<string[] | null>(null)
+  /** Lo que se arrastra es una sugerencia (con `dragIds` vacío): al soltarla se crea la tarea. */
+  const [dragNew, setDragNew] = useState<UnstartedRow | null>(null)
+  /** Sugerencias cuya tarea se está creando. */
+  const [adding, setAdding] = useState<ReadonlySet<string>>(new Set())
+  const [showUnstarted, setShowUnstarted] = useState(() => localStorage.getItem(UNSTARTED_KEY) !== 'false')
   /** Grupos que la persona abrió o cerró; los demás, según el caso. */
   const [openGroups, setOpenGroups] = useState<ReadonlyMap<string, boolean>>(new Map())
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
@@ -118,6 +127,34 @@ export function TodoPage() {
     return { status, ...TODO_COLUMNS[status], total: all.length, rows, hidden: all.length - countTodos(entries), isOver: over?.status === status }
   })
 
+  const unstarted = unstartedNotebooks(catalog, roadmap, todos ?? [], targetOf)
+    .filter((n) => !notebookFilter || n.notebook.target.notebookId === notebookFilter)
+    .filter((n) => !materialFilter || n.materials.some((m) => m.target.materialId === materialFilter))
+  const unstartedRows = (showUnstarted ? unstarted : [])
+    .flatMap((n) => [n.notebook, ...(openGroups.get(n.notebook.key) ? n.materials : [])])
+    .filter((r) => !adding.has(r.key))
+  const toggleUnstarted = (show: boolean) => {
+    setShowUnstarted(show)
+    localStorage.setItem(UNSTARTED_KEY, String(show))
+  }
+
+  /** Convierte una sugerencia en tarea. */
+  const addUnstarted = (row: UnstartedRow, status: TodoStatus, beforeId: string | null) => {
+    setError(null)
+    setAdding((keys) => new Set(keys).add(row.key))
+    queue.current = queue.current.then(async () => {
+      try {
+        const todo = await studioApi.createTodo({ title: row.title.slice(0, 200), description: '', status, ...row.target })
+        if (beforeId) await studioApi.moveTodo(todo.id, status, beforeId)
+        setAnnouncement(`«${row.title}» → ${TODO_COLUMNS[status].label}.`)
+      } catch (e) {
+        setError(`No se pudo agregar «${row.title}»: ${errorMessage(e)}`)
+      }
+      await load()
+      setAdding((keys) => new Set([...keys].filter((k) => k !== row.key)))
+    })
+  }
+
   const move = (asked: string[], status: TodoStatus, beforeId: string | null) => {
     if (beforeId && asked.includes(beforeId)) return
     const moving = asked.flatMap((id) => todos?.find((t) => t.id === id) ?? []).filter((t) => status !== 'done' || t.status !== 'done')
@@ -162,6 +199,7 @@ export function TodoPage() {
 
   const stopDragging = () => {
     setDragIds(null)
+    setDragNew(null)
     setOver(null)
   }
 
@@ -175,7 +213,10 @@ export function TodoPage() {
 
   const zoneProps = (status: TodoStatus) => {
     const onZone = (e: DragEvent) => {
-      if (dragIds) accept(e, status, null)
+      if (!dragIds) return
+      // Una sugerencia ya se ve en el Backlog: ahí solo se agrega si se suelta entre las tareas.
+      if (dragNew && (status === 'backlog' || status === 'done')) setOver(null)
+      else accept(e, status, null)
     }
     return {
       onDragEnter: onZone,
@@ -186,7 +227,9 @@ export function TodoPage() {
       onDrop: (e: DragEvent) => {
         if (!dragIds) return
         e.preventDefault()
-        move(dragIds, status, over?.status === status ? over.beforeId : null)
+        const before = over?.status === status ? over.beforeId : null
+        if (!dragNew) move(dragIds, status, before)
+        else if (status !== 'done' && (status !== 'backlog' || before)) addUnstarted(dragNew, status, before)
         stopDragging()
       },
     }
@@ -290,6 +333,59 @@ export function TodoPage() {
       </div>
     )
   }
+  const unstartedProps = (row: UnstartedRow) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('text/plain', row.title)
+      setDragIds([])
+      setDragNew(row)
+    },
+    onDragEnd: stopDragging,
+  })
+  const unstartedTitle = (row: UnstartedRow) => {
+    const target = targets.get(row.key)
+    const open = openGroups.get(row.key) ?? false
+    return (
+      <div className="min-w-0 text-sm">
+        {row.level === 0 ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpenGroups((groups) => new Map(groups).set(row.key, !open))}
+            className="max-w-full text-left font-medium wrap-anywhere hover:text-indigo-600 dark:hover:text-indigo-400"
+          >
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span> 📓 {row.title}{' '}
+            <span className="font-normal text-slate-500">({row.count === 1 ? '1 material' : `${row.count} materiales`})</span>
+          </button>
+        ) : (
+          <span className="wrap-anywhere">{row.title}</span>
+        )}
+        {target && row.level === 0 && (
+          <Link draggable={false} to={target.to} aria-label={`Abrir ${row.title}`} className="block text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+            Abrir
+          </Link>
+        )}
+      </div>
+    )
+  }
+  const unstartedSelect = (row: UnstartedRow) => (
+    <select
+      aria-label={`Agregar «${row.title}» a las tareas`}
+      value=""
+      onChange={(e) => addUnstarted(row, e.target.value as TodoStatus, null)}
+      className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+    >
+      <option value="" disabled>
+        Agregar a…
+      </option>
+      {TODO_STATUSES.filter((s) => s !== 'done').map((s) => (
+        <option key={s} value={s}>
+          {TODO_COLUMNS[s].label}
+        </option>
+      ))}
+    </select>
+  )
   const heading = (g: (typeof groups)[number]) => (
     <span className="flex items-center justify-between">
       <span>
@@ -301,7 +397,7 @@ export function TodoPage() {
     </span>
   )
   const footer = (g: (typeof groups)[number]) =>
-    g.total === 0 ? (
+    g.total === 0 && g.status === 'backlog' && unstartedRows.length > 0 ? null : g.total === 0 ? (
       <p className="py-3 text-center text-xs text-slate-400">{notebookFilter || materialFilter ? 'Nada con este filtro.' : g.empty}</p>
     ) : g.hidden > 0 ? (
       <button type="button" className={`${smallButton} w-full text-slate-500`} onClick={() => setShowAllDone(true)}>
@@ -364,6 +460,12 @@ export function TodoPage() {
             <option value="">Material y sección</option>
             <option value="no">Nada</option>
           </select>
+        </label>
+        <label className="flex items-center gap-2" title="Los muestra u oculta al final del Backlog">
+          <input type="checkbox" checked={showUnstarted} onChange={(e) => toggleUnstarted(e.target.checked)} />
+          <span>
+            Cuadernos sin empezar <span className="text-slate-500">({unstarted.length})</span>
+          </span>
         </label>
       </div>
 
@@ -447,7 +549,21 @@ export function TodoPage() {
                     </td>
                   </tr>
                 ))}
-                {(g.total === 0 || g.hidden > 0) && (
+                {g.status === 'backlog' &&
+                  unstartedRows.map((row) => (
+                    <tr
+                      key={row.key}
+                      {...unstartedProps(row)}
+                      className={`cursor-grab border-t border-dashed border-slate-300 align-top dark:border-slate-700 ${dragNew?.key === row.key ? 'opacity-40' : ''}`}
+                    >
+                      <td className={`py-2 pr-4 ${['pl-4', 'pl-10'][row.level]}`} colSpan={2}>
+                        {unstartedTitle(row)}
+                      </td>
+                      <td className="px-4 py-2">{unstartedSelect(row)}</td>
+                      <td className="px-4 py-2 text-xs whitespace-nowrap text-slate-500">Sin empezar</td>
+                    </tr>
+                  ))}
+                {((g.total === 0 && footer(g)) || g.hidden > 0) && (
                   <tr>
                     <td colSpan={4} className="px-4 py-1">
                       {footer(g)}
@@ -499,6 +615,25 @@ export function TodoPage() {
                 ))}
               </ul>
               {footer(g)}
+              {g.status === 'backlog' && unstartedRows.length > 0 && (
+                <div className={g.total > 0 ? 'mt-4' : ''}>
+                  <h3 className="mb-2 text-xs font-medium text-slate-500">Cuadernos sin empezar</h3>
+                  <ul className="space-y-2">
+                    {unstartedRows.map((row) => (
+                      <li
+                        key={row.key}
+                        {...unstartedProps(row)}
+                        className={`cursor-grab space-y-2 rounded-lg border border-dashed border-slate-300 p-3 active:cursor-grabbing dark:border-slate-600 ${['', 'ml-3'][row.level]} ${
+                          dragNew?.key === row.key ? 'opacity-40' : ''
+                        }`}
+                      >
+                        {unstartedTitle(row)}
+                        {unstartedSelect(row)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           ))}
         </div>

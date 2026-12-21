@@ -1,4 +1,4 @@
-import { coursePath, type Course, type Notebook, notebookPath } from '../content'
+import { coursePath, type Course, type Notebook, notebookPath, type RoadmapEntry } from '../content'
 import type { Todo, TodoStatus } from './api'
 
 /** Columnas del tablero de tareas (D16), con su presentación. */
@@ -80,6 +80,54 @@ export function indexTargets(notebooks: Notebook[]): Map<string, TodoTarget> {
     }
   }
   return index
+}
+
+// ─── Cuadernos con materiales sin empezar ─────────────────────────────────────
+
+/** Sugerencia del Backlog: un cuaderno o, con `level` 1, uno de sus materiales. No es una tarea guardada. */
+export interface UnstartedRow {
+  key: string
+  level: 0 | 1
+  title: string
+  target: TodoTargetIds
+  /** Del cuaderno: cuántos materiales tiene sin empezar. */
+  count: number
+}
+
+/**
+ * Los cuadernos con materiales sin empezar, cada uno con esos materiales. «Sin empezar» es lo mismo
+ * que en el Roadmap: estado «pendiente» (el de su fila o, si no está en el Roadmap, el del material).
+ * Se omite lo que ya tiene una tarea sin terminar, porque ya está en el tablero. Una tarea enlazada al
+ * cuaderno puede ser sobre cualquier cosa suya: solo cuenta para lo que se llama igual que ella.
+ */
+export function unstartedNotebooks(
+  notebooks: Notebook[],
+  roadmap: RoadmapEntry[],
+  todos: Todo[],
+  targetOf: (todo: Todo) => TodoTarget | undefined,
+): { notebook: UnstartedRow; materials: UnstartedRow[] }[] {
+  const rowStatus = new Map(roadmap.map((r) => [r.id, r.status]))
+  const isPending = (id: string, own: string) => (rowStatus.get(id) || own).trim().toLowerCase() === 'pendiente'
+  const open = todos.filter((t) => t.status !== 'done')
+  const named = new Set(open.filter((t) => t.notebookId).map((t) => `${t.notebookId}:${t.title}`))
+  const isNamed = (notebookId: string, title: string) => named.has(`${notebookId}:${title.trim().slice(0, 200)}`)
+  const busyMaterials = new Set(open.map((t) => targetOf(t)?.material?.id))
+  return notebooks
+    .filter((n) => !isNamed(n.id, n.title))
+    .map((n) => {
+      const materials = [
+        ...n.materials.filter((m) => isPending(m.materialId, m.status)).map((m) => ({ id: m.materialId, title: m.title })),
+        ...n.planned.filter((p) => isPending(p.id, 'pendiente')),
+      ]
+        .filter((m) => !busyMaterials.has(m.id) && !isNamed(n.id, m.title))
+        .map((m): UnstartedRow => {
+          const target = { ...NO_TARGET, materialId: m.id }
+          return { key: targetKey(target), level: 1, title: m.title, target, count: 0 }
+        })
+      const target = { ...NO_TARGET, notebookId: n.id }
+      return { notebook: { key: targetKey(target), level: 0 as const, title: n.title, target, count: materials.length }, materials }
+    })
+    .filter((n) => n.materials.length > 0)
 }
 
 // ─── Agrupar una columna por material y sección ───────────────────────────────
