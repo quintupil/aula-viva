@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Breadcrumbs, Card } from '../components/ui'
 import { notebooks, useCatalogVersion } from '../content'
 import { errorMessage, studioApi, type Todo, TODO_STATUSES, type TodoStatus } from '../studio/api'
-import { countTodos, groupTodos, indexTargets, NO_TARGET, targetKey, TODO_COLUMNS, type TodoRow, todoRows, type TodoTarget } from '../studio/todos'
+import { countTodos, dropInGroups, groupTodos, indexTargets, NO_TARGET, targetKey, TODO_COLUMNS, type TodoRow, todoRows, type TodoTarget } from '../studio/todos'
 import { inputClass, Notice, primaryButton, secondaryButton, smallButton } from '../studio/ui'
 import { TodoForm, type TodoFormState } from './TodoForm'
 
@@ -122,9 +122,12 @@ export function TodoPage() {
     if (beforeId && asked.includes(beforeId)) return
     const moving = asked.flatMap((id) => todos?.find((t) => t.id === id) ?? []).filter((t) => status !== 'done' || t.status !== 'done')
     if (moving.length === 0) return
-    const ids = moving.map((t) => t.id)
     const what = moving.length === 1 ? `«${moving[0].title}»` : `${moving.length} tareas`
-    const before = status === 'done' ? null : beforeId
+    // Hecho se ordena por fecha, no por posición.
+    const { ids, beforeId: before } =
+      status === 'done' || !grouped
+        ? { ids: moving.map((t) => t.id), beforeId: status === 'done' ? null : beforeId }
+        : dropInGroups((todos ?? []).filter((t) => t.status === status), targetOf, moving, beforeId)
     setError(null)
     setTodos((list) => list && moved(list, ids, status, before))
     if (moving.some((t) => t.status !== status)) setAnnouncement(`${what} → ${TODO_COLUMNS[status].label}.`)

@@ -123,6 +123,38 @@ export function groupTodos(todos: Todo[], targetOf: (todo: Todo) => TodoTarget |
   })
 }
 
+/** Lo que acepta el servidor en un movimiento (`TodoIdsDto`). */
+const MAX_MOVE = 1000
+
+/**
+ * Qué enviar al soltar `moving` delante de `beforeId` en una columna agrupada. Un grupo muestra juntas
+ * tareas que en la columna pueden estar separadas por otras, y entonces moverlas sin más puede no
+ * dejarlas donde se soltaron. En ese caso se envía el orden que se ve, solo del tramo que cambia.
+ */
+export function dropInGroups(
+  column: Todo[],
+  targetOf: (todo: Todo) => TodoTarget | undefined,
+  moving: Todo[],
+  beforeId: string | null,
+): { ids: string[]; beforeId: string | null } {
+  const plain = { ids: moving.map((t) => t.id), beforeId }
+  const shown = (list: Todo[]) => groupTodos(list, targetOf, true).flatMap(entryTodos)
+  const drop = (list: Todo[]) => {
+    const rest = list.filter((t) => !plain.ids.includes(t.id))
+    const at = rest.findIndex((t) => t.id === beforeId)
+    return at < 0 ? [...rest, ...moving] : [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+  }
+  const wanted = shown(drop(shown(column)))
+  if (shown(drop(column)).every((t, i) => t === wanted[i])) return plain
+
+  let start = 0
+  while (wanted[start] === column[start]) start++
+  let end = 0
+  while (wanted.at(-1 - end) === column.at(-1 - end)) end++
+  const ids = wanted.slice(start, wanted.length - end).map((t) => t.id)
+  return ids.length > MAX_MOVE ? plain : { ids, beforeId: wanted[wanted.length - end]?.id ?? null }
+}
+
 /**
  * Una fila visible del tablero o de la tabla: la cabecera de un grupo o una tarea. `ids` es lo que
  * se arrastra; `nextId`, la tarea que sigue a la fila entera (con lo que tenga plegado).
