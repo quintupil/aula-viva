@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/frontend/scripts/validar-contenido.ts\" --hook",
+            "timeout": 30,
+            "statusMessage": "Validando formato de las notas para la app"
+          }
+        ]
+      }
+    ]
+  }
+}

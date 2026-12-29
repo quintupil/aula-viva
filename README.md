@@ -114,13 +114,13 @@ Diseño en `doc/as-to-be/14-pruebas-y-dominio.md`.
 
 ## Procesar la cola con Claude Code (fase 3)
 
-Claude Code procesa los trabajos en cola por **MCP**: el api-gateway expone un servidor MCP en `http://localhost:3000/mcp` (fuera del prefijo `/api`) con las herramientas `aula_listar_pendientes`, `aula_tomar_trabajo`, `aula_leer_texto`, `aula_guardar_artefacto`, `aula_proponer_estructura`, `aula_guardar_preguntas`, `aula_completar_trabajo`, `aula_reportar_error` y `aula_renovar_lease`. La skill `aula-procesar` (en `../.claude/skills/`) las usa con las reglas del **catálogo de tareas** (`backend/src/content-service/processing/task-catalog.ts`), que `aula_tomar_trabajo` entrega junto con el texto.
+Claude Code procesa los trabajos en cola por **MCP**: el api-gateway expone un servidor MCP en `http://localhost:3000/mcp` (fuera del prefijo `/api`) con las herramientas `aula_listar_pendientes`, `aula_tomar_trabajo`, `aula_leer_texto`, `aula_guardar_artefacto`, `aula_proponer_estructura`, `aula_guardar_preguntas`, `aula_completar_trabajo`, `aula_reportar_error` y `aula_renovar_lease`. La skill `aula-procesar` (en `.claude/skills/`) las usa con las reglas del **catálogo de tareas** (`backend/src/content-service/processing/task-catalog.ts`), que `aula_tomar_trabajo` entrega junto con el texto.
 
 1. En **Mi cuenta › Tokens de API**, crea un token con el permiso «Procesar la cola por MCP» (`jobs:process`). Se muestra una sola vez, junto con el comando para registrarlo:
    ```bash
    claude mcp add --transport http aula-viva http://localhost:3000/mcp --header "Authorization: Bearer aula_..."
    ```
-2. Reinicia Claude Code desde la raíz `01-udemy-v1` y escribe `/aula-procesar` (o `/aula-procesar UD-002-...`).
+2. Reinicia Claude Code desde `app-doc-curso/` y escribe `/aula-procesar` (o `/aula-procesar UD-002-...`).
 3. Cada trabajo pasa a **Tomado** (con un lease de `JOB_LEASE_SECONDS`, 15 minutos por omisión). En un curso, guarda la transcripción formateada y la síntesis en borrador y queda **Completado**; el recurso, **Por revisar**. La síntesis ya se ve como módulo del curso; apruébala o edítala en **Revisión**.
 
 Si Claude Code se cierra a mitad, el lease vence y el trabajo vuelve solo a la cola (al tercer intento queda fallido). Los permisos de un token son `jobs:process` (solo `/mcp`), `content:read` (GET de la API) y `content:write` (el resto de la API). La CLI acepta `AULA_TOKEN` en lugar de `AULA_EMAIL` y `AULA_PASSWORD`. Los tokens se gestionan solo con la sesión del navegador.

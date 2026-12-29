@@ -263,7 +263,7 @@ function runHook() {
   const lines: string[] = []
   lines.push(`validar-contenido: ${target.course ?? target.category} tiene problemas de formato para la app web:`)
   printReport(relevant, (line) => lines.push(line))
-  lines.push('Corrígelos si los causó esta edición (formato en .claude/skills/publicar-curso/SKILL.md).')
+  lines.push('Corrígelos si los causó esta edición (formato en app-doc-curso/.claude/skills/publicar-curso/SKILL.md).')
   process.stderr.write(lines.join('\n') + '\n')
   process.exit(2)
 }

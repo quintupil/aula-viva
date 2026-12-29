@@ -19,7 +19,7 @@ Navegador ── React + Vite (:5173) ──/api (proxy)──▶ api-gateway (N
 Claude Code (skill aula-procesar) ──/mcp (MCP, token de API)──▶ api-gateway
 ```
 
-El directorio padre tiene su propio `CLAUDE.md`, con las skills (`publicar-curso`, `procesar-capitulo`, `aula-procesar`) y el hook de validación, que solo se cargan si Claude Code se abre desde la raíz `01-udemy-v1`. Esta carpeta es un repositorio git (rama `main`); la raíz no lo es.
+Las skills `publicar-curso`, `procesar-capitulo` y `aula-procesar` están en `.claude/skills/`: abre Claude Code desde esta carpeta para usarlas. El hook que valida las notas después de cada edición está en `.claude/settings.json`; el directorio padre tiene su propio `CLAUDE.md` y una copia del hook, para cuando Claude Code se abre desde la raíz `01-udemy-v1`. Esta carpeta es un repositorio git (rama `main`); la raíz no lo es.
 
 ## Documentación
 

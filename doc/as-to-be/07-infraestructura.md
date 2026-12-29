@@ -108,7 +108,7 @@ claude mcp add --transport http aula-viva http://localhost:3000/mcp \
   --header "Authorization: Bearer aula_<id>_<secreto>"
 ```
 
-La skill `aula-procesar` vive en la raíz de las notas (`01-udemy-v1/.claude/skills/aula-procesar/SKILL.md`) y usa solo herramientas `aula_*`. El endpoint `/mcp` queda fuera del prefijo `/api`, así que no pasa por el proxy de Vite: Claude Code llama directo al gateway.
+La skill `aula-procesar` vive en este repositorio (`.claude/skills/aula-procesar/SKILL.md`) y usa solo herramientas `aula_*`. El endpoint `/mcp` queda fuera del prefijo `/api`, así que no pasa por el proxy de Vite: Claude Code llama directo al gateway.
 
 ## Respaldo
 
