@@ -146,7 +146,7 @@ export class ChapterService {
             kind,
             slug: current?.slug ?? node.slug,
             // La síntesis lleva el título del capítulo (como en la migración y en la cola).
-            title: current?.title ?? (['summary', 'translation', 'synthesis', 'digest'].includes(kind) ? node.title : artifactTitle(undefined, text, node.title)),
+            title: current?.title ?? (['summary', 'formatted_text', 'translation', 'synthesis', 'digest'].includes(kind) ? node.title : artifactTitle(undefined, text, node.title)),
             contentMd: text,
             contentJson: contentJson ?? carryTranslation(current?.contentJson ?? null, current?.contentMd ?? '', text),
             version: (current?.version ?? 0) + 1,

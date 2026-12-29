@@ -1139,7 +1139,7 @@
           }
         },
         {
-          "name": "Pedir traducción, síntesis o resumen",
+          "name": "Pedir texto formateado, traducción, síntesis o resumen (formatted_text, translation, synthesis, digest)",
           "request": {
             "method": "POST",
             "header": [

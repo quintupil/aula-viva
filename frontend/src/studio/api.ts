@@ -42,6 +42,7 @@ export const JOB_TASK_LABELS: Record<string, string> = {
   translate_text: 'Traducir el texto',
   synthesize_text: 'Sintetizar el texto',
   digest_text: 'Resumir el texto',
+  format_text: 'Formatear el texto',
 }
 
 export type SourceKind = 'transcript' | 'markdown' | 'pdf' | 'url' | 'text'
@@ -232,7 +233,7 @@ type Created = { id: string; code: string; notebookId: string; notebookSlug: str
 // ─── El capítulo (D10) ────────────────────────────────────────────────────────
 
 /** Textos que se piden a Claude Code desde el texto del capítulo (D15). */
-export type TextKind = 'translation' | 'synthesis' | 'digest'
+export type TextKind = 'formatted_text' | 'translation' | 'synthesis' | 'digest'
 export type TextBase = 'text' | 'original'
 export type ChapterEditableKind = 'summary' | 'formatted_transcript' | 'guiding_questions' | TextKind
 

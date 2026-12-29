@@ -8,9 +8,17 @@ import { CompareTexts } from './CompareTexts'
 
 const POLL_MS = 15_000
 
-type View = 'texto' | 'traduccion' | 'sintesis' | 'resumen' | 'comparar'
+type View = 'texto' | 'formateado' | 'traduccion' | 'sintesis' | 'resumen' | 'comparar'
 
 const TEXTS: Record<TextKind, { view: View; label: string; icon: string; verb: string; again: string; about: string }> = {
+  formatted_text: {
+    view: 'formateado',
+    label: 'Texto formateado',
+    icon: '✨',
+    verb: 'Pedir el formateo',
+    again: 'Volver a formatear',
+    about: 'El mismo texto en su idioma, con la puntuación corregida, en párrafos y sin muletillas ni repeticiones. No resume ni cambia lo que se dijo.',
+  },
   translation: {
     view: 'traduccion',
     label: 'Traducción',
@@ -43,7 +51,7 @@ const thousands = (n: number) => n.toLocaleString('es')
 
 /**
  * Los textos del capítulo (D15): el que adaptas tú (`children`) y los que Claude Code hace desde él,
- * a pedido: traducción, síntesis y resumen, cada uno con su historial, más la comparación del
+ * a pedido: texto formateado, traducción, síntesis y resumen, cada uno con su historial, más la comparación del
  * original con su traducción. El elegido queda en la dirección (`?texto=`).
  */
 export function ChapterTexts({
@@ -162,7 +170,7 @@ export function ChapterTexts({
   )
 }
 
-/** La traducción, la síntesis o el resumen: pedirlo, esperarlo, revisarlo y leerlo. */
+/** El texto formateado, la traducción, la síntesis o el resumen: pedirlo, esperarlo, revisarlo y leerlo. */
 function RequestedText({
   nodeId,
   courseId,

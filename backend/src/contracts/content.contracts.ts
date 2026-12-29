@@ -251,6 +251,7 @@ export const ARTIFACT_KINDS = [
   'translation',
   'synthesis',
   'digest',
+  'formatted_text',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
@@ -285,6 +286,7 @@ export const JOB_TASKS = [
   'translate_text',
   'synthesize_text',
   'digest_text',
+  'format_text',
 ] as const;
 export type JobTask = (typeof JOB_TASKS)[number];
 export const JOB_TASK_LABELS = labels<JobTask>({
@@ -306,12 +308,14 @@ export const JOB_TASK_LABELS = labels<JobTask>({
   translate_text: 'Traducir el texto',
   synthesize_text: 'Sintetizar el texto',
   digest_text: 'Resumir el texto',
+  format_text: 'Formatear el texto',
 });
 
 /** Textos que se piden a Claude Code desde el texto de un capítulo (D15) y la tarea de cada uno. */
-export const TEXT_KINDS = ['translation', 'synthesis', 'digest'] as const satisfies readonly ArtifactKind[];
+export const TEXT_KINDS = ['formatted_text', 'translation', 'synthesis', 'digest'] as const satisfies readonly ArtifactKind[];
 export type TextKind = (typeof TEXT_KINDS)[number];
 export const TEXT_TASKS = {
+  formatted_text: 'format_text',
   translation: 'translate_text',
   synthesis: 'synthesize_text',
   digest: 'digest_text',

@@ -13,6 +13,7 @@ const KIND_LABELS: Record<string, string> = {
   overview: 'Ficha',
   guiding_questions: 'Preguntas guía',
   study_guide: 'Guía de estudio',
+  formatted_text: 'Texto formateado',
   translation: 'Traducción',
   synthesis: 'Síntesis',
   digest: 'Resumen',

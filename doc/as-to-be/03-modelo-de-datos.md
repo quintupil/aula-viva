@@ -459,6 +459,7 @@ erDiagram
 | (índices de `artifacts` para varios laboratorios por capítulo, D14) | `content` | ✅ D14, iteración 1 | `1798200000000-labs` |
 | (tipos `translation`, `synthesis` y `digest` de `artifacts`, y sus tareas en `processing_jobs`, D15) | `content` | ✅ D15 | `1798300000000-chapter-texts` |
 | `todos` | `content` | ✅ D16 ([17](17-tareas.md)) | `1798400000000-todos` |
+| (tipo `formatted_text` de `artifacts` y su tarea `format_text`, D15) | `content` | ✅ D15 | `1798500000000-formatted-text` |
 | `flashcards`, `review_logs`, `chunks` | `content` | 🔜 | — |
 
 La migración de la fase 2.5 convirtió cada cuaderno en **un cuaderno con un solo material** con el mismo `id`, renombró `notebook_id` a `material_id` en `outline_nodes`, `sources` y `processing_jobs`, y le dio a `artifacts` las dos columnas (`material_id` y `notebook_id`). En `notebooks` quedaron solo los campos del tema.
@@ -522,7 +523,7 @@ Un artefacto no se sobrescribe: cada cambio es una fila nueva con `version + 1` 
 - Solo las preguntas `approved` entran en las pruebas. Las genera `generate_quiz` en `draft`, con `job_id` para borrar los borradores si el trabajo se libera sin terminar.
 - `generate_quiz` y `generate_guiding_questions` **no cambian `sources.status`**, porque ese estado es el avance del capítulo.
 - Un `generate_quiz` de un capítulo sin recurso procesado no tiene `source_id`: `payload.artifactId` apunta a la versión del texto escrito (D14).
-- `translate_text`, `synthesize_text` y `digest_text` (D15) tampoco tienen `source_id`: `payload.from` es `text` (con `artifactId`) u `original` (con `sourceId`).
+- `format_text`, `translate_text`, `synthesize_text` y `digest_text` (D15) tampoco tienen `source_id`: `payload.from` es `text` (con `artifactId`) u `original` (con `sourceId`).
 - En una `translation`, `content_json` guarda qué párrafo calza con cuál; con `segments`, está a medias. Ver [16](16-textos-del-capitulo.md).
 - Descartar un borrador lo **borra**, junto con los conceptos en borrador que quedan sin preguntas. Una aprobada no se borra: se **retira** (`retired`) y sus respuestas siguen en la estadística.
 - Editar una pregunta sube `version` y recalcula `checksum`. No se agregan ni se quitan alternativas, porque las pruebas guardan sus ids. No queda historial de versiones: una prueba antigua muestra el texto nuevo.
@@ -552,11 +553,11 @@ Los enums se guardan como `varchar` con un `CHECK`, no como tipos `ENUM` de Post
 | `source_channel` | `sources.channel` | `web` · `filesystem` · `migration` Migración · `crawler` | `SOURCE_CHANNELS` |
 | `job_status` | `processing_jobs.status` | `queued` En cola · `claimed` Tomado · `completed` Completado · `failed` Fallido · `cancelled` Cancelado | `JOB_STATUSES` |
 | `job_processor` | `processing_jobs.processor` | `claude_code` · `worker_local` · `worker_api` | `JOB_PROCESSORS` |
-| `job_task` | `processing_jobs.task` | `format_and_summarize`, `extract_pdf_outline` (worker), `extract_pdf_text`, `summarize_book_chapter`, `translate_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes`, `generate_guiding_questions`, `propose_book_outline`, `translate_text`, `synthesize_text`, `digest_text`. Las que procesa un agente están en el catálogo de `task-catalog.ts` | `JOB_TASKS` |
+| `job_task` | `processing_jobs.task` | `format_and_summarize`, `extract_pdf_outline` (worker), `extract_pdf_text`, `summarize_book_chapter`, `translate_book_chapter`, `discover_docs`, `capture_doc_page`, `summarize_doc_page`, `generate_study_guide`, `generate_flashcards`, `generate_quiz`, `chunk_and_embed`, `detect_doc_changes`, `generate_guiding_questions`, `propose_book_outline`, `translate_text`, `synthesize_text`, `digest_text`, `format_text`. Las que procesa un agente están en el catálogo de `task-catalog.ts` | `JOB_TASKS` |
 | `review_status` | `artifacts.review_status` | `draft` Borrador · `approved` Aprobado · `discarded` Descartado | `REVIEW_STATUSES` |
 | `todo_status` | `todos.status` | `backlog` Backlog · `todo` Por hacer · `doing` Haciendo · `done` Hecho | `TODO_STATUSES` (`todo.contracts.ts`) |
 | `attachment_kind` | `attachments.kind` | `file` Archivo · `link` Enlace | `ATTACHMENT_KINDS` |
-| `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha · `notebook_summary` Resumen del cuaderno · `translation` Traducción · `synthesis` Síntesis a pedido · `digest` Resumen | `ARTIFACT_KINDS` |
+| `artifact_kind` | `artifacts.kind` | `formatted_transcript` Transcripción formateada · `summary` Síntesis · `study_guide` Guía de estudio · `guiding_questions` Preguntas guía · `glossary` Glosario · `mind_map` Mapa mental · `reading_plan` Plan de lectura · `lab` Laboratorio · `note` Nota · `overview` Ficha · `notebook_summary` Resumen del cuaderno · `translation` Traducción · `synthesis` Síntesis a pedido · `digest` Resumen · `formatted_text` Texto formateado | `ARTIFACT_KINDS` |
 
 Los del estudio están en `study.contracts.ts`:
 

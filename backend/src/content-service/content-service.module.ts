@@ -43,6 +43,7 @@ import { RelinkBookImages1798100000000 } from './migrations/1798100000000-relink
 import { Labs1798200000000 } from './migrations/1798200000000-labs.js';
 import { ChapterTexts1798300000000 } from './migrations/1798300000000-chapter-texts.js';
 import { Todos1798400000000 } from './migrations/1798400000000-todos.js';
+import { FormattedText1798500000000 } from './migrations/1798500000000-formatted-text.js';
 import { TodoController } from './todo/todo.controller.js';
 import { TodoService } from './todo/todo.service.js';
 import { QuestionBankService, QuestionEditService } from './study/question-bank.service.js';
@@ -87,6 +88,7 @@ import { StudyController } from './study/study.controller.js';
           Labs1798200000000,
           ChapterTexts1798300000000,
           Todos1798400000000,
+          FormattedText1798500000000,
         ],
         // Las corre initContentDataSource, después de crear el esquema.
         migrationsRun: false,

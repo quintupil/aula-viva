@@ -235,14 +235,14 @@ export class StudioController {
     return this.content.call<ChapterOriginalView>(P.chapterOriginal, user.id, { id });
   }
 
-  // ── Traducir, sintetizar y resumir a pedido (D15) ──
+  // ── Formatear, traducir, sintetizar y resumir a pedido (D15) ──
 
   @Get('nodes/:id/texts')
   chapterTexts(@CurrentUser() user: PublicUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.content.call<ChapterTextsView>(P.chapterTexts, user.id, { id });
   }
 
-  /** Pone en la cola `translation`, `synthesis` o `digest` para que lo procese Claude Code. */
+  /** Pone en la cola `formatted_text`, `translation`, `synthesis` o `digest` para que lo procese Claude Code. */
   @Post('nodes/:id/texts/:kind')
   requestChapterText(
     @CurrentUser() user: PublicUser,

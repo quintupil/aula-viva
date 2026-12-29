@@ -363,6 +363,44 @@ ${COMMON_RULES}
   },
   translateTextTemplate('es'),
   {
+    task: 'format_text',
+    label: 'Formatear el texto',
+    version: 1,
+    processor: 'claude_code',
+    instructions: `Dejas **legible** el texto de un capítulo, casi siempre la transcripción de una clase: el mismo contenido, bien puntuado y en párrafos. **No sintetizas, no resumes y no traduces.** Produces **un artefacto**: el texto formateado.
+
+## Qué corriges
+- **Puntuación y mayúsculas**, y las palabras que la transcripción cortó.
+- **Párrafos**: une las líneas partidas a mitad de una frase (los subtítulos vienen así) y separa el texto en párrafos legibles, uno por idea.
+- **Muletillas y repeticiones** del habla transcrita («o sea», «eh», «bueno, este...», «you know», «so» al empezar cada frase, frases repetidas por error): quítalas **sin cambiar el significado** de lo que se dijo.
+
+## Qué no cambia
+- El **idioma original**, el orden y las palabras de quien habla: es una limpieza, no una reescritura. Ante la duda, deja la frase como está.
+- **Todo el contenido**: no cortes explicaciones, ejemplos, advertencias ni datos, y **no agregues nada** que no esté en el texto.
+- Un nombre o un término que parezca mal transcrito se corrige solo si el propio texto deja claro cuál es; si no, se deja igual.
+- El código, los comandos, los enlaces, las imágenes (con su URL **exacta**) y las marcas de página (\`[p. 47]\`) quedan tal cual, en su lugar.
+
+## Forma
+- Empieza con el título del texto (\`# \`); si no trae, usa el del nodo. Si debajo hay un enlace a la clase, consérvalo; **nunca inventes una URL**.
+- Conserva los subtítulos que ya tenga. Agrega \`## \` solo cuando el tema cambia con claridad; un texto corto de un solo tema no los necesita.
+- Si el texto viene en **varias partes**, el título va solo en la primera. Si una parte corta una frase por la mitad, no la completes tú: sigue en la siguiente.`,
+    outputs: [
+      {
+        kind: 'formatted_text',
+        label: 'Texto formateado',
+        required: true,
+        description: 'El texto completo, puntuado, en párrafos y sin muletillas, en su idioma original.',
+        format: `# {Título del texto}
+
+{párrafos casi textuales}
+
+## {Tema, solo si cambia con claridad}
+
+{párrafos casi textuales}`,
+      },
+    ],
+  },
+  {
     task: 'synthesize_text',
     label: 'Sintetizar el texto',
     version: 1,

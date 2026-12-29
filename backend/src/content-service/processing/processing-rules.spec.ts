@@ -67,6 +67,7 @@ describe('processing-rules', () => {
     expect([...AGENT_TASKS].sort()).toEqual([
       'digest_text',
       'format_and_summarize',
+      'format_text',
       'generate_guiding_questions',
       'generate_quiz',
       'generate_study_guide',
@@ -89,6 +90,14 @@ describe('processing-rules', () => {
     const en = translateTextTemplate('en');
     expect(en.instructions).toContain('Traduces al **inglés**');
     expect(JSON.stringify(en)).not.toContain('en español');
+  });
+
+  it('D15: format_text limpia el texto en su idioma, sin pedir que se escriba en español', () => {
+    const format = taskTemplate('format_text')!;
+    expect(format.outputs.map((o) => [o.kind, o.required])).toEqual([['formatted_text', true]]);
+    expect(format.instructions).toContain('**idioma original**');
+    expect(format.instructions).not.toContain('Escribe en **español**');
+    expect(() => assertOutputKind(format, 'summary')).toThrow(RpcException);
   });
 
   it('fase 6, iteración 1: generate_quiz entrega por aula_guardar_preguntas y no toca el recurso', () => {

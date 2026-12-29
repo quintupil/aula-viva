@@ -233,7 +233,7 @@ export class UpdateMaterialDto {
 }
 
 /** Artefactos de un capítulo que se editan desde su página (D10). */
-export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript', 'guiding_questions', 'translation', 'synthesis', 'digest'] as const;
+export const CHAPTER_EDITABLE_KINDS = ['summary', 'formatted_transcript', 'guiding_questions', 'formatted_text', 'translation', 'synthesis', 'digest'] as const;
 export type ChapterEditableKind = (typeof CHAPTER_EDITABLE_KINDS)[number];
 
 /** Versión vigente de un artefacto del capítulo. */
@@ -314,7 +314,7 @@ export interface TextJobView {
   progress: { done: number; total: number } | null;
 }
 
-/** Traducción, síntesis y resumen de un capítulo: lo hecho, lo que está en la cola y lo que se puede pedir. */
+/** Texto formateado, traducción, síntesis y resumen de un capítulo: lo hecho, lo que está en la cola y lo que se puede pedir. */
 export interface ChapterTextsView {
   materialCode: string | null;
   bases: Record<TextBase, { characters: number; spanish: boolean } | null>;

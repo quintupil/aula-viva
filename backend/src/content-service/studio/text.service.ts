@@ -38,8 +38,8 @@ const FULL_TEXT_RATIO = 0.5;
 const SAME_TEXT_RATIO = 0.5;
 
 /**
- * Los textos que Claude Code hace del texto del capítulo, a pedido (D15): traducción, síntesis y
- * resumen. Cada uno es un artefacto con su historial y no toca el texto del capítulo. La
+ * Los textos que Claude Code hace del texto del capítulo, a pedido (D15): texto formateado,
+ * traducción, síntesis y resumen. Cada uno es un artefacto con su historial y no toca el texto del capítulo. La
  * traducción se compara y se edita párrafo a párrafo con su original.
  */
 @Injectable()
@@ -66,18 +66,18 @@ export class TextService {
         const job = jobs.find((j) => j.task === TEXT_TASKS[kind]);
         return { text: artifactView(shown), job: job && job.status !== 'completed' && job.status !== 'cancelled' ? jobView(job) : null };
       };
-      const texts = { translation: textOf('translation'), synthesis: textOf('synthesis'), digest: textOf('digest') };
+      const texts = { formatted_text: textOf('formatted_text'), translation: textOf('translation'), synthesis: textOf('synthesis'), digest: textOf('digest') };
       return {
         materialCode: material.code,
         bases: { text: bases.text && baseView(bases.text.contentMd), original: bases.original && baseView(bases.original.contentMd) },
-        suggested: { translation: suggestBase('translation', bases), synthesis: suggestBase('synthesis', bases), digest: suggestBase('digest', bases) },
+        suggested: { formatted_text: suggestBase('formatted_text', bases), translation: suggestBase('translation', bases), synthesis: suggestBase('synthesis', bases), digest: suggestBase('digest', bases) },
         texts,
         comparable: texts.translation.text ? 'translation' : isOldTranslation(bases) ? 'text' : null,
       };
     });
   }
 
-  /** Pone en la cola la traducción, la síntesis o el resumen. Una por tipo y capítulo a la vez. */
+  /** Pone en la cola el texto formateado, la traducción, la síntesis o el resumen. Una por tipo y capítulo a la vez. */
   request(ownerId: string, nodeId: string, kind: TextKind, dto: RequestTextDto): Promise<{ jobId: string }> {
     return this.dataSource.transaction(async (m) => {
       const { node, material } = await ownedNode(m, ownerId, nodeId);
@@ -251,6 +251,8 @@ const isOldTranslation = ({ text, original }: Bases): boolean =>
 function suggestBase(kind: TextKind, { text, original }: Bases): TextBase | null {
   if (!text) return original ? 'original' : null;
   if (!original) return 'text';
+  // Lo que hay que limpiar es el original; el texto del capítulo puede ser ya una síntesis o una traducción.
+  if (kind === 'formatted_text') return 'original';
   // Al traducir, el idioma de destino sale del texto: si ya está en español, va al inglés.
   if (kind === 'translation') return 'text';
   return text.contentMd.length < original.contentMd.length * FULL_TEXT_RATIO ? 'original' : 'text';
