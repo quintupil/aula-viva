@@ -110,7 +110,8 @@ const cleanTitle = (title: string) =>
  *   8. JavaScript y su historia                  (con duraciones o «Vista previa» en otras líneas)
  *
  * Los capítulos se numeran como en Udemy, correlativos en todo el curso. Las líneas que no
- * son ni sección ni capítulo se ignoran.
+ * son ni sección ni capítulo se ignoran. También acepta Markdown: viñetas y encabezados
+ * (`## Sección 2: ...`).
  */
 export function parseTemario(text: string): Temario {
   const sections: TemarioSection[] = [];
@@ -118,7 +119,7 @@ export function parseTemario(text: string): Temario {
   let ignoredLines = 0;
 
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const line = raw.replace(/^[\s\-*•·]+/, '').trim();
+    const line = raw.replace(/^[\s\-*•·#]+/, '').trim();
     if (!line) continue;
     const section = SECTION_LINE.exec(line);
     if (section) {

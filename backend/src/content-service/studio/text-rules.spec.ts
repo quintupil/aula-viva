@@ -81,6 +81,16 @@ Section 3: Variables 0/2 | 10min
     expect(temario.ignoredLines).toBe(4);
   });
 
+  it('acepta un temario en Markdown, con las secciones como encabezados', () => {
+    const text = '# Temario: AWS\n\n## Sección 1: Inicio (12 min)\n\n1. Bienvenida (2 min)\n\n### Sección 2: IAM\n\n- 2. Usuarios\n- Cuestionario 1: IAM';
+    const temario = parseTemario(text);
+    expect(temario.sections).toEqual([
+      { number: 1, title: 'Inicio (12 min)', chapters: [{ number: 1, title: 'Bienvenida (2 min)' }] },
+      { number: 2, title: 'IAM', chapters: [{ number: 2, title: 'Usuarios' }] },
+    ]);
+    expect(temario.orphanChapters).toEqual([]);
+  });
+
   it('separa los capítulos que aparecen antes de la primera sección', () => {
     expect(parseTemario('1. Bienvenida\nSección 1: Inicio').orphanChapters).toEqual([{ number: 1, title: 'Bienvenida' }]);
   });
