@@ -234,7 +234,7 @@ type Created = { id: string; code: string; notebookId: string; notebookSlug: str
 
 /** Textos que se piden a Claude Code desde el texto del capítulo (D15). */
 export type TextKind = 'formatted_text' | 'translation' | 'synthesis' | 'digest'
-export type TextBase = 'text' | 'original'
+export type TextBase = 'text' | 'formatted' | 'original'
 export type ChapterEditableKind = 'summary' | 'formatted_transcript' | 'guiding_questions' | TextKind
 
 export interface TextJob {

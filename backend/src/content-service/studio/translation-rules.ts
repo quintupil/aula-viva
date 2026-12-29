@@ -11,7 +11,7 @@ export type Row = [number, number];
 
 /** De dónde salió una traducción. */
 export interface TranslationBase {
-  from: 'text' | 'original';
+  from: 'text' | 'formatted' | 'original';
   /** La versión del texto del capítulo (`from: 'text'`). */
   artifactId?: string;
   /** El recurso (`from: 'original'`). */

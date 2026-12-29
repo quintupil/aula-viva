@@ -121,7 +121,7 @@ export function CompareTexts({ nodeId, courseId, onSaved }: { nodeId: string; co
     next?.scrollIntoView({ block: 'center' })
   }
 
-  const baseLabel = `${data.base.kind === 'original' ? 'Texto original' : `Texto del capítulo · v${data.base.version}`}${data.base.editable ? '' : ' · solo lectura'}`
+  const baseLabel = `${data.base.kind === 'original' ? 'Texto original' : `${data.base.kind === 'formatted' ? 'Texto formateado' : 'Texto del capítulo'} · v${data.base.version}`}${data.base.editable ? '' : ' · solo lectura'}`
   const translationLabel = `${data.translation.kind === 'summary' ? 'Texto del capítulo' : 'Traducción'} · v${data.translation.version}${
     data.translation.reviewStatus === 'draft' ? ' · borrador (al guardar un cambio queda aprobada)' : ''
   }`
@@ -150,7 +150,7 @@ export function CompareTexts({ nodeId, courseId, onSaved }: { nodeId: string; co
       )}
       {data.base.notice === 'old_version' && (
         <Notice kind="info">
-          El texto del capítulo cambió mucho desde la traducción. A la izquierda está la versión que se tradujo, de solo lectura.
+          {data.base.kind === 'formatted' ? 'El texto formateado cambió mucho desde la traducción o tiene un borrador por revisar.' : 'El texto del capítulo cambió mucho desde la traducción.'} A la izquierda está la versión que se tradujo, de solo lectura.
         </Notice>
       )}
       {!data.exact && (

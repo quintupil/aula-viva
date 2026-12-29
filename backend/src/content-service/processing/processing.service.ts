@@ -293,7 +293,8 @@ export class ProcessingService {
     if (errors.length) throw rpcError(400, `No se guardó nada. Corrige y vuelve a llamar:\n- ${errors.slice(0, 30).join('\n- ')}`);
 
     const own = await m.findOne(Artifact, { where: { jobId: job.id, kind: 'translation', isCurrent: true, reviewStatus: 'draft' } });
-    const origin: TranslationBase = job.payload.from === 'original' ? { from: 'original', sourceId: base.id } : { from: 'text', artifactId: base.id };
+    const origin: TranslationBase =
+      job.payload.from === 'original' ? { from: 'original', sourceId: base.id } : { from: job.payload.from === 'formatted' ? 'formatted' : 'text', artifactId: base.id };
     const merged = mergeTranslation(base.rawText ?? '', own?.contentJson, origin, segments);
     const content = { contentMd: merged.contentMd, contentJson: merged.json, checksum: sha256(merged.contentMd) };
     await m.update(ProcessingJob, { id: job.id }, {

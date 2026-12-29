@@ -44,6 +44,7 @@ const TEXTS: Record<TextKind, { view: View; label: string; icon: string; verb: s
     about: 'Lo esencial en dos minutos: unos pocos párrafos y las ideas para recordar.',
   },
 }
+const BASES: Record<TextBase, string> = { text: 'el texto del capítulo', formatted: 'el texto formateado', original: 'el texto original' }
 const KINDS = Object.keys(TEXTS) as TextKind[]
 const MARK_TITLES: Record<string, string> = { '⏳': 'En la cola', '●': 'Borrador por revisar', '✓': 'Listo' }
 const isActive = (job: TextJob | null) => job?.status === 'queued' || job?.status === 'claimed'
@@ -207,22 +208,26 @@ function RequestedText({
     }
   }
 
-  const { text: own, original } = data.bases
-  const base = (from && data.bases[from] ? from : null) ?? data.suggested[kind]
+  // El formateado se hace desde los otros dos, no desde sí mismo.
+  const available = (Object.keys(BASES) as TextBase[]).filter((b) => data.bases[b] && !(kind === 'formatted_text' && b === 'formatted'))
+  const base = (from && available.includes(from) ? from : null) ?? data.suggested[kind]
   const chosen = base && data.bases[base]
   const form = chosen ? (
     <div className="space-y-3 text-left">
-      {own && original && (
+      {available.length > 1 && (
         <fieldset className="text-sm">
           <legend className="mb-1 font-medium">Desde</legend>
-          {(['text', 'original'] as const).map((b) => (
+          {available.map((b) => (
             <label key={b} className="mr-4 inline-flex items-center gap-1.5">
               <input type="radio" name={`desde-${kind}`} checked={base === b} onChange={() => setFrom(b)} />
-              {b === 'text' ? 'el texto del capítulo' : 'el texto original'} ({thousands(data.bases[b]!.characters)} caracteres,{' '}
+              {BASES[b]} ({thousands(data.bases[b]!.characters)} caracteres,{' '}
               {data.bases[b]!.spanish ? 'en español' : 'en otro idioma'})
             </label>
           ))}
         </fieldset>
+      )}
+      {kind !== 'formatted_text' && data.texts.formatted_text.text?.reviewStatus === 'draft' && (
+        <p className="text-sm text-slate-500">Para hacerlo desde el texto formateado, primero aprueba su borrador.</p>
       )}
       {kind === 'translation' && (
         <p className="text-sm text-slate-600 dark:text-slate-300">

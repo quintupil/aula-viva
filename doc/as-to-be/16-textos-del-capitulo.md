@@ -14,7 +14,7 @@ Decisión **D15** (2026-12-19). **Estado: implementada.** El texto formateado se
 | # | Decisión | Por qué |
 |---|---|---|
 | D15-a | Cada texto es un tipo de artefacto propio: `formatted_text`, `translation`, `synthesis` y `digest`. | El historial va por capítulo y tipo. No tocan `summary`, que es el texto del capítulo que adapta la persona. |
-| D15-b | La persona elige desde qué texto se hace: el del capítulo o el original. La web sugiere uno. | Traducir una síntesis, o resumir lo ya resumido, da un resultado pobre. |
+| D15-b | La persona elige desde qué texto se hace: el del capítulo, el formateado o el original. La web sugiere uno. | Traducir una síntesis, o resumir lo ya resumido, da un resultado pobre. |
 | D15-c | El sistema numera los párrafos y el modelo devuelve cada uno con su número. | Calzarlos después, por parecido, falla. Así el calce es exacto y se detecta lo que falta. |
 | D15-d | El código, las imágenes solas y las marcas de página sueltas los copia el sistema. | Ahorra tokens y no se pueden perder ni alterar. |
 | D15-e | Una traducción a medias no se muestra ni se puede aprobar. | Mientras tanto sigue a la vista la versión anterior. |
@@ -27,9 +27,9 @@ Síntesis y resumen son distintos: la **síntesis** reorganiza el capítulo por 
 ## Pedir un texto
 
 - `GET /api/nodes/:id/texts`: los cuatro textos, su trabajo en la cola, las bases disponibles y la sugerida.
-- `POST /api/nodes/:id/texts/:kind` con `{ "from": "text" | "original" }` (opcional) encola `format_text`, `translate_text`, `synthesize_text` o `digest_text`. Hay uno activo por tipo y capítulo (409).
-- La base `text` es el texto del capítulo **aprobado**. `original` es el recurso cargado; si viene de un PDF, pasa por `originalToMarkdown` (D14).
-- Base sugerida: para formatear, el original (sin él, el texto del capítulo). Para traducir, el texto del capítulo. Para sintetizar y resumir, el texto del capítulo, salvo que mida menos de la mitad del original.
+- `POST /api/nodes/:id/texts/:kind` con `{ "from": "text" | "formatted" | "original" }` (opcional) encola `format_text`, `translate_text`, `synthesize_text` o `digest_text`. Hay uno activo por tipo y capítulo (409).
+- La base `text` es el texto del capítulo **aprobado**. `formatted` es el texto formateado **aprobado**; no sirve para volver a formatear (400). `original` es el recurso cargado; si viene de un PDF, pasa por `originalToMarkdown` (D14).
+- Base sugerida: para formatear, el original (sin él, el texto del capítulo). Para los demás, el texto formateado si está aprobado. Sin él, para traducir, el texto del capítulo. Para sintetizar y resumir, el texto del capítulo, salvo que mida menos de la mitad del original.
 - El trabajo no lleva `source_id`, así que el recurso no cambia de estado. `payload` guarda `from` y `artifactId` (una versión fija) o `sourceId`.
 
 ## Traducción párrafo por párrafo
@@ -52,6 +52,8 @@ Las reglas son puras y están en `studio/translation-rules.ts`, con pruebas.
 - Si el texto del capítulo ya es otro (menos de la mitad de los párrafos iguales), se compara con la versión que se tradujo, de solo lectura.
 - El original de un PDF o de una transcripción es de solo lectura. Para editarlo, pásalo antes al capítulo con «Usar el texto original» y pide la traducción desde ahí.
 - **Traducciones anteriores a D15:** si el texto del capítulo es la traducción completa del PDF, también se puede comparar, sin gastar tokens. Como no tiene marcas, `alignByShape` calza los párrafos por su forma, y la pantalla avisa que alguno puede quedar corrido.
+
+- **Traducción hecha desde el texto formateado:** se compara con él, y lo que se edita a la izquierda se guarda como versión nueva del formateado, no del texto del capítulo.
 
 ## Interfaz
 

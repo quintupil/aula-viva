@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, In } from 'typeorm';
 import { TEXT_KINDS, TEXT_TASKS, type TextKind } from '../../contracts/content.contracts.js';
-import type {
-  ChapterTextsView,
-  ComparisonView,
-  RequestTextDto,
-  SaveComparisonDto,
-  TextBase,
-  TextJobView,
+import {
+  type ChapterTextsView,
+  type ComparisonView,
+  type RequestTextDto,
+  type SaveComparisonDto,
+  TEXT_BASES,
+  type TextBase,
+  type TextJobView,
 } from '../../contracts/studio.contracts.js';
 import { rpcError } from '../catalog/catalog-rules.js';
 import { Artifact, Material, OutlineNode, ProcessingJob, Source } from '../entities.js';
@@ -69,7 +70,7 @@ export class TextService {
       const texts = { formatted_text: textOf('formatted_text'), translation: textOf('translation'), synthesis: textOf('synthesis'), digest: textOf('digest') };
       return {
         materialCode: material.code,
-        bases: { text: bases.text && baseView(bases.text.contentMd), original: bases.original && baseView(bases.original.contentMd) },
+        bases: { text: bases.text && baseView(bases.text.contentMd), formatted: bases.formatted && baseView(bases.formatted.contentMd), original: bases.original && baseView(bases.original.contentMd) },
         suggested: { formatted_text: suggestBase('formatted_text', bases), translation: suggestBase('translation', bases), synthesis: suggestBase('synthesis', bases), digest: suggestBase('digest', bases) },
         texts,
         comparable: texts.translation.text ? 'translation' : isOldTranslation(bases) ? 'text' : null,
@@ -87,11 +88,12 @@ export class TextService {
       if (await m.exists(ProcessingJob, { where: { nodeId: node.id, task, status: ACTIVE } })) {
         throw rpcError(409, 'Ese texto ya está en la cola para este capítulo.');
       }
+      if (kind === 'formatted_text' && dto.from === 'formatted') throw rpcError(400, 'El texto formateado se hace desde el texto del capítulo o el original.');
       const bases = await basesOf(m, node, material);
       const from = dto.from ?? suggestBase(kind, bases);
       const base = from && bases[from];
       if (!from || !base) {
-        throw rpcError(409, from === 'original' ? 'Este capítulo no tiene un texto original cargado.' : 'Primero escribe el texto del capítulo (o aprueba su borrador).');
+        throw rpcError(409, MISSING_BASE[from ?? 'text']);
       }
       const job = await m.save(
         m.create(ProcessingJob, {
@@ -102,7 +104,7 @@ export class TextService {
           task,
           processor: 'claude_code',
           status: 'queued',
-          payload: from === 'text' ? { from, artifactId: base.id } : { from, sourceId: base.id },
+          payload: from === 'original' ? { from, sourceId: base.id } : { from, artifactId: base.id },
         }),
       );
       return { jobId: job.id };
@@ -140,12 +142,12 @@ export class TextService {
     let baseVersion = c.baseVersion;
     if (baseMd !== joinBlocks(c.baseBlocks)) {
       if (!c.editable) throw rpcError(409, 'Este original es de solo lectura.');
-      const saved = await this.chapters.saveArtifact(ownerId, nodeId, 'summary', baseMd);
+      const saved = await this.chapters.saveArtifact(ownerId, nodeId, c.baseKind === 'formatted' ? 'formatted_text' : 'summary', baseMd);
       [baseId, baseVersion] = [saved.id, saved.version];
     }
     const json: TranslationJson | null =
       c.translation.kind === 'translation'
-        ? { base: c.baseKind === 'text' ? { from: 'text', artifactId: baseId } : { from: 'original', sourceId: baseId }, rows }
+        ? { base: c.baseKind === 'original' ? { from: 'original', sourceId: baseId } : { from: c.baseKind, artifactId: baseId }, rows }
         : null;
     if (translationMd !== joinBlocks(c.translationBlocks)) {
       const saved = await this.chapters.saveArtifact(ownerId, nodeId, c.translation.kind as 'translation' | 'summary', translationMd, json ?? undefined);
@@ -177,14 +179,16 @@ export class TextService {
       const used = json?.base.artifactId ? await m.findOne(Artifact, { where: { id: json.base.artifactId, nodeId: node.id } }) : null;
       if (used) {
         const before = fit(splitBlocks(used.contentMd ?? ''));
-        const text = bases.text;
+        // La versión vigente del texto del que salió: el del capítulo o el formateado.
+        const baseKind = json?.base.from === 'formatted' ? ('formatted' as const) : ('text' as const);
+        const text = bases[baseKind];
         const blocks = text ? splitBlocks(text.contentMd) : [];
         const next = text ? realign(before.rows, 0, before.baseBlocks, blocks) : null;
         if (text && next && next.kept >= SAME_TEXT_RATIO) {
           const notice = next.changed.some(Boolean) ? ('changed' as const) : null;
-          return { ...common, exact: before.exact, baseBlocks: blocks, rows: next.rows, changed: next.changed, baseKind: 'text' as const, baseId: text.id, baseVersion: text.version, editable: true, notice };
+          return { ...common, exact: before.exact, baseBlocks: blocks, rows: next.rows, changed: next.changed, baseKind, baseId: text.id, baseVersion: text.version, editable: true, notice };
         }
-        return { ...common, ...before, baseKind: 'text' as const, baseId: used.id, baseVersion: used.version, editable: false, notice: 'old_version' as const };
+        return { ...common, ...before, baseKind, baseId: used.id, baseVersion: used.version, editable: false, notice: 'old_version' as const };
       }
     }
     // Un capítulo traducido antes de D15: su texto es la traducción del PDF.
@@ -206,14 +210,25 @@ interface Base {
   version: number | null;
   contentMd: string;
 }
-type Bases = Record<TextBase, Base | null>;
+export type Bases = Record<TextBase, Base | null>;
 
-/** Con qué se puede pedir un texto: el del capítulo (aprobado) y el original cargado o extraído del PDF. */
+const MISSING_BASE: Record<TextBase, string> = {
+  text: 'Primero escribe el texto del capítulo (o aprueba su borrador).',
+  formatted: 'Primero pide el texto formateado (o aprueba su borrador).',
+  original: 'Este capítulo no tiene un texto original cargado.',
+};
+
+/** Con qué se puede pedir un texto: el del capítulo y el formateado (aprobados), y el original cargado o extraído del PDF. */
 async function basesOf(m: EntityManager, node: OutlineNode, material: Material): Promise<Bases> {
-  const text = await m.findOne(Artifact, { where: { nodeId: node.id, kind: 'summary', isCurrent: true, reviewStatus: 'approved' } });
+  const approved = await m.find(Artifact, { where: { nodeId: node.id, kind: In(['summary', 'formatted_text']), isCurrent: true, reviewStatus: 'approved' } });
+  const artifactBase = (kind: 'summary' | 'formatted_text'): Base | null => {
+    const found = approved.find((a) => a.kind === kind);
+    return found?.contentMd?.trim() ? { id: found.id, version: found.version, contentMd: found.contentMd } : null;
+  };
   const source = await m.findOne(Source, { where: { nodeId: node.id, kind: In(['transcript', 'markdown', 'text']) }, order: { createdAt: 'ASC' } });
   return {
-    text: text?.contentMd?.trim() ? { id: text.id, version: text.version, contentMd: text.contentMd } : null,
+    text: artifactBase('summary'),
+    formatted: artifactBase('formatted_text'),
     original: source?.rawText?.trim() ? { id: source.id, version: null, contentMd: await originalText(m, source, node, material) } : null,
   };
 }
@@ -247,8 +262,12 @@ const isOldTranslation = ({ text, original }: Bases): boolean =>
   looksSpanish(text.contentMd) &&
   !looksSpanish(original.contentMd);
 
-/** La base que conviene: el texto del capítulo, salvo que para sintetizar o resumir ya sea solo una síntesis. */
-function suggestBase(kind: TextKind, { text, original }: Bases): TextBase | null {
+/**
+ * La base que conviene: el texto formateado, si está aprobado (es completo y se pidió para esto); si no,
+ * el texto del capítulo, salvo que para sintetizar o resumir ya sea solo una síntesis.
+ */
+export function suggestBase(kind: TextKind, { text, formatted, original }: Bases): TextBase | null {
+  if (formatted && kind !== 'formatted_text') return 'formatted';
   if (!text) return original ? 'original' : null;
   if (!original) return 'text';
   // Lo que hay que limpiar es el original; el texto del capítulo puede ser ya una síntesis o una traducción.
@@ -259,7 +278,7 @@ function suggestBase(kind: TextKind, { text, original }: Bases): TextBase | null
 }
 
 function jobView(job: ProcessingJob): TextJobView {
-  const from = job.payload.from === 'original' ? 'original' : 'text';
+  const from = TEXT_BASES.find((b) => b === job.payload.from) ?? 'text';
   const progress = job.payload.progress as TextJobView['progress'] | undefined;
   return { id: job.id, status: job.status, from, error: job.error, createdAt: job.createdAt.toISOString(), progress: job.status === 'claimed' ? (progress ?? null) : null };
 }

@@ -295,8 +295,8 @@ export interface ChapterOriginalView {
   fromPdf: boolean;
 }
 
-/** De dónde sale un texto pedido (D15): el texto del capítulo o el original cargado (o extraído del PDF). */
-export const TEXT_BASES = ['text', 'original'] as const;
+/** De dónde sale un texto pedido (D15): el texto del capítulo, el formateado o el original cargado (o extraído del PDF). */
+export const TEXT_BASES = ['text', 'formatted', 'original'] as const;
 export type TextBase = (typeof TEXT_BASES)[number];
 
 export class RequestTextDto {
