@@ -19,7 +19,34 @@ Navegador ── React + Vite (:5173) ──/api (proxy)──▶ api-gateway (N
 Claude Code (skill aula-procesar) ──/mcp (MCP, token de API)──▶ api-gateway
 ```
 
-Las skills `publicar-curso`, `procesar-capitulo` y `aula-procesar` están en `.claude/skills/`: abre Claude Code desde esta carpeta para usarlas. El hook que valida las notas después de cada edición está en `.claude/settings.json`; el directorio padre tiene su propio `CLAUDE.md` y una copia del hook, para cuando Claude Code se abre desde la raíz `01-udemy-v1`. Esta carpeta es un repositorio git (rama `main`); la raíz no lo es.
+Las skills del proyecto están en `.claude/skills/` (ver «Skills»). El hook que valida las notas después de cada edición está en `.claude/settings.json`; el directorio padre tiene su propio `CLAUDE.md` y una copia del hook, para cuando Claude Code se abre desde la raíz `01-udemy-v1`. Esta carpeta es un repositorio git (rama `main`); la raíz no lo es.
+
+## Skills
+
+Abre Claude Code desde esta carpeta para usarlas. Se activan al escribir `/<nombre>` o cuando el pedido coincide con su descripción.
+
+De la app y las notas (`.claude/skills/`):
+
+| Skill | Para qué | Dónde trabaja |
+|---|---|---|
+| `aula-procesar` | Procesa la cola de trabajos (transcripciones, libros, textos pedidos desde un capítulo, preguntas) y deja los resultados en borrador para **Revisión** | Solo por MCP (`aula_*`); no toca archivos |
+| `procesar-capitulo` | Sintetiza en español la transcripción de un capítulo y actualiza los índices; necesita el número de capítulo y el de sección | Archivos `.md` del curso, en `../NN-categoria/` |
+| `publicar-curso` | Crea categorías, cursos y temarios, mantiene `_roadmap.md` y valida el formato de las notas | Archivos `.md` de la raíz `01-udemy-v1` |
+
+Si piden procesar «los pendientes» o «la cola», usa `aula-procesar`; si piden un capítulo de un curso en archivos, `procesar-capitulo`.
+
+Del backend (`backend/.claude/skills/`, oficiales de NestJS; `backend/.agents/skills/` es la copia para otros agentes). Se instalan y actualizan con `npx @nestjs/skills add --agent all` en `backend/`; no las edites a mano:
+
+| Skill | Cuándo leerla |
+|---|---|
+| `nestjs` | Base: estructura, módulos y errores comunes en Nest 12 |
+| `nestjs-feature` | Agregar o cambiar endpoints, validación y respuestas de error |
+| `nestjs-data` | Entidades, migraciones, transacciones y concurrencia |
+| `nestjs-auth` | Sesiones, tokens de API, guards y permisos |
+| `nestjs-testing` | Pruebas con Vitest y `@nestjs/testing` |
+| `nestjs-production` | Configuración, logs, salud y despliegue (este proyecto no usa `@nestjs/observe`) |
+
+Al agregar, quitar o renombrar una skill, actualiza estas tablas.
 
 ## Documentación
 
