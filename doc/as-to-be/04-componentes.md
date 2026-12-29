@@ -93,7 +93,7 @@ Las reglas puras de cada módulo están en archivos `*-rules.ts`, con sus prueba
 | `/cursos/:plantilla/:código/pruebas` (`?vista=nueva\|recetas\|historial\|dominio\|calidad`) | Armar pruebas y pedir preguntas, recetas, historial, qué reforzar y calidad del banco | 6 y D14 |
 | `/cursos/:plantilla/:código/pruebas/:prueba` | Prueba en curso o su resultado | 6 |
 | `/cursos/:plantilla/:código/secciones/:sec` | Lectura de una sección | 1 |
-| `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, preguntas guía, PDF, transcripción, laboratorios, notas y archivos. Un capítulo sin texto se escribe aquí, en blanco o desde su texto original. En la pestaña Texto, `?texto=` elige la traducción, la síntesis, el resumen o la comparación | 1, D10, D11, D14, D15 y 4 |
+| `/cursos/:plantilla/:código/modulos/:mod` (`?vista=`) | Capítulo: barra de lectura y pestañas de texto, repaso (`?vista=repaso`: pedir, configurar y hacer las preguntas del capítulo), preguntas guía, PDF, transcripción, laboratorios, notas y archivos. Un capítulo sin texto se escribe aquí, en blanco o desde su texto original. En la pestaña Texto, `?texto=` elige la traducción, la síntesis, el resumen o la comparación | 1, D10, D11, D14, D15 y 4 |
 | `/cursos/:plantilla/:código/notas/nueva`, `/notas/:nota`, `/notas/:nota/editar` | Notas del material | 1 y 2.6 |
 | `/cursos/:plantilla/:código/laboratorios/nuevo`, `/laboratorios/:lab`, `/laboratorios/:lab/editar` | Laboratorios del material | D14 |
 | `/tareas` (`?vista=tabla`, `?agrupar=no`, `?de=`, `?curso=`, `?cuaderno=`, `?material=`, `?seccion=`, `?capitulo=`) | Tablero de tareas: se arrastran, sueltas o por grupo (material y sección), entre Backlog, Por hacer, Haciendo y Hecho | D16 |

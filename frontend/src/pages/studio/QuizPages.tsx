@@ -61,7 +61,7 @@ const clock = (seconds: number) => {
 const DEFAULT_MINUTES = 15
 
 /** Tiempo (sin límite, con cronómetro, o con límite) y cuándo se ve el feedback. */
-function TimeAndFeedback({
+export function TimeAndFeedback({
   timeLimitSeconds,
   feedbackMode,
   onChange,
@@ -692,7 +692,7 @@ function MasteryBar({ stat }: { stat: MasteryStat }) {
   )
 }
 
-const LevelBadge = ({ level }: { level: MasteryLevel }) => (
+export const LevelBadge = ({ level }: { level: MasteryLevel }) => (
   <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${LEVELS[level].badge}`}>{LEVELS[level].label}</span>
 )
 
@@ -1291,7 +1291,7 @@ function unavailableReason(c: QuizOverview['chapters'][number], isBook: boolean)
 const inQuestions = (n: number) => `${n} aprobada(s)`
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(Number.isFinite(n) ? Math.round(n) : min, min), max)
 
-function SessionRow({ session: s, scope, to, busy, onRepeat }: { session: QuizSessionSummary; scope: string; to: string; busy: boolean; onRepeat: () => void }) {
+export function SessionRow({ session: s, scope, to, busy, onRepeat }: { session: QuizSessionSummary; scope: string; to: string; busy: boolean; onRepeat: () => void }) {
   const tone =
     s.status === 'in_progress'
       ? 'text-sky-700 dark:text-sky-300'

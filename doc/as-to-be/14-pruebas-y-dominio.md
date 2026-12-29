@@ -493,6 +493,14 @@ Hecho el 2026-12-12 (pendiente desde la iteración 1). `QuestionEditService`, en
 - **Pantallas.** `QuestionEditor.tsx`. En **Revisión**, cada pregunta en borrador tiene «Editar» (sigue en borrador al guardar). En **Calidad del banco**, cada pregunta tiene «Editar» y «Retirar», con «Deshacer» en el aviso.
 - **Formato.** Los enunciados, alternativas, feedback y explicaciones se muestran con `InlineMarkdown` (cursiva, negrita, código y tachado), en la prueba, en el resultado, en Revisión y en Calidad del banco.
 
+### Repaso por capítulo
+
+Hecho el 2026-12-29: la pestaña **🎯 Repaso** de cada capítulo con contenido (`?vista=repaso`, `ChapterQuiz.tsx`). Reutiliza el banco y las pruebas, sin rutas ni tablas nuevas.
+
+- **Preguntas.** Pide `generate_quiz` solo para ese capítulo (de 1 a 30 preguntas) y muestra cuántas hay aprobadas, por revisar y en la cola.
+- **Configuración.** Cantidad, tiempo, feedback, sorteo (por omisión, puntos débiles primero) y barajar. Se guarda como una receta con el capítulo como único alcance y un nombre que empieza con «Repaso: »; por ese prefijo se reconoce, así que renombrarla en **Recetas** la desvincula del capítulo. Empezar también la guarda.
+- **Resultados.** Los últimos 10 repasos del capítulo, su nivel y sus conceptos débiles. Cuentan en **Qué reforzar** como cualquier prueba.
+
 Lo pendiente pasa a la iteración 4: `spaced` (repaso espaciado) y lo que ya estaba en ella.
 
 ## Riesgos

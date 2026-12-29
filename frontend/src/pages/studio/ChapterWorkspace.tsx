@@ -16,6 +16,7 @@ import { chapterDocs, PERSONAL, type PersonalKind } from '../../studio/personal'
 import { dangerButton, Notice, primaryButton, secondaryButton, smallButton } from '../../studio/ui'
 import { ArtifactCard, PdfOriginalNotice } from './ChapterArtifactCard'
 import { ChapterAttachments } from './ChapterAttachments'
+import { ChapterQuiz } from './ChapterQuiz'
 import { ChapterReadingBar } from './ChapterReading'
 import { ChapterTexts } from './ChapterTexts'
 import { MarkdownEditor } from './MarkdownEditor'
@@ -23,7 +24,7 @@ import { MarkdownEditor } from './MarkdownEditor'
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString('es', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-type ChapterTab = 'texto' | 'preguntas' | 'pdf' | 'transcripcion' | 'laboratorios' | 'notas' | 'archivos'
+type ChapterTab = 'texto' | 'repaso' | 'preguntas' | 'pdf' | 'transcripcion' | 'laboratorios' | 'notas' | 'archivos'
 
 /**
  * La página de un capítulo como espacio de trabajo (D10, iteración 1): la síntesis y la
@@ -74,6 +75,7 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
 
   const tabs: { key: ChapterTab; label: string; count?: number }[] = [
     { key: 'texto', label: `📖 ${textLabel}` },
+    ...(course && hasContent ? [{ key: 'repaso' as const, label: '🎯 Repaso' }] : []),
     ...(detail.guidingQuestions ? [{ key: 'preguntas' as const, label: '🧭 Preguntas guía' }] : []),
     ...(detail.pdf ? [{ key: 'pdf' as const, label: '📕 PDF' }] : []),
     ...(detail.formattedTranscript ? [{ key: 'transcripcion' as const, label: '📜 Transcripción' }] : []),
@@ -143,6 +145,11 @@ export function ChapterWorkspace({ nodeId, courseId }: { nodeId: string; courseI
             )}
           </ChapterTexts>
         </TabPanel>
+        {course && hasContent && (
+          <TabPanel tab="repaso" current={tab}>
+            <ChapterQuiz course={course} nodeId={nodeId} visible={tab === 'repaso'} />
+          </TabPanel>
+        )}
         {detail.guidingQuestions && (
           <TabPanel tab="preguntas" current={tab}>
             <p className="mb-3 text-sm text-slate-500">Léelas antes de empezar el capítulo y trata de responderlas al terminar.</p>
