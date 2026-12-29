@@ -60,11 +60,11 @@ const Badge = ({ value, colors }: { value: string; colors: Record<string, string
 /** `03-IA` → `IA`; texto libre queda igual. */
 const categoryLabel = (category: string) => (/^\d+-/.test(category) ? categoryName(category) : category)
 
-/** Capítulos con síntesis sobre los planificados en el temario (secciones). */
+/** Capítulos con síntesis sobre todos los del material, estén o no en una sección. */
 const progressOf = (course: Course) => {
-  const planned = new Set(course.sections.flatMap((s) => s.chapters.map((c) => c.moduleSlug)))
+  const chapters = [...course.modules, ...course.blanks].map((c) => c.slug)
   const done = course.modules.length
-  const total = Math.max(planned.size, done)
+  const total = new Set([...course.sections.flatMap((s) => s.chapters.map((c) => c.moduleSlug)), ...chapters]).size
   return { done, total, percent: total ? Math.round((done / total) * 100) : 0 }
 }
 

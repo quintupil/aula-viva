@@ -153,10 +153,14 @@ const byNumber = <T extends { number: number; slug: string }>(a: T, b: T) =>
 const toNotes = (docs: WithNullNumber<Note>[]): Note[] =>
   docs.map(withNumber).sort((a, b) => a.number - b.number || a.title.localeCompare(b.title, 'es'))
 
-/** Mismo orden que cuando el catálogo se armaba con los .md. */
+/**
+ * Mismo orden que cuando el catálogo se armaba con los .md. La API entrega los nodos del primer nivel
+ * como secciones; en una plantilla de un solo nivel («Material libre») esos nodos son los capítulos,
+ * que ya vienen en `modules` o `blanks`.
+ */
 const toCourse = (c: CourseResponse): Course => ({
   ...c,
-  sections: c.sections.map(withNumber).sort(byNumber),
+  sections: findTemplate(c.platformSlug)?.levels.length === 1 ? [] : c.sections.map(withNumber).sort(byNumber),
   modules: c.modules.map(withNumber).sort(byNumber),
   blanks: c.blanks.map(withNumber).sort(byNumber),
   notes: toNotes(c.notes),
@@ -278,3 +282,7 @@ export const notebooksByCategory = (): { slug: string; name: string; notebooks: 
 /** Sección que enlaza un módulo (null si no figura en ninguna). */
 export const sectionOfModule = (course: Course, moduleSlug: string): Section | null =>
   course.sections.find((s) => s.chapters.some((ch) => ch.moduleSlug === moduleSlug)) ?? null
+
+/** Capítulos con página que no están en ninguna sección, en orden de lectura. */
+export const looseChapters = (course: Course): (Module | BlankChapter)[] =>
+  [...course.modules, ...course.blanks].filter((c) => !sectionOfModule(course, c.slug)).sort(byNumber)

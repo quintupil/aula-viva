@@ -14,6 +14,7 @@ import {
   findCourseIn,
   findPlatform,
   findTemplate,
+  looseChapters,
   type Notebook,
   notebookOf,
   notebookPath,
@@ -270,6 +271,35 @@ function CourseSections({ course }: { course: Course }) {
   )
 }
 
+/**
+ * Capítulos que no cuelgan de una sección: los de una plantilla de un solo nivel («Temas» en
+ * «Material libre») y los sueltos de un libro (glosario, índice).
+ */
+function LooseChapters({ course }: { course: Course }) {
+  const chapters = looseChapters(course)
+  if (chapters.length === 0) return null
+  const withText = new Set(course.modules.map((m) => m.slug))
+  const leaf = findTemplate(course.platformSlug)?.levels.at(-1)?.plural ?? 'Capítulos'
+  return (
+    <section className={course.sections.length > 0 ? 'mt-8' : ''}>
+      <h2 className="mb-4 text-lg font-semibold">{course.sections.length > 0 ? `${leaf} sin sección` : leaf}</h2>
+      <ol className="space-y-2">
+        {chapters.map((chapter) => (
+          <li key={chapter.slug}>
+            <Link to={`${coursePath(course)}/modulos/${chapter.slug}`} className="group block">
+              <Card className="flex items-center gap-4 p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
+                {Number.isFinite(chapter.number) && <span className="w-8 shrink-0 text-sm text-slate-400">{chapter.number}.</span>}
+                <span className="font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{chapter.title}</span>
+                {!withText.has(chapter.slug) && <span className="ml-auto shrink-0 text-xs text-slate-500">Sin texto · ✍️ Escribir</span>}
+              </Card>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 /** Notas o laboratorios del material: la lista y el botón para escribir otro. */
 function CourseDocs({ course, kind }: { course: Course; kind: PersonalKind }) {
   const text = PERSONAL[kind]
@@ -413,13 +443,13 @@ export function CoursePage() {
       <CourseDocs course={course} kind="note" />
       <CourseDocs course={course} kind="lab" />
 
-      {course.sections.length === 0 ? (
+      {course.sections.length > 0 && <CourseSections course={course} />}
+      <LooseChapters course={course} />
+      {course.sections.length === 0 && looseChapters(course).length === 0 && (
         <>
-          <h2 className="mb-4 text-lg font-semibold">Secciones</h2>
-          <EmptyState>Este material todavía no tiene secciones procesadas.</EmptyState>
+          <h2 className="mb-4 text-lg font-semibold">Contenido</h2>
+          <EmptyState>Este material todavía no tiene contenido. Agrégalo en «Estructura y transcripciones».</EmptyState>
         </>
-      ) : (
-        <CourseSections course={course} />
       )}
 
       <div className="mt-10">
@@ -434,6 +464,10 @@ export function SectionPage() {
   const { plataformaId, cursoId, secId } = useParams()
   const course = findCourseIn(plataformaId, cursoId)
   const section = course?.sections.find((s) => s.slug === secId)
+  // En una plantilla de un solo nivel no hay secciones: el enlace es el de un capítulo.
+  if (course && !section && looseChapters(course).some((c) => c.slug === secId)) {
+    return <Navigate to={`${coursePath(course)}/modulos/${secId}`} replace />
+  }
   if (!course || !section) return <NotFound what="Sección" up={course ? { to: coursePath(course), label: `Ir a ${course.title}` } : undefined} />
 
   const available = new Set(course.modules.map((m) => m.slug))
