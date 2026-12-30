@@ -62,6 +62,8 @@ Cuando el usuario pida una nota nueva para un curso (p. ej. «comandos», «glos
 
 ### C. Temario (secciones y capítulos planificados)
 
+Este caso es para los archivos `.md`. Para cargar el temario en un material de la app (en la base), usa la skill `cargar-temario`.
+
 Cuando el usuario entregue el temario (por ejemplo, pegado desde Udemy), crea por cada sección `secciones/NN-slug.md`. `NN` es el número de la sección en Udemy, con dos dígitos.
 
 ```markdown
